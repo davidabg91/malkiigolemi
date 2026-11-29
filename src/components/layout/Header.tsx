@@ -4,7 +4,9 @@ import { Suspense } from "react";
 import { FacebookIcon } from "@/components/ui";
 import { getAdminAlerts } from "@/lib/admin-alerts";
 import { getSession } from "@/lib/auth";
+import { OrderByLine } from "@/components/season/OrderByLine";
 import { getCategoryTree } from "@/lib/queries";
+import { getSeason } from "@/lib/season-settings";
 import { FREE_BOXNOW_LINE, site } from "@/lib/site";
 import { HeaderClient, type MenuCategory } from "./HeaderClient";
 
@@ -12,16 +14,16 @@ import { HeaderClient, type MenuCategory } from "./HeaderClient";
  * Reads the session on the server, so the admin-only menu tools need no extra request from every
  * visitor's browser. Until it streams in, the plain header (no admin tools) is shown.
  */
-async function SessionHeader({ tree }: { tree: MenuCategory[] }) {
+async function SessionHeader({ tree, hat }: { tree: MenuCategory[]; hat: boolean }) {
   // Checking the session compares its expiry with the current time, so it must wait for the real request.
   await connection();
   const session = await getSession();
   const isAdmin = session?.role === "admin";
-  return <HeaderClient tree={tree} isAdmin={isAdmin} adminAlerts={isAdmin ? await getAdminAlerts() : null} />;
+  return <HeaderClient tree={tree} isAdmin={isAdmin} hat={hat} adminAlerts={isAdmin ? await getAdminAlerts() : null} />;
 }
 
 export async function Header() {
-  const tree = await getCategoryTree();
+  const [tree, season] = await Promise.all([getCategoryTree(), getSeason()]);
   const menu: MenuCategory[] = tree.map((c) => ({
     id: c.id,
     slug: c.slug,
@@ -37,10 +39,14 @@ export async function Header() {
       <div className="bg-forest-deep text-cream">
         {/* On phones only the free-delivery line, centred; the Facebook link is in the menu and footer. */}
         <div className="container-shop flex h-9 items-center justify-center text-[0.8rem] font-medium sm:justify-between">
-          <p className="flex items-center gap-2">
-            <Truck className="h-4 w-4" aria-hidden />
-            <span className="whitespace-nowrap">{FREE_BOXNOW_LINE}</span>
-          </p>
+          {/* Before Christmas the free-delivery line takes turns with the last day to order (see christmas.css). */}
+          <div className={season.orderBy ? "xmas-swap" : undefined}>
+            <p className="flex items-center gap-2">
+              <Truck className="h-4 w-4" aria-hidden />
+              <span className="whitespace-nowrap">{FREE_BOXNOW_LINE}</span>
+            </p>
+            {season.orderBy && season.orderByLabel && <OrderByLine orderBy={season.orderBy} label={season.orderByLabel} />}
+          </div>
           <a
             href={site.facebookUrl}
             target="_blank"
@@ -54,8 +60,8 @@ export async function Header() {
           </a>
         </div>
       </div>
-      <Suspense fallback={<HeaderClient tree={menu} isAdmin={false} />}>
-        <SessionHeader tree={menu} />
+      <Suspense fallback={<HeaderClient tree={menu} isAdmin={false} hat={season.hat} />}>
+        <SessionHeader tree={menu} hat={season.hat} />
       </Suspense>
     </>
   );

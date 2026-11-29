@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, BadgePercent, Bell, MessagesSquare, BarChart3, ClipboardPaste, ExternalLink, Gift, MessageSquareText, FolderTree, LayoutDashboard, LogOut, Package, QrCode, ReceiptText, Truck, Undo2, Users } from "lucide-react";
+import { Activity, BadgePercent, Bell, MessagesSquare, BarChart3, ClipboardPaste, ExternalLink, Gift, MessageSquareText, FolderTree, LayoutDashboard, LogOut, Package, QrCode, ReceiptText, TreePine, Truck, Undo2, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
@@ -26,6 +26,7 @@ const LINKS = [
   { href: "/admin/potrebiteli", label: "Потребители", icon: Users },
   { href: "/admin/kurieri", label: "Куриери", icon: Truck },
   { href: "/admin/izvestiya", label: "Известия", icon: Bell },
+  { href: "/admin/koleda", label: "Коледа", icon: TreePine },
 ];
 
 export function AdminNav({ name, alerts }: { name: string; alerts: AdminAlerts }) {
@@ -53,7 +54,7 @@ export function AdminNav({ name, alerts }: { name: string; alerts: AdminAlerts }
             <Link
               key={href}
               href={href}
-              // Sixteen sections, each a server render: fetch one when it is pointed at, not all of them on every page.
+              // Seventeen sections, each a server render: fetch one when it is pointed at, not all of them on every page.
               prefetch={false}
               aria-current={active ? "page" : undefined}
               className={`flex h-11 items-center gap-3 whitespace-nowrap rounded-xl px-3.5 text-[0.95rem] font-medium transition ${active ? "bg-forest text-white" : "text-ink-soft hover:bg-sand hover:text-ink"}`}

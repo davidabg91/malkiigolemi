@@ -48,7 +48,8 @@ function CountBadge({ n, className = "-right-0.5 -top-0.5" }: { n: number; class
   );
 }
 
-export function HeaderClient({ tree, isAdmin, adminAlerts = null }: { tree: MenuCategory[]; isAdmin: boolean; adminAlerts?: AdminAlerts | null }) {
+/** `hat`: the logo wears its Christmas hat (Админ → Коледа); passed on to the phone menu, which is drawn outside the page. */
+export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }: { tree: MenuCategory[]; isAdmin: boolean; adminAlerts?: AdminAlerts | null; hat?: boolean }) {
   const [catItems, setCatItems] = useState<MenuCategory[]>(tree);
   const [megaReordering, setMegaReordering] = useState(false);
   const [mobileReordering, setMobileReordering] = useState(false);
@@ -253,7 +254,7 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null }: { tree: Menu
   const iconBtn = "relative grid h-11 w-11 place-items-center rounded-full text-ink transition raised hover:brightness-[0.97] active:scale-95";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line/60 bg-cream/90 backdrop-blur-md" ref={megaRef}>
+    <header className="site-header sticky top-0 z-40 border-b border-line/60 bg-cream/90 backdrop-blur-md" ref={megaRef}>
       <div className="container-shop">
         <div className="flex h-[4.5rem] items-center gap-2 sm:gap-4">
           <button type="button" className={`${plainBtn} -ml-2 lg:hidden`} onClick={() => setDrawer(true)} aria-label="Отвори менюто">
@@ -491,7 +492,7 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null }: { tree: Menu
         createPortal(
           <AnimatePresence>
             {drawer && (
-              <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Меню">
+              <div className={`fixed inset-0 z-50 lg:hidden ${hat ? "xmas-hat" : ""}`} role="dialog" aria-modal="true" aria-label="Меню">
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./christmas.css";
 
 @theme inline {
   --font-sans: var(--font-onest), ui-sans-serif, system-ui, sans-serif;

@@ -59,7 +59,9 @@ export function Logo({ className = "", light = false }: { className?: string; li
         aria-label={`${site.name} — начало`}
         className={`group/logo inline-flex items-center rounded-2xl bg-white px-3.5 py-1.5 shadow-sm transition hover:bg-white/95 hover:scale-[1.02] ${className}`}
       >
-        <LogoArt className="h-8 w-auto min-[400px]:h-9 sm:h-10" />
+        <span className="site-logo relative inline-flex">
+          <LogoArt className="h-8 w-auto min-[400px]:h-9 sm:h-10" />
+        </span>
       </Link>
     );
   }
@@ -70,7 +72,10 @@ export function Logo({ className = "", light = false }: { className?: string; li
       aria-label={`${site.name} — начало`}
       className={`group/logo inline-flex items-center transition-transform duration-300 hover:scale-[1.02] ${className}`}
     >
-      <LogoArt className="h-10 w-auto min-[400px]:h-11 sm:h-14" />
+      {/* `site-logo` is exactly the picture's box: the Christmas hat is laid over it (see christmas.css). */}
+      <span className="site-logo relative inline-flex">
+        <LogoArt className="h-10 w-auto min-[400px]:h-11 sm:h-14" />
+      </span>
     </Link>
   );
 }
