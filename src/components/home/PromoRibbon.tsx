@@ -207,7 +207,7 @@ function Ribbon({ products, paused }: { products: ProductCardData[]; paused: boo
   return (
     <div
       ref={frame}
-      className="relative overflow-hidden py-2"
+      className="snow-room relative overflow-hidden py-2"
       onPointerEnter={(e) => e.pointerType === "mouse" && setHovered(true)}
       onPointerLeave={(e) => e.pointerType === "mouse" && setHovered(false)}
     >
@@ -307,7 +307,7 @@ export function PromoRibbon({ products }: { products: ProductCardData[] }) {
         </div>
       ) : !moving ? (
         // A few promotions: each once, side by side, centred; on a phone the row is swiped.
-        <div className="no-scrollbar overflow-x-auto py-2">
+        <div className="snow-room no-scrollbar overflow-x-auto py-2">
           <ul className="mx-auto flex w-max gap-4 px-4 sm:px-6 xl:px-8">
             {products.map((product) => (
               <li key={product.id} className={cardWidth}>

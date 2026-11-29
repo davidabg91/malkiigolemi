@@ -254,9 +254,9 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
   const iconBtn = "relative grid h-11 w-11 place-items-center rounded-full text-ink transition raised hover:brightness-[0.97] active:scale-95";
 
   return (
-    <header className="site-header sticky top-0 z-40 border-b border-line/60 bg-cream/90 backdrop-blur-md" ref={megaRef}>
+    <header className="sticky top-0 z-40 border-b border-line/60 bg-cream/90 backdrop-blur-md" ref={megaRef}>
       <div className="container-shop">
-        <div className="flex h-[4.5rem] items-center gap-2 sm:gap-4">
+        <div className="site-header-row flex h-[4.5rem] items-center gap-2 sm:gap-4">
           <button type="button" className={`${plainBtn} -ml-2 lg:hidden`} onClick={() => setDrawer(true)} aria-label="Отвори менюто">
             <Menu className="h-6 w-6" />
           </button>

@@ -154,7 +154,7 @@ export function Carousel({ children, label, autoplay = false, rows = 1 }: { chil
       onFocus={() => setHovered(true)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setHovered(false)}
     >
-      <div ref={ref} className="-mx-4 overflow-hidden px-4 py-2 sm:-mx-6 sm:px-6 xl:-mx-2 xl:px-2">
+      <div ref={ref} className="snow-room -mx-4 overflow-hidden px-4 py-2 sm:-mx-6 sm:px-6 xl:-mx-2 xl:px-2">
         {/*
           The space between cards is each slide's own left padding (taken back by the row's negative margin),
           not a flex gap: a looping row needs the space to travel with the slide. The carousel moves the

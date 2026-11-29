@@ -1,6 +1,8 @@
 import { ArrowRight, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { ProductVisual } from "@/components/product/PackShot";
+import { LightsFrame } from "@/components/season/Snowy";
+import { WinterNight } from "@/components/season/WinterNight";
 import { btn } from "@/components/ui";
 import { optimizedImage } from "@/lib/optimized-image";
 import type { CategoryNode, ProductCardData } from "@/lib/queries";
@@ -83,10 +85,12 @@ function CategoryTile({
   const tile = category.tile;
 
   return (
+    // The tile clips its picture, so the Christmas snow lies on this wrapper instead (see christmas.css).
+    // A grid of one cell: the tile fills it, whatever height the row gives.
+    <div className={`snowy grid min-h-44 animate-rise ${area}`} style={{ animationDelay: `${80 + index * 60}ms` }}>
     <Link
       href={`/kategoria/${category.slug}`}
-      className={`group relative isolate min-h-44 animate-rise overflow-hidden rounded-tile p-5 text-ink transition-shadow duration-300 raised hover:shadow-lift sm:p-6 ${area}`}
-      style={{ animationDelay: `${80 + index * 60}ms` }}
+      className="bento-tile group relative isolate overflow-hidden rounded-tile p-5 text-ink transition-shadow duration-300 raised hover:shadow-lift sm:p-6"
     >
       {isTileImage(tile) ? <UploadedArt src={tile} /> : tile && TILE_PRESETS[tile] ? <CategoryArt preset={tile} /> : <TileArt products={products} />}
       <div className="relative z-10 flex h-full flex-col">
@@ -98,13 +102,14 @@ function CategoryTile({
           {category.count} {plural(category.count)}
         </p>
         <span
-          className="ml-auto mt-auto grid h-10 w-10 place-items-center rounded-full bg-paper shadow-[0_0_0_1px_rgb(0_0_0/0.06),0_4px_10px_-2px_rgb(0_0_0/0.22)] transition duration-300 group-hover:bg-ink group-hover:text-cream"
+          className="tile-arrow ml-auto mt-auto grid h-10 w-10 place-items-center rounded-full bg-paper shadow-[0_0_0_1px_rgb(0_0_0/0.06),0_4px_10px_-2px_rgb(0_0_0/0.22)] transition duration-300 group-hover:bg-ink group-hover:text-cream"
           aria-hidden
         >
           <ChevronRight className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-0.5" />
         </span>
       </div>
     </Link>
+    </div>
   );
 }
 
@@ -123,19 +128,30 @@ export function Bento({
   tree,
   showcase,
   total,
+  festive = false,
 }: {
   tree: CategoryNode[];
   showcase: Record<number, ProductCardData[]>;
   total: number;
+  /** The Christmas decoration is on: the large panel becomes a winter night. */
+  festive?: boolean;
 }) {
   return (
     <section
       aria-label="Категории"
       className="bento grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
     >
-      <div className="relative isolate col-span-2 hidden animate-rise flex-col overflow-hidden rounded-tile bg-forest-deep p-7 text-cream sm:p-10 lg:flex lg:min-h-[24rem] lg:[grid-area:intro]">
-        <div className="absolute -right-12 -top-12 -z-10 h-72 w-72 rounded-full bg-white/10 p-8 blur-2xl" />
-        <span className="absolute -bottom-24 -left-20 -z-10 h-64 w-64 rounded-full bg-black/15" aria-hidden />
+      {/* The wrapper carries the Christmas snow and lights; the panel itself clips its background. */}
+      <div className="snowy snowy-wide col-span-2 hidden animate-rise lg:grid lg:min-h-[24rem] lg:[grid-area:intro]">
+      <div className="bento-intro relative isolate flex flex-col overflow-hidden rounded-tile bg-forest-deep p-7 text-cream sm:p-10">
+        {festive ? (
+          <WinterNight />
+        ) : (
+          <>
+            <div className="absolute -right-12 -top-12 -z-10 h-72 w-72 rounded-full bg-white/10 p-8 blur-2xl" />
+            <span className="absolute -bottom-24 -left-20 -z-10 h-64 w-64 rounded-full bg-black/15" aria-hidden />
+          </>
+        )}
         <p className="inline-flex w-fit items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-cream/90 backdrop-blur">
           Официален магазин на общността
         </p>
@@ -154,6 +170,8 @@ export function Bento({
             Всички продукти
           </Link>
         </div>
+      </div>
+      <LightsFrame />
       </div>
 
       {tree.slice(0, 7).map((c, i) => (
