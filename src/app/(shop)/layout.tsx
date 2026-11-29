@@ -6,16 +6,23 @@ import { Header } from "@/components/layout/Header";
 import { RouteScrollTop } from "@/components/layout/RouteScrollTop";
 import { FreshOnReturn } from "@/components/FreshOnReturn";
 import { InstallBanner } from "@/components/InstallApp";
+import { Snow } from "@/components/season/Snow";
 import { Tracker } from "@/components/Tracker";
+import { getSeason } from "@/lib/season-settings";
 
-export default function ShopLayout({ children }: LayoutProps<"/">) {
+export default async function ShopLayout({ children }: LayoutProps<"/">) {
+  const season = await getSeason();
+  // The Christmas decoration is styled from these classes alone (see christmas.css). The wrapper makes no
+  // box of its own, so the page is laid out exactly as without it.
+  const festive = [season.active && "xmas", season.lights && "xmas-lights", season.caps && "xmas-caps", season.hat && "xmas-hat"].filter(Boolean).join(" ");
   return (
-    <>
+    <div className={`contents ${festive}`}>
       <Suspense fallback={null}>
         <RouteScrollTop />
         <Tracker />
         <FreshOnReturn />
         <InstallBanner />
+        {season.snow && <Snow />}
       </Suspense>
       <a
         href="#main"
@@ -32,6 +39,6 @@ export default function ShopLayout({ children }: LayoutProps<"/">) {
       <Suspense fallback={null}>
         <ChatMount />
       </Suspense>
-    </>
+    </div>
   );
 }

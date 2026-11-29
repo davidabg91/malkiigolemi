@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1036 291">
+  <!-- A Santa hat for the first letter of the logo, drawn on the logo's own canvas (1036 × 291) and in its
+       manner: the letters' navy as the outline, glossy colour, soft shading. Laid over logo.png as it is. -->
+  <defs>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff6a55"/>
+      <stop offset=".45" stop-color="#e42a2c"/>
+      <stop offset="1" stop-color="#b0101f"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".6" stop-color="#f4f8fd"/>
+      <stop offset="1" stop-color="#d3dfee"/>
+    </linearGradient>
+    <radialGradient id="pom" cx=".38" cy=".32" r=".8">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".6" stop-color="#f1f6fc"/>
+      <stop offset="1" stop-color="#c9d7e9"/>
+    </radialGradient>
+  </defs>
+  <g transform="translate(342 89) rotate(-9)" stroke-linejoin="round" stroke-linecap="round">
+    <!-- The hat's shadow on the letter it sits on -->
+    <ellipse cx="2" cy="17" rx="50" ry="6" fill="#06122a" opacity=".28"/>
+    <!-- The cap: up from the band, over, and down to the right where the bobble hangs -->
+    <path d="M-44 -6C-46 -44 -14 -78 22 -76C50 -74 74 -58 82 -32C72 -46 60 -48 53 -39C47 -31 46 -19 46 -6Z" fill="url(#red)" stroke="#0f2240" stroke-width="5"/>
+    <!-- The crease where the end folds over and hangs down -->
+    <path d="M34 -66C46 -60 52 -50 53 -39" fill="none" stroke="#8a0c1a" stroke-width="4" opacity=".5"/>
+    <!-- Gloss along the top, as on the logo's bag -->
+    <path d="M-30 -28C-24 -52 -4 -66 20 -66C4 -60 -12 -48 -18 -28Z" fill="#fff" opacity=".3"/>
+    <!-- The bobble -->
+    <circle cx="84" cy="-25" r="12.5" fill="url(#pom)" stroke="#0f2240" stroke-width="5"/>
+    <!-- The fur band -->
+    <rect x="-54" y="-14" width="108" height="28" rx="14" fill="url(#fur)" stroke="#0f2240" stroke-width="5"/>
+    <path d="M-40 6.5H40" stroke="#b9c9dd" stroke-width="3" opacity=".55" fill="none"/>
+  </g>
+</svg>

@@ -1,8 +1,10 @@
 import { ArrowUpRight, Clock, Mail, MapPin, Phone, Smartphone } from "lucide-react";
 import Link from "next/link";
+import { SnowToggle } from "@/components/season/Snow";
 import { ShareButton } from "@/components/ShareButton";
 import { FacebookIcon, Logo } from "@/components/ui";
 import { getCategoryTree } from "@/lib/queries";
+import { getSeason } from "@/lib/season-settings";
 import { COMPANY, site } from "@/lib/site";
 
 export const INFO_PAGES = [
@@ -16,7 +18,7 @@ export const INFO_PAGES = [
 ];
 
 export async function Footer() {
-  const tree = await getCategoryTree();
+  const [tree, season] = await Promise.all([getCategoryTree(), getSeason()]);
   const link = "text-cream/70 transition hover:text-cyan-300";
   return (
     <footer className="mt-20 rounded-t-[2.5rem] bg-forest-deep text-cream">
@@ -134,6 +136,8 @@ export async function Footer() {
               {COMPANY.name} · ЕИК {COMPANY.eik}
               {COMPANY.vatNumber && <> · ДДС № {COMPANY.vatNumber}</>} · {COMPANY.address}
             </p>
+            {/* Moving decoration needs a way to stop it; the choice stays on the visitor's device. */}
+            {season.snow && <SnowToggle className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-cream/70 underline-offset-4 transition hover:text-cyan-300 hover:underline" />}
           </div>
           <p>
             Изработка и поддръжка:{" "}
