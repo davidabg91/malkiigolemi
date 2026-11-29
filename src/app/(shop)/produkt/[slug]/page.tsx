@@ -18,7 +18,7 @@ import { StockPill } from "@/components/product/StockPill";
 import { Breadcrumbs, SectionHeading } from "@/components/ui";
 import { getSession } from "@/lib/auth";
 import { stockState } from "@/lib/availability";
-import { freeDeliveryCourier, freeDeliveryLine, freeDeliveryOf } from "@/lib/free-delivery";
+import { FREE_DELIVERY_CARD, freeDeliveriesOf, freeDeliveryLine, freeDeliveryNames, freeDeliveryWhere, freeDeliveryWith } from "@/lib/free-delivery";
 import { priceRange } from "@/lib/product-colors";
 import { getProduct } from "@/lib/queries";
 import { absoluteUrl, breadcrumbJsonLd, jsonLdHtml, organizationId, productDescription, productImageUrl, productTitle, returnPolicy, schemaAvailability, shippingDetails } from "@/lib/seo";
@@ -56,7 +56,7 @@ async function Content({ params }: Pick<Props, "params">) {
   const { description, ...cardData } = product;
   const root = parent ?? category;
   const state = stockState(product);
-  const free = freeDeliveryOf(product);
+  const free = freeDeliveriesOf(product);
 
   const crumbs = [
     ...(root ? [{ label: root.name, href: `/kategoria/${root.slug}` }] : []),
@@ -186,14 +186,26 @@ async function Content({ params }: Pick<Props, "params">) {
               </StockPill>
             </p>
 
-            {free && (
+            {free.length > 0 && (
               // The promise in full, next to the price: with whom, where to, and that it covers the whole order.
               <p className="mt-4 flex items-start gap-3 rounded-2xl bg-[#e4f6ea] px-4 py-3 text-sm text-[#14693a]">
                 <Truck className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={1.9} aria-hidden />
                 <span>
-                  <strong className="block text-[0.95rem] font-bold">{freeDeliveryLine(free)}</strong>
-                  Избери {freeDeliveryCourier(free)} и плащане с карта онлайн при поръчката и не плащаш доставка — за цялата поръчка, в която е този продукт.
-                  {free.courier === "boxnow" ? " До автомат се плаща с карта." : ""}
+                  {free.length === 1 ? (
+                    <strong className="block text-[0.95rem] font-bold">{freeDeliveryLine(free[0])}</strong>
+                  ) : (
+                    <>
+                      <strong className="block text-[0.95rem] font-bold">Безплатна доставка {FREE_DELIVERY_CARD}</strong>
+                      <span className="my-1 block">
+                        {free.map((f) => (
+                          <span key={f.courier} className="block">
+                            · {freeDeliveryWith(f)} {freeDeliveryWhere(f)}
+                          </span>
+                        ))}
+                      </span>
+                    </>
+                  )}
+                  Избери {freeDeliveryNames(free)} и плащане с карта онлайн при поръчката и не плащаш доставка — за цялата поръчка, в която е този продукт.
                 </span>
               </p>
             )}
@@ -201,7 +213,7 @@ async function Content({ params }: Pick<Props, "params">) {
             <ul className="mt-8 grid gap-3 sm:grid-cols-3">
               {[
                 // A product that ships free says so just above; the shop's general "free from 40 €" would only confuse here.
-                free ? { icon: Undo2, text: `Връщане до ${WITHDRAWAL_DAYS} дни` } : { icon: Truck, text: FREE_BOXNOW_LINE },
+                free.length > 0 ? { icon: Undo2, text: `Връщане до ${WITHDRAWAL_DAYS} дни` } : { icon: Truck, text: FREE_BOXNOW_LINE },
                 { icon: PackageCheck, text: "Преглед преди плащане" },
                 { icon: ShieldCheck, text: "Оригинален внос" },
               ].map(({ icon: Icon, text }) => (

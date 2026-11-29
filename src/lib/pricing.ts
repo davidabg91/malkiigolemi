@@ -3,7 +3,7 @@ import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { cacheLife } from "next/cache";
 import { db } from "@/db";
 import { products, promotions } from "@/db/schema";
-import { freeOffers, type FreeDelivery } from "./free-delivery";
+import { FREE_DELIVERY_COURIERS, freeOffers, type FreeDelivery } from "./free-delivery";
 
 /**
  * The biggest live promotion percent for the product in the current row, or NULL.
@@ -45,13 +45,19 @@ export const pricedColumns = {
 };
 
 /**
- * A product's free delivery as the shop may promise it right now: the courier named on the product, or NULL
- * while that courier is switched off in Админ → Куриери (nobody could choose it at the checkout then).
+ * A product's free delivery as the shop may promise it right now: the couriers named on the product
+ * ("econt,speedy"), less any switched off in Админ → Куриери (nobody could choose those at the checkout),
+ * or NULL when none is left.
  */
-export const liveFreeDelivery = sql<string | null>`(case
-  when ${products.freeDelivery} is null then null
-  when coalesce(json_extract((select s.value from settings s where s.key = 'active_couriers'), '$.' || ${products.freeDelivery}), 1) = 0 then null
-  else ${products.freeDelivery} end)`;
+export const liveFreeDelivery = sql<string | null>`nullif(rtrim(${sql.join(
+  FREE_DELIVERY_COURIERS.map(
+    // The ids are the shop's own constants, never input.
+    (c) => sql`(case when instr(',' || ${products.freeDelivery} || ',', ${`,${c},`}) > 0
+      and coalesce(json_extract((select s.value from settings s where s.key = 'active_couriers'), ${`$.${c}`}), 1) != 0
+      then ${`${c},`} else '' end)`,
+  ),
+  sql` || `,
+)}, ','), '')`;
 
 /** Columns that say whether a product ships free, wherever it is shown or priced for a customer (lib/free-delivery.ts). */
 export const freeDeliveryColumns = {
