@@ -17,7 +17,7 @@ import { isTileImage, TILE_AUTO, TILE_PRESETS } from "@/lib/tile-art";
 import { setActiveCouriersConfig } from "@/lib/couriers-server";
 import { changeOrderStatus, changeOrdersStatus } from "@/lib/order-status";
 import { notifyRestocked } from "@/lib/stock-alerts";
-import type { CourierId } from "@/lib/couriers";
+import { COURIERS, isCourierId, type CourierId } from "@/lib/couriers";
 import { AVAILABILITY, availabilityOf } from "@/lib/availability";
 import { cleanColorChoices, MAX_DELIVERY_TIME_LENGTH } from "@/lib/product-colors";
 
@@ -73,6 +73,8 @@ const productSchema = z.object({
   deliveryTime: z.string().trim().max(MAX_DELIVERY_TIME_LENGTH, "Най-много 60 знака."),
   // A form without the field (an older page still open) means "on hand" or, with a time typed, "delivery".
   availability: z.string().refine((v) => v === "" || (AVAILABILITY as readonly string[]).includes(v), "Невалиден статус."),
+  // Empty = delivery at the usual prices; otherwise the courier the product ships free with.
+  freeDelivery: z.string().refine((v) => v === "" || isCourierId(v), "Невалиден куриер."),
 });
 
 /** The next free article number: one above the highest all-digit one, starting at 1001 like the catalogue. */
@@ -214,6 +216,9 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
     availability,
     // On hand needs no time; for goods on their way it is when they are expected, if the admin wrote it.
     deliveryTime: availability === "available" ? null : d.deliveryTime || null,
+    freeDelivery: d.freeDelivery || null,
+    // A street address only with a courier that delivers to one.
+    freeDeliveryAddress: isCourierId(d.freeDelivery) && COURIERS[d.freeDelivery].hasAddress && formData.get("freeDeliveryAddress") === "on",
     origin: d.origin || null,
     pack: d.pack,
     color: d.color,
@@ -510,5 +515,7 @@ export async function updateCourierSettings(formData: FormData) {
     pigeon: formData.get("pigeon") === "on",
   };
   await setActiveCouriersConfig(config);
+  // A product that ships free with a courier stops saying so while that courier is off (see liveFreeDelivery).
+  updateTag(CATALOG_TAG);
   refresh();
 }

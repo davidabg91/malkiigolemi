@@ -87,6 +87,13 @@ export const products = sqliteTable(
      * delivery time above, or on its way to the shop. Information only: ordering still goes by `stock`.
      */
     availability: text("availability", { enum: ["available", "delivery", "expected"] }).notNull().default("available"),
+    /**
+     * The courier (a CourierId) this product ships free with; null = delivery at the usual prices. An order
+     * that holds such a product pays no delivery with that courier (see lib/free-delivery.ts).
+     */
+    freeDelivery: text("free_delivery"),
+    /** Whether that free delivery also covers a street address; without it, an office or a locker only. */
+    freeDeliveryAddress: integer("free_delivery_address", { mode: "boolean" }).notNull().default(false),
     /** How many times the product's page was opened by visitors (admins and bots are not counted). Shown to admins only. */
     views: integer("views").notNull().default(0),
     origin: text("origin"),

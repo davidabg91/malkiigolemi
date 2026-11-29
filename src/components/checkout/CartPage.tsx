@@ -6,6 +6,7 @@ import { CartLine } from "@/components/layout/CartDrawer";
 import { ProductGrid } from "@/components/product/ProductCard";
 import { btn } from "@/components/ui";
 import { formatPrice } from "@/lib/format";
+import { freeDeliveryWhere, freeDeliveryWith, freeOffers } from "@/lib/free-delivery";
 import { liveCartData } from "@/actions/cart";
 import { cartTotals, lineKey, useCart, useFreshCartPrices, useHydrated, useWishlist } from "@/lib/store";
 
@@ -34,6 +35,7 @@ export function CartPage() {
   const items = useCart((s) => s.items);
   const clear = useCart((s) => s.clear);
   const { subtotal, savings, count } = cartTotals(items);
+  const offers = freeOffers(items);
 
   if (!hydrated) return <Loading />;
   if (items.length === 0) {
@@ -68,9 +70,21 @@ export function CartPage() {
               <dd className="font-medium tabular-nums">−{formatPrice(savings)}</dd>
             </div>
           )}
-          <div className="flex justify-between">
+          <div className="flex justify-between gap-4">
             <dt className="text-ink-soft">Доставка</dt>
-            <dd className="text-ink-soft">изчислява се на следващата стъпка</dd>
+            {offers.length > 0 ? (
+              // A product in the cart ships free: say with whom, and that any other choice is priced at the checkout.
+              <dd className="text-right">
+                {offers.map((o) => (
+                  <span key={o.courier} className="block font-semibold text-[#14693a]">
+                    Безплатна {freeDeliveryWith(o)} {freeDeliveryWhere(o)}
+                  </span>
+                ))}
+                <span className="block text-sm text-ink-soft">с друг избор се изчислява на следващата стъпка</span>
+              </dd>
+            ) : (
+              <dd className="text-ink-soft">изчислява се на следващата стъпка</dd>
+            )}
           </div>
         </dl>
         <div className="flex items-baseline justify-between border-t border-line pt-4">

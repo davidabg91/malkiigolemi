@@ -15,7 +15,8 @@ import { saveFbReplySettings } from "@/lib/fb-reply";
 import { type FbPeriod, startOfSofiaDay } from "@/lib/fb-since";
 import { unitPriceFor } from "@/lib/format";
 import { orderNumber } from "@/lib/orders";
-import { pricedColumns } from "@/lib/pricing";
+import { freeDeliveryColumns, pricedColumns } from "@/lib/pricing";
+import { freeOffers } from "@/lib/free-delivery";
 import { CATALOG_TAG } from "@/lib/queries";
 import { DELIVERY_METHODS, shippingFor, STORE } from "@/lib/site";
 import { colorChoices, matchColor } from "@/lib/product-colors";
@@ -68,7 +69,7 @@ export async function orderFromClaim(claimId: number, _prev: FbFormState, formDa
 
   // A shop product is priced live and takes stock; a hand-typed one has its own price and no stock.
   const [product] = post.productId
-    ? await db.select({ ...getTableColumns(products), ...pricedColumns }).from(products).where(eq(products.id, post.productId)).limit(1)
+    ? await db.select({ ...getTableColumns(products), ...pricedColumns, ...freeDeliveryColumns }).from(products).where(eq(products.id, post.productId)).limit(1)
     : [];
   if (post.productId && !product) return { error: "Продуктът от поста вече не съществува." };
   if (!product && post.price == null) return { error: "Първо избери продукта на поста (най-горе на страницата)." };
@@ -92,7 +93,7 @@ export async function orderFromClaim(claimId: number, _prev: FbFormState, formDa
 
   const price = product ? unitPriceFor(product, d.qty, color) : post.price!;
   const subtotal = price * d.qty;
-  const shipping = shippingFor(d.delivery, subtotal, d.courier);
+  const shipping = shippingFor(d.delivery, subtotal, d.courier, product ? freeOffers([product]) : null);
   const number = orderNumber();
 
   try {

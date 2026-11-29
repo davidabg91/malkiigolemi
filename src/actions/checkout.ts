@@ -14,7 +14,8 @@ import { formatPrice, unitPriceFor } from "@/lib/format";
 import { sendOrderPlaced } from "@/lib/order-mail";
 import { orderNumber } from "@/lib/orders";
 import { getLoyaltySettings, pointsBalance, redeemable, syncOrderPoints } from "@/lib/loyalty";
-import { pricedColumns } from "@/lib/pricing";
+import { freeDeliveryColumns, pricedColumns } from "@/lib/pricing";
+import { freeOffers } from "@/lib/free-delivery";
 import { choiceTitle, choiceWord, colorChoices, matchColor } from "@/lib/product-colors";
 import { deliveryNote } from "@/lib/availability";
 import { takeStock } from "@/lib/stock";
@@ -130,7 +131,7 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
 
   // Priced now, with any live promotion, whatever the cart remembered.
   const rows = await db
-    .select({ ...getTableColumns(products), ...pricedColumns })
+    .select({ ...getTableColumns(products), ...pricedColumns, ...freeDeliveryColumns })
     .from(products)
     .where(and(inArray(products.id, [...qtyById.keys()]), sellable));
   if (rows.length !== qtyById.size) {
@@ -180,7 +181,8 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
     }
   }
   const subtotal = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
-  const { shipping } = await quoteShipping({ delivery: data.delivery, courier: data.courier, officeCode: office?.code, city, payment: data.payment, subtotal });
+  // A product that ships free makes the whole parcel free with its courier; read from the database, like the prices.
+  const { shipping } = await quoteShipping({ delivery: data.delivery, courier: data.courier, officeCode: office?.code, city, payment: data.payment, subtotal, free: freeOffers(rows) });
   if (data.shippingShown != null && data.shippingShown !== shipping) {
     return { ok: false, error: `Цената на доставката е ${shipping === 0 ? "безплатна" : formatPrice(shipping)}. Провери общата сума и потвърди отново.`, shipping };
   }

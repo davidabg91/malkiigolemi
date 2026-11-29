@@ -24,6 +24,8 @@ interface Props {
   address: string;
   onAddressChange: (a: string) => void;
   errors: Record<string, string>;
+  /** Couriers the order ships free with for this delivery, because of a product in it (lib/free-delivery.ts). */
+  freeCouriers?: CourierId[];
   /** Prefix for element ids, so several pickers can sit on one page (the admin's Facebook orders). */
   idPrefix?: string;
 }
@@ -39,6 +41,7 @@ export function CourierOfficePicker({
   address,
   onAddressChange,
   errors,
+  freeCouriers = [],
   idPrefix: prefix = "",
 }: Props) {
   // useId on top: a page left behind stays mounted (hidden), so even one picker per page can repeat.
@@ -181,10 +184,16 @@ export function CourierOfficePicker({
                 <div className="mt-2.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="block font-semibold text-sm text-ink">{c.name}</span>
-                    {c.id === "boxnow" && (
-                      <span className="inline-flex items-center rounded-full bg-lime px-2 py-0.5 text-[0.68rem] font-bold text-ink">
-                        Безплатно над 40 €
+                    {freeCouriers.includes(c.id) ? (
+                      <span className="inline-flex items-center rounded-full bg-[#15803d] px-2 py-0.5 text-[0.68rem] font-bold text-white">
+                        Безплатно за тази поръчка
                       </span>
+                    ) : (
+                      c.id === "boxnow" && (
+                        <span className="inline-flex items-center rounded-full bg-lime px-2 py-0.5 text-[0.68rem] font-bold text-ink">
+                          Безплатно над 40 €
+                        </span>
+                      )
                     )}
                   </div>
                   <span className="block text-[0.75rem] text-ink-soft leading-snug">{c.tagline}</span>

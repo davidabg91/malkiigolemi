@@ -4,7 +4,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/db";
 import { brands, categories, categoryRedirects, products, type Category } from "@/db/schema";
 import { PER_PAGE, type SortKey } from "./listing";
-import { catalogCacheLife, effectiveOldPrice, effectivePrice, pricedColumns, promoPercent } from "./pricing";
+import { catalogCacheLife, effectiveOldPrice, effectivePrice, freeDeliveryColumns, pricedColumns, promoPercent } from "./pricing";
 
 /**
  * The shop's order: products the admin arranged by hand keep their place, the rest go newest first
@@ -31,6 +31,8 @@ const card = {
   colorPrices: products.colorPrices,
   deliveryTime: products.deliveryTime,
   availability: products.availability,
+  // Whether it ships free and with whom, as the shop may promise it right now.
+  ...freeDeliveryColumns,
   origin: products.origin,
   isNew: products.isNew,
   stock: products.stock,
@@ -64,6 +66,10 @@ export type ProductCardData = {
   deliveryTime?: string | null;
   /** "available", "delivery" or "expected" (see lib/availability.ts); missing on cart lines saved earlier. */
   availability?: string | null;
+  /** The courier the product ships free with, when it does (see lib/free-delivery.ts); missing on cart lines saved earlier. */
+  freeDelivery?: string | null;
+  /** Whether that free delivery covers a street address too. */
+  freeDeliveryAddress?: boolean;
   origin: string | null;
   isNew: boolean;
   stock: number;

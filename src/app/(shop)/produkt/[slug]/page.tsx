@@ -1,4 +1,4 @@
-import { PackageCheck, ShieldCheck, Truck } from "lucide-react";
+import { PackageCheck, ShieldCheck, Truck, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -8,7 +8,7 @@ import { BuyBox } from "@/components/product/AddToCart";
 import { Carousel } from "@/components/product/Carousel";
 import { ColorChoiceProvider, ProductPrice } from "@/components/product/ColorChoice";
 import { ProductVisual } from "@/components/product/PackShot";
-import { Badges, ProductCard, ProductStamp } from "@/components/product/ProductCard";
+import { Badges, PhotoFoot, ProductCard, ProductStamp } from "@/components/product/ProductCard";
 import { ProductZoom } from "@/components/product/ProductZoom";
 import { RecentlyViewed } from "@/components/product/Recent";
 import { ShareButton } from "@/components/ShareButton";
@@ -18,10 +18,11 @@ import { StockPill } from "@/components/product/StockPill";
 import { Breadcrumbs, SectionHeading } from "@/components/ui";
 import { getSession } from "@/lib/auth";
 import { stockState } from "@/lib/availability";
+import { freeDeliveryCourier, freeDeliveryLine, freeDeliveryOf } from "@/lib/free-delivery";
 import { priceRange } from "@/lib/product-colors";
 import { getProduct } from "@/lib/queries";
 import { absoluteUrl, breadcrumbJsonLd, jsonLdHtml, organizationId, productDescription, productImageUrl, productTitle, returnPolicy, schemaAvailability, shippingDetails } from "@/lib/seo";
-import { FREE_BOXNOW_LINE, ORIGIN_LABELS, site } from "@/lib/site";
+import { FREE_BOXNOW_LINE, ORIGIN_LABELS, site, WITHDRAWAL_DAYS } from "@/lib/site";
 
 type Props = PageProps<"/produkt/[slug]">;
 
@@ -55,6 +56,7 @@ async function Content({ params }: Pick<Props, "params">) {
   const { description, ...cardData } = product;
   const root = parent ?? category;
   const state = stockState(product);
+  const free = freeDeliveryOf(product);
 
   const crumbs = [
     ...(root ? [{ label: root.name, href: `/kategoria/${root.slug}` }] : []),
@@ -79,7 +81,7 @@ async function Content({ params }: Pick<Props, "params">) {
     availability: schemaAvailability(product),
     itemCondition: "https://schema.org/NewCondition",
     seller: { "@id": organizationId },
-    shippingDetails: shippingDetails(),
+    shippingDetails: shippingDetails(product),
     hasMerchantReturnPolicy: returnPolicy(),
   };
   const jsonLd = [
@@ -144,7 +146,9 @@ async function Content({ params }: Pick<Props, "params">) {
             <div className="absolute left-5 top-5 scale-110 origin-top-left">
               <Badges product={cardData} />
             </div>
-            <ProductStamp className="bottom-3 right-3 h-6 px-1.5 py-1 sm:bottom-4 sm:right-4 sm:h-7" />
+            <PhotoFoot product={product} large>
+              <ProductStamp className="bottom-3 right-3 h-6 px-1.5 py-1 sm:bottom-4 sm:right-4 sm:h-7" />
+            </PhotoFoot>
           </div>
 
           <div className="lg:py-4">
@@ -182,9 +186,22 @@ async function Content({ params }: Pick<Props, "params">) {
               </StockPill>
             </p>
 
+            {free && (
+              // The promise in full, next to the price: with whom, where to, and that it covers the whole order.
+              <p className="mt-4 flex items-start gap-3 rounded-2xl bg-[#e4f6ea] px-4 py-3 text-sm text-[#14693a]">
+                <Truck className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={1.9} aria-hidden />
+                <span>
+                  <strong className="block text-[0.95rem] font-bold">{freeDeliveryLine(free)}</strong>
+                  Избери {freeDeliveryCourier(free)} при поръчката и не плащаш доставка — за цялата поръчка, в която е този продукт.
+                  {free.courier === "boxnow" ? " До автомат се плаща с карта." : ""}
+                </span>
+              </p>
+            )}
+
             <ul className="mt-8 grid gap-3 sm:grid-cols-3">
               {[
-                { icon: Truck, text: FREE_BOXNOW_LINE },
+                // A product that ships free says so just above; the shop's general "free from 40 €" would only confuse here.
+                free ? { icon: Undo2, text: `Връщане до ${WITHDRAWAL_DAYS} дни` } : { icon: Truck, text: FREE_BOXNOW_LINE },
                 { icon: PackageCheck, text: "Преглед преди плащане" },
                 { icon: ShieldCheck, text: "Оригинален внос" },
               ].map(({ icon: Icon, text }) => (

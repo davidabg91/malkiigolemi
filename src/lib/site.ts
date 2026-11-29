@@ -1,3 +1,5 @@
+import { shipsFree, type FreeDelivery } from "./free-delivery";
+
 /** Everything brand-specific lives here so the shop can be re-skinned for the client in one place. */
 export const site = {
   name: "Поръчки за малки и големи",
@@ -99,11 +101,12 @@ export const FREE_BOXNOW_LINE = "Безплатна доставка с BoxNow �
 
 /**
  * What delivery costs. A locker is free only with BOX NOW and only from FREE_BOXNOW_FROM up; below that,
- * and with any other courier, a locker costs the same as an office.
+ * and with any other courier, a locker costs the same as an office. `free` is the free delivery the
+ * order's products bring with them (lib/free-delivery.ts): with their courier the order pays nothing.
  */
-export function shippingFor(delivery: string, subtotal: number, courier?: string | null) {
+export function shippingFor(delivery: string, subtotal: number, courier?: string | null, free?: FreeDelivery[] | null) {
   const officePrice = DELIVERY_METHODS.find((d) => d.id === "office")!.price;
-  if (delivery === "store") return 0;
+  if (delivery === "store" || shipsFree(free, delivery, courier)) return 0;
   if (delivery === "box") return (!courier || courier === "boxnow") && subtotal >= FREE_BOXNOW_FROM ? 0 : officePrice;
   return DELIVERY_METHODS.find((d) => d.id === delivery)?.price ?? officePrice;
 }

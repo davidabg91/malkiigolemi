@@ -1,8 +1,9 @@
 import "server-only";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { cacheLife } from "next/cache";
 import { db } from "@/db";
 import { products, promotions } from "@/db/schema";
+import { freeOffers, type FreeDelivery } from "./free-delivery";
 
 /**
  * The biggest live promotion percent for the product in the current row, or NULL.
@@ -42,6 +43,31 @@ export const pricedColumns = {
   // The live promotion itself, for the colours that have a price of their own (lib/product-colors.ts).
   promoPercent,
 };
+
+/**
+ * A product's free delivery as the shop may promise it right now: the courier named on the product, or NULL
+ * while that courier is switched off in Админ → Куриери (nobody could choose it at the checkout then).
+ */
+export const liveFreeDelivery = sql<string | null>`(case
+  when ${products.freeDelivery} is null then null
+  when coalesce(json_extract((select s.value from settings s where s.key = 'active_couriers'), '$.' || ${products.freeDelivery}), 1) = 0 then null
+  else ${products.freeDelivery} end)`;
+
+/** Columns that say whether a product ships free, wherever it is shown or priced for a customer (lib/free-delivery.ts). */
+export const freeDeliveryColumns = {
+  freeDelivery: liveFreeDelivery,
+  freeDeliveryAddress: products.freeDeliveryAddress,
+};
+
+/**
+ * The free delivery the products of an order bring with them, read now: for an order priced from its saved
+ * lines (the ones gathered from the Facebook group), where the products themselves are no longer at hand.
+ */
+export async function freeOffersOfProducts(ids: (number | null)[], from: Pick<typeof db, "select"> = db): Promise<FreeDelivery[]> {
+  const known = [...new Set(ids.filter((id): id is number => id != null))];
+  if (known.length === 0) return [];
+  return freeOffers(await from.select(freeDeliveryColumns).from(products).where(inArray(products.id, known)));
+}
 
 /**
  * Cache lifetime for anything that shows prices: normally an hour, but never past the next moment a

@@ -1,4 +1,4 @@
-import { absoluteUrl, feedAvailability, getSeoCatalog, productDescription, productImageUrl, productTitle } from "@/lib/seo";
+import { absoluteUrl, cheapestShipping, feedAvailability, getSeoCatalog, productDescription, productImageUrl, productTitle } from "@/lib/seo";
 import { site } from "@/lib/site";
 
 /**
@@ -29,7 +29,7 @@ export async function GET() {
     return `<item>${fields
       .filter(([, v]) => v)
       .map(([k, v]) => `<${k}>${xml(v!)}</${k}>`)
-      .join("")}<g:shipping><g:country>BG</g:country><g:price>3.50 EUR</g:price></g:shipping></item>`;
+      .join("")}<g:shipping><g:country>BG</g:country><g:price>${money(cheapestShipping(p))}</g:price></g:shipping></item>`;
   });
 
   const body = `<?xml version="1.0" encoding="UTF-8"?>

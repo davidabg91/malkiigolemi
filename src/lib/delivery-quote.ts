@@ -3,6 +3,7 @@ import { findOffice } from "./courier-offices";
 import { econtLabel } from "./econt";
 import { getEcontSettings, missingSenderFields } from "./econt-settings";
 import { econtSender } from "./shipments";
+import { shipsFree, type FreeDelivery } from "./free-delivery";
 import { shippingFor } from "./site";
 
 /** Where and how an order is delivered, as far as the price depends on it. */
@@ -14,6 +15,8 @@ export type QuoteInput = {
   payment: "cod" | "card";
   /** Goods in euro cents. */
   subtotal: number;
+  /** The free delivery the order's products bring with them (lib/free-delivery.ts). */
+  free?: FreeDelivery[] | null;
 };
 
 export type ShippingQuote = {
@@ -79,7 +82,9 @@ async function econtPrice(q: QuoteInput, flat: number): Promise<number | null> {
 
 /** The delivery price for an order: the courier's exact one where we can ask for it, otherwise the shop's flat price. */
 export async function quoteShipping(q: QuoteInput): Promise<ShippingQuote> {
-  const flat = shippingFor(q.delivery, q.subtotal, q.courier);
+  const flat = shippingFor(q.delivery, q.subtotal, q.courier, q.free);
+  // Free with this courier because of a product in the order: the courier's own price is the shop's to pay.
+  if (shipsFree(q.free, q.delivery, q.courier)) return { shipping: 0, exact: false };
   if (q.courier === "econt" && q.delivery !== "store") {
     const exact = await econtPrice(q, flat);
     if (exact != null) return { shipping: exact, exact: true };

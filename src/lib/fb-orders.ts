@@ -11,7 +11,7 @@ import { quoteShipping } from "./delivery-quote";
 import { formatPrice, formatTimestamp, unitPriceFor } from "./format";
 import { changeOrderStatus } from "./order-status";
 import { orderNumber } from "./orders";
-import { pricedColumns } from "./pricing";
+import { freeOffersOfProducts, pricedColumns } from "./pricing";
 import { notifyAdmins } from "./push";
 import { shippingFor, site, STORE } from "./site";
 import { moveStock, takeStock } from "./stock";
@@ -85,7 +85,9 @@ async function recalc(tx: Tx, orderId: number) {
   if (!order) return;
   const lines = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId));
   const subtotal = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
-  const shipping = lines.length === 0 ? 0 : shippingFor(order.delivery, subtotal, order.courier);
+  // A product that ships free makes the order's delivery free with its courier, as in the shop's checkout.
+  const free = await freeOffersOfProducts(lines.map((l) => l.productId), tx);
+  const shipping = lines.length === 0 ? 0 : shippingFor(order.delivery, subtotal, order.courier, free);
   await tx
     .update(orders)
     .set({ subtotal, shipping, total: Math.max(0, subtotal + shipping - order.discount) })
@@ -440,7 +442,8 @@ export async function chooseOrderDelivery(number: string, choice: DeliveryChoice
   const address = pickup ? STORE.address : (office?.address ?? choice.address);
   const lines = await db.select().from(orderItems).where(eq(orderItems.orderId, order.id));
   const subtotal = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
-  const { shipping } = await quoteShipping({ delivery: choice.delivery, courier: pickup ? null : choice.courier, officeCode: office?.code, city, payment: "cod", subtotal });
+  const free = await freeOffersOfProducts(lines.map((l) => l.productId));
+  const { shipping } = await quoteShipping({ delivery: choice.delivery, courier: pickup ? null : choice.courier, officeCode: office?.code, city, payment: "cod", subtotal, free });
   const how = pickup ? "взимане от магазина" : `доставка ${choice.delivery === "address" ? "до адрес" : choice.delivery === "box" ? "до автомат" : "до офис"}`;
   const note = `Клиентът избра ${how} на ${formatTimestamp(new Date())}.`;
 
