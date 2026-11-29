@@ -6,7 +6,7 @@ import { CartLine } from "@/components/layout/CartDrawer";
 import { ProductGrid } from "@/components/product/ProductCard";
 import { btn } from "@/components/ui";
 import { formatPrice } from "@/lib/format";
-import { freeDeliveryWhere, freeDeliveryWith, freeOffers } from "@/lib/free-delivery";
+import { FREE_DELIVERY_CARD, freeDeliveryWhere, freeDeliveryWith, freeOffers } from "@/lib/free-delivery";
 import { liveCartData } from "@/actions/cart";
 import { cartTotals, lineKey, useCart, useFreshCartPrices, useHydrated, useWishlist } from "@/lib/store";
 
@@ -77,10 +77,10 @@ export function CartPage() {
               <dd className="text-right">
                 {offers.map((o) => (
                   <span key={o.courier} className="block font-semibold text-[#14693a]">
-                    Безплатна {freeDeliveryWith(o)} {freeDeliveryWhere(o)}
+                    Безплатна {freeDeliveryWith(o)} {freeDeliveryWhere(o)} {FREE_DELIVERY_CARD}
                   </span>
                 ))}
-                <span className="block text-sm text-ink-soft">с друг избор се изчислява на следващата стъпка</span>
+                <span className="block text-sm text-ink-soft">с наложен платеж или друг куриер се изчислява на следващата стъпка</span>
               </dd>
             ) : (
               <dd className="text-ink-soft">изчислява се на следващата стъпка</dd>

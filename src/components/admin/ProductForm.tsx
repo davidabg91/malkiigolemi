@@ -297,8 +297,9 @@ function ProductFields({ product, brands, categories, couriers, returnUrl, fresh
                   <span>Този печат излиза върху снимката на продукта в каталога.</span>
                 </div>
                 <p>
-                  Клиентът не плаща доставка {freeDeliveryWhere(free)}, когато избере <strong className="font-semibold text-ink">{freeDeliveryCourier(free)}</strong>. Важи за цялата
-                  поръчка, в която е този продукт, защото тя пътува като една пратка. С друг куриер плаща обичайната цена.
+                  Клиентът не плаща доставка {freeDeliveryWhere(free)}, когато избере <strong className="font-semibold text-ink">{freeDeliveryCourier(free)}</strong> и плати{" "}
+                  <strong className="font-semibold text-ink">с карта онлайн</strong>. Важи за цялата поръчка, в която е този продукт, защото тя пътува като една пратка. С наложен
+                  платеж или с друг куриер плаща обичайната цена. Поръчките от Facebook групата са с наложен платеж, затова там доставката се плаща.
                 </p>
                 {!couriers.includes(free.courier) && (
                   <p role="status" className="rounded-2xl bg-sun/40 px-4 py-3 font-medium text-ink">
@@ -307,7 +308,7 @@ function ProductFields({ product, brands, categories, couriers, returnUrl, fresh
                 )}
               </>
             ) : (
-              <p>Избери куриер и продуктът получава печат „Безплатна доставка“ в каталога, а поръчката с него не плаща доставка с този куриер.</p>
+              <p>Избери куриер и продуктът получава печат „Безплатна доставка“ в каталога, а поръчката с него не плаща доставка с този куриер, когато е платена с карта.</p>
             )}
           </div>
         </Group>

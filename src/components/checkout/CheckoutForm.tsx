@@ -17,7 +17,7 @@ import { DELIVERY_METHODS, FREE_BOXNOW_FROM, shippingFor, STORE, type DeliveryId
 import { liveCartData } from "@/actions/cart";
 import { cartTotals, lineKey, productQty, useCart, useFreshCartPrices, useHydrated } from "@/lib/store";
 import { getCouriersForDelivery, type CourierId, type CourierOffice } from "@/lib/couriers";
-import { freeCourierFor, freeDeliveryCourier, freeDeliveryMethod, freeDeliveryWhere, freeDeliveryWith, freeOffers, shipsFree, type FreeDelivery } from "@/lib/free-delivery";
+import { FREE_DELIVERY_CARD, freeCourierFor, freeDeliveryCourier, freeDeliveryMethod, freeDeliveryWhere, freeDeliveryWith, freeOffers, shipsFree, type FreeDelivery } from "@/lib/free-delivery";
 import { pointsForGoods, redeemable, type LoyaltySettings } from "@/lib/loyalty-math";
 
 export type CheckoutDefaults = {
@@ -38,6 +38,9 @@ export type CheckoutDefaults = {
 type Payment = "cod" | "card";
 
 const isDeliveryId =(v: string | null): v is DeliveryId => DELIVERY_METHODS.some((d) => d.id === v);
+
+/** Free delivery from a product needs a card payment, so a cart that has one starts on card (lib/free-delivery.ts). */
+const startPayment = (): Payment => (freeOffers(useCart.getState().items).length > 0 ? "card" : "cod");
 
 function Field({
   label,
@@ -138,7 +141,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
 
   // Offer to remember the details by default only when nothing is saved yet.
   const [saveAsDefault, setSaveAsDefault] = useState(defaults.signedIn && !defaults.delivery);
-  const [payment, setPayment] = useState<Payment>("cod");
+  const [payment, setPayment] = useState<Payment>(startPayment);
   const [usePoints, setUsePoints] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
@@ -152,7 +155,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
       setPlaced(false);
       setErrors({});
       setFormError("");
-      setPayment("cod");
+      setPayment(startPayment());
     },
     [],
   );
@@ -165,25 +168,30 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
   const redeem = loyalty ? redeemable(loyalty.balance, subtotal, loyalty.settings) : { points: 0, discount: 0 };
   const discount = usePoints ? redeem.discount : 0;
   const willEarn = loyalty ? pointsForGoods(subtotal - discount, loyalty.settings) : 0;
-  // A product that ships free makes the whole order free with its courier; the server decides the same way.
+  // A product that ships free makes the whole order free with its courier when paid by card; the server decides the same way.
   const offers = freeOffers(items);
-  const freeNow = shipsFree(offers, delivery, courier);
-  const flatShipping = shippingFor(delivery, subtotal, courier, offers);
+  const freeNow = shipsFree(offers, delivery, courier, effectivePayment);
+  /** The free offer the chosen delivery and courier would get with a card payment. */
+  const freeByCard = offers.find((o) => shipsFree([o], delivery, courier, "card")) ?? null;
+  const flatShipping = shippingFor(delivery, subtotal, courier, offers, effectivePayment);
   const method = DELIVERY_METHODS.find((d) => d.id === delivery)!;
   const pickup = delivery === "store";
   /** The courier to go with a way of delivery: the one the order ships free with, else the chosen one if it serves it. */
   const courierFor = (d: DeliveryId): CourierId => {
     const freeWith = freeCourierFor(offers, d);
-    if (freeWith) return shipsFree(offers, d, courier) ? courier : freeWith;
+    if (freeWith) return shipsFree(offers, d, courier, "card") ? courier : freeWith;
     // Lockers default to BoxNow unless the customer has a saved courier; they can still pick another.
     if (d === "box" && !defaults.courier) return "boxnow";
     const serving = d === "store" ? [] : getCouriersForDelivery(d);
     return serving.length === 0 || serving.some((c) => c.id === courier) ? courier : serving[0].id;
   };
   const chooseFree = (offer: FreeDelivery) => {
-    if (!shipsFree([offer], delivery, offer.courier)) setDelivery(freeDeliveryMethod(offer));
-    setCourier(offer.courier);
-    setSelectedOffice(null);
+    if (!shipsFree([offer], delivery, offer.courier, "card")) setDelivery(freeDeliveryMethod(offer));
+    if (courier !== offer.courier) {
+      setCourier(offer.courier);
+      setSelectedOffice(null);
+    }
+    setPayment("card");
   };
 
   // Econt prices each parcel itself: ask for the price of this one once the office (or the settlement) is known.
@@ -299,21 +307,33 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
                 setCourier(courierFor(d));
               }}
               // The chosen tile shows what the order pays; the others, what it would with the courier they would start on.
-              priceFor={(id) => (id === delivery ? shipping : shippingFor(id, subtotal, courierFor(id), offers))}
+              priceFor={(id) => (id === delivery ? shipping : shippingFor(id, subtotal, courierFor(id), offers, id === "box" ? "card" : payment))}
             />
           </div>
           {!pickup &&
             (freeNow ? (
               <p role="status" className="mt-4 flex items-start gap-2.5 rounded-2xl bg-[#e4f6ea] px-4 py-3 text-sm font-medium text-[#14693a]">
                 <Truck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                <span>Доставката на тази поръчка е безплатна {freeDeliveryWith(offers.find((o) => o.courier === courier)!)} — в количката има продукт с безплатна доставка.</span>
+                <span>Доставката на тази поръчка е безплатна {freeDeliveryWith(offers.find((o) => o.courier === courier)!)} — в количката има продукт с безплатна доставка и плащаш с карта.</span>
+              </p>
+            ) : freeByCard ? (
+              // The right courier and place, but cash on delivery: one tap on card makes it free.
+              <p role="status" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-[#e4f6ea] px-4 py-3 text-sm text-[#14693a]">
+                <Truck className="h-4 w-4 shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1 basis-56">
+                  В количката има продукт с <strong className="font-bold">безплатна доставка {freeDeliveryWith(freeByCard)}</strong> {FREE_DELIVERY_CARD}. С наложен платеж доставката се плаща.
+                </span>
+                <button type="button" onClick={() => setPayment("card")} className="rounded-full bg-[#15803d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#126c33]">
+                  Плати с карта
+                </button>
               </p>
             ) : (
               offers.map((o) => (
                 <p key={o.courier} role="status" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-[#e4f6ea] px-4 py-3 text-sm text-[#14693a]">
                   <Truck className="h-4 w-4 shrink-0" aria-hidden />
                   <span className="min-w-0 flex-1 basis-56">
-                    В количката има продукт с <strong className="font-bold">безплатна доставка {freeDeliveryWith(o)}</strong> {freeDeliveryWhere(o)}. С избрания сега начин доставката се плаща.
+                    В количката има продукт с <strong className="font-bold">безплатна доставка {freeDeliveryWith(o)}</strong> {freeDeliveryWhere(o)} {FREE_DELIVERY_CARD}. С избрания сега начин
+                    доставката се плаща.
                   </span>
                   <button type="button" onClick={() => chooseFree(o)} className="rounded-full bg-[#15803d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#126c33]">
                     Избери {freeDeliveryCourier(o)}
@@ -336,7 +356,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
                 onCityChange={setCity}
                 selectedOffice={selectedOffice}
                 onOfficeChange={setSelectedOffice}
-                freeCouriers={offers.filter((o) => shipsFree([o], delivery, o.courier)).map((o) => o.courier)}
+                freeCouriers={offers.filter((o) => shipsFree([o], delivery, o.courier, effectivePayment)).map((o) => o.courier)}
                 address={address}
                 onAddressChange={setAddress}
                 errors={errors}
@@ -401,6 +421,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
                   : "Плащаш сигурно с дебитна или кредитна карта."
               }
             >
+              {freeByCard && <span className="mt-1 block text-sm font-semibold text-[#14693a]">С карта доставката е безплатна.</span>}
               <PaymentBrands className="mt-3" />
             </PaymentOption>
           </div>
@@ -452,7 +473,12 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
             <dd className="font-medium tabular-nums">{shipping === 0 ? "Безплатно" : formatPrice(shipping)}</dd>
             {freeNow && (
               <dd className="mt-0.5 w-full text-xs font-medium text-[#14693a]" role="status">
-                Безплатна {freeDeliveryWith(offers.find((o) => o.courier === courier)!)} заради продукт в количката.
+                Безплатна {freeDeliveryWith(offers.find((o) => o.courier === courier)!)} заради продукт в количката и плащане с карта.
+              </dd>
+            )}
+            {freeByCard && !freeNow && (
+              <dd className="mt-0.5 w-full text-xs font-medium text-[#14693a]" role="status">
+                С плащане с карта доставката е безплатна.
               </dd>
             )}
             {courier === "econt" && !pickup && !freeNow && (exactShipping != null || !quoteTarget) && (

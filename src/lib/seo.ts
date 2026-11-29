@@ -148,7 +148,7 @@ export function returnPolicy() {
 
 /**
  * The cheapest delivery a customer can choose for the product, in cents: nothing for one that ships free
- * with a courier (lib/free-delivery.ts), otherwise a courier office. The product's page and the Merchant
+ * with a courier (lib/free-delivery.ts; any customer gets it by paying by card), otherwise a courier office. The product's page and the Merchant
  * Center feed both state it, so they cannot disagree with the "Безплатна доставка" banner.
  */
 export const cheapestShipping = (p: FreeDeliverySource) => (freeDeliveryOf(p) ? 0 : shippingFor("office", 0));

@@ -93,7 +93,8 @@ export async function orderFromClaim(claimId: number, _prev: FbFormState, formDa
 
   const price = product ? unitPriceFor(product, d.qty, color) : post.price!;
   const subtotal = price * d.qty;
-  const shipping = shippingFor(d.delivery, subtotal, d.courier, product ? freeOffers([product]) : null);
+  // Paid on delivery, so a product's free delivery (card only, lib/free-delivery.ts) does not apply.
+  const shipping = shippingFor(d.delivery, subtotal, d.courier, product ? freeOffers([product]) : null, "cod");
   const number = orderNumber();
 
   try {

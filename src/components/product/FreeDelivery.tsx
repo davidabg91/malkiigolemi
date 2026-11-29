@@ -1,5 +1,5 @@
 import { Truck } from "lucide-react";
-import { freeDeliveryOf, freeDeliveryWith, type FreeDeliverySource } from "@/lib/free-delivery";
+import { FREE_DELIVERY_CARD, freeDeliveryOf, freeDeliveryWith, type FreeDeliverySource } from "@/lib/free-delivery";
 
 /**
  * The "Безплатна доставка" banner for a product that ships free with a courier (Админ → Продукти): a green
@@ -20,7 +20,11 @@ export function FreeDeliveryBanner({ product, large = false, className = "" }: {
         <Truck className={large ? "h-[1.15em] w-[1.15em] shrink-0" : "h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5"} strokeWidth={2.25} aria-hidden />
         Безплатна доставка
       </span>
-      <span className="whitespace-nowrap">{freeDeliveryWith(free)}</span>
+      {/* Free only when paid by card: the condition stays on the banner itself, short on a card, in full on the product page. */}
+      <span className="whitespace-nowrap">
+        {freeDeliveryWith(free)}
+        {large ? ` ${FREE_DELIVERY_CARD}` : ", с карта"}
+      </span>
     </span>
   );
 }
@@ -32,7 +36,9 @@ export function FreeDeliveryPill({ product, className = "" }: { product: FreeDel
   return (
     <span className={`inline-flex max-w-full items-center gap-1 rounded-xl bg-[#e4f6ea] px-2 py-0.5 text-xs font-semibold leading-snug text-[#14693a] ${className}`}>
       <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      <span className="min-w-0">Безплатна доставка {freeDeliveryWith(free)}</span>
+      <span className="min-w-0">
+        Безплатна доставка {freeDeliveryWith(free)} {FREE_DELIVERY_CARD}
+      </span>
     </span>
   );
 }

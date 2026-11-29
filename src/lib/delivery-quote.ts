@@ -82,9 +82,9 @@ async function econtPrice(q: QuoteInput, flat: number): Promise<number | null> {
 
 /** The delivery price for an order: the courier's exact one where we can ask for it, otherwise the shop's flat price. */
 export async function quoteShipping(q: QuoteInput): Promise<ShippingQuote> {
-  const flat = shippingFor(q.delivery, q.subtotal, q.courier, q.free);
-  // Free with this courier because of a product in the order: the courier's own price is the shop's to pay.
-  if (shipsFree(q.free, q.delivery, q.courier)) return { shipping: 0, exact: false };
+  const flat = shippingFor(q.delivery, q.subtotal, q.courier, q.free, q.payment);
+  // Free with this courier, paid by card, because of a product in the order: the courier's own price is the shop's to pay.
+  if (shipsFree(q.free, q.delivery, q.courier, q.payment)) return { shipping: 0, exact: false };
   if (q.courier === "econt" && q.delivery !== "store") {
     const exact = await econtPrice(q, flat);
     if (exact != null) return { shipping: exact, exact: true };
