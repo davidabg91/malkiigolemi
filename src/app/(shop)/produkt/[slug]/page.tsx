@@ -192,7 +192,7 @@ async function Content({ params }: Pick<Props, "params">) {
                 <Truck className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={1.9} aria-hidden />
                 <span>
                   <strong className="block text-[0.95rem] font-bold">{freeDeliveryLine(free)}</strong>
-                  Избери {freeDeliveryCourier(free)} при поръчката и не плащаш доставка — за цялата поръчка, в която е този продукт.
+                  Избери {freeDeliveryCourier(free)} и плащане с карта онлайн при поръчката и не плащаш доставка — за цялата поръчка, в която е този продукт.
                   {free.courier === "boxnow" ? " До автомат се плаща с карта." : ""}
                 </span>
               </p>

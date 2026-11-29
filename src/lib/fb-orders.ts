@@ -85,9 +85,9 @@ async function recalc(tx: Tx, orderId: number) {
   if (!order) return;
   const lines = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId));
   const subtotal = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
-  // A product that ships free makes the order's delivery free with its courier, as in the shop's checkout.
+  // A product that ships free makes the order's delivery free with its courier when paid by card, as in the shop's checkout.
   const free = await freeOffersOfProducts(lines.map((l) => l.productId), tx);
-  const shipping = lines.length === 0 ? 0 : shippingFor(order.delivery, subtotal, order.courier, free);
+  const shipping = lines.length === 0 ? 0 : shippingFor(order.delivery, subtotal, order.courier, free, order.payment);
   await tx
     .update(orders)
     .set({ subtotal, shipping, total: Math.max(0, subtotal + shipping - order.discount) })

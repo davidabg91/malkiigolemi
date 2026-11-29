@@ -3,7 +3,8 @@
 //   - the order is one parcel, so a product that ships free makes the whole order's delivery free;
 //   - only with the courier named on the product, and only where that product says: an office or a locker,
 //     and a street address when the admin ticked that too;
-//   - with any other courier the usual prices apply (see shippingFor in site.ts).
+//   - only when the order is paid by card online: with cash on delivery the usual prices apply (the shop's
+//     decision, 2026-11-29), and so they do with any other courier (see shippingFor in site.ts).
 
 import { COURIERS, isCourierId, type CourierId } from "./couriers";
 
@@ -48,9 +49,15 @@ function covers(offer: FreeDelivery, delivery: string) {
   return delivery === "address" && offer.address;
 }
 
-/** Whether an order with these offers pays nothing for this delivery with this courier. */
-export function shipsFree(offers: FreeDelivery[] | null | undefined, delivery: string, courier?: string | null) {
-  return Boolean(offers?.some((o) => o.courier === courier && covers(o, delivery)));
+/** The order's payment, as the checkout and the orders table name it. */
+export type FreeDeliveryPayment = "cod" | "card" | (string & {});
+
+/** The condition as the shop words it, after the courier: "Безплатна доставка с Еконт при плащане с карта". */
+export const FREE_DELIVERY_CARD = "при плащане с карта";
+
+/** Whether an order with these offers, paid this way, pays nothing for this delivery with this courier. */
+export function shipsFree(offers: FreeDelivery[] | null | undefined, delivery: string, courier: string | null | undefined, payment: FreeDeliveryPayment | null | undefined) {
+  return payment === "card" && Boolean(offers?.some((o) => o.courier === courier && covers(o, delivery)));
 }
 
 /** The courier that makes this way of delivery free for these offers, if there is one. */
@@ -76,5 +83,5 @@ export function freeDeliveryWhere(free: FreeDelivery) {
   return `до ${places.length > 1 ? `${places.slice(0, -1).join(", ")} или ${places[places.length - 1]}` : places[0]}`;
 }
 
-/** "Безплатна доставка с Еконт до офис или автомат": the whole promise in one line. */
-export const freeDeliveryLine = (free: FreeDelivery) => `Безплатна доставка ${freeDeliveryWith(free)} ${freeDeliveryWhere(free)}`;
+/** "Безплатна доставка с Еконт до офис или автомат при плащане с карта": the whole promise in one line. */
+export const freeDeliveryLine = (free: FreeDelivery) => `Безплатна доставка ${freeDeliveryWith(free)} ${freeDeliveryWhere(free)} ${FREE_DELIVERY_CARD}`;
