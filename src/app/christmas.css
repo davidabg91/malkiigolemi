@@ -314,6 +314,66 @@
   animation-delay: -3.8s;
 }
 
+/* ── The fir garland ───────────────────────────────────────────────────────────────────────────────
+ * On "Клубни привилегии": fir with frosted pine sprigs, cones and red berries (drawn by
+ * scripts/xmas-fir.mjs). A strip that repeats along the panel's top edge, and an end at each corner: a
+ * full bunch with a tail hanging down the side, which also covers the place where the strip is cut.
+ * The garland's box clips, and reaches only `--out` past the panel's sides, so nothing goes over the
+ * page's own margin (no sideways scrolling on a phone).
+ */
+.xmas-fir-wrap {
+  position: relative;
+}
+.xmas-fir {
+  display: none;
+}
+.xmas-lights .xmas-fir {
+  --out: 14px;
+  display: block;
+  position: absolute;
+  z-index: 12;
+  /* The garland's middle line is 48px down the strip: that is where the panel's edge goes. */
+  top: -48px;
+  left: calc(var(--out) * -1);
+  right: calc(var(--out) * -1);
+  height: 236px;
+  overflow: hidden;
+  pointer-events: none;
+  background: url("/xmas-fir.webp") center top / 440px 118px repeat-x;
+}
+.xmas-fir i {
+  position: absolute;
+  top: 0;
+  /* The tail hangs 60px into the picture: this puts it on the panel's own edge. */
+  left: calc(var(--out) - 64px);
+  width: 150px;
+  height: 230px;
+  background: url("/xmas-fir-end.webp") center / contain no-repeat;
+}
+.xmas-fir i + i {
+  left: auto;
+  right: calc(var(--out) - 64px);
+  transform: scaleX(-1);
+}
+/* The panel's own content starts lower, under the garland. */
+.xmas-lights .xmas-fir-wrap > section {
+  padding-top: 4.5rem;
+}
+/* Wider screens have a wider margin beside the panel: the garland may reach further out. */
+@media (width >= 40rem) {
+  .xmas-lights .xmas-fir {
+    --out: 22px;
+  }
+  .xmas-lights .xmas-fir-wrap > section {
+    padding-top: 5.25rem;
+  }
+}
+@media (width >= 80rem) {
+  .xmas-lights .xmas-fir {
+    --out: 30px;
+  }
+}
+
 /* ── The category tiles ────────────────────────────────────────────────────────────────────────────
  * Frosted: a cold tint under the snow, a large pale ice crystal in the corner, a sheen that crosses the
  * tile when it is pointed at. The round arrow becomes a glass bauble, a different colour on each tile.

@@ -117,10 +117,15 @@ export default async function HomePage() {
         }))}
       />
 
-      {/* At Christmas: snow along the top of these panels and a string of lights round them. */}
-      <Snowy wide lights>
+      {/* At Christmas a fir garland with cones and berries lies along the top of this panel and hangs
+          down its sides (see christmas.css); the next one gets snow and a string of lights. */}
+      <div className="xmas-fir-wrap">
         <RegisterBanner />
-      </Snowy>
+        <span className="xmas-fir" aria-hidden>
+          <i />
+          <i />
+        </span>
+      </div>
 
       <Snowy wide lights>
         <FacebookSection />
