@@ -1,5 +1,5 @@
 // Draws the fir garland of the Christmas decoration into /public: fir twigs needle by needle, frosted pine
-// sprigs, pine cones and bunches of red berries, laid along a sagging line and saved as pictures with a
+// sprigs, pine cones and bunches of red berries, laid along a hanging line and saved as pictures with a
 // see-through background. Run by hand after changing it:  node scripts/xmas-fir.mjs
 // The files it writes are committed; nothing runs this at build time.
 import { dirname, join } from "node:path";
@@ -199,59 +199,93 @@ async function save(name, width, height, body) {
   console.log(name, `${width}×${height}`);
 }
 
-/* ── The strip: lies along a panel's top edge and repeats sideways ─────────────────────────────────── */
-{
-  const W = 440;
-  const H = 118;
-  const c = canvas();
-  const rand = seeded(1224);
-  // One gentle sag per strip, level where the copies meet.
-  const y = (x) => 44 + 8 * (1 - Math.cos((TAU * x) / W)) * 0.5;
-  garland(c, rand, {
-    length: W,
-    at: (t) => ({ x: t * W, y: y(t * W), angle: Math.atan2(y(t * W + 1) - y(t * W - 1), 2) }),
-    girth: () => 1,
-    extras: [
-      { kind: "cone", t: 0.14, off: 9, turn: -18, size: 31 },
-      { kind: "berries", t: 0.23, off: 4, count: 6 },
-      { kind: "berries", t: 0.37, off: -7, count: 4 },
-      { kind: "cone", t: 0.5, off: 13, turn: 12, size: 34 },
-      { kind: "berries", t: 0.58, off: 2, count: 5 },
-      { kind: "cone", t: 0.76, off: 7, turn: 24, size: 29 },
-      { kind: "berries", t: 0.84, off: -5, count: 5 },
-      { kind: "berries", t: 0.96, off: 8, count: 4 },
-    ],
-  });
-  const all = drawing(c);
-  // Drawn three times side by side: whatever reaches over one end of the strip comes in at the other.
-  await save("xmas-fir.webp", W, H, [-W, 0, W].map((dx) => `<g transform="translate(${dx} 0)">${all}</g>`).join(""));
+/** Twigs going out every way from one point: where the garland is tied up, it bunches. */
+function bunch(c, rand, x, y, size) {
+  for (const [layer, palette, count, reach] of [
+    ["back", FIR_DARK, 9, 21],
+    ["mid", FIR, 11, 18],
+    ["front", FIR_LIGHT, 5, 13],
+  ]) {
+    for (let k = 0; k < count; k++) {
+      const a = (k / count) * TAU + rand() * 0.6;
+      twig(c, rand, layer, palette, x + (rand() - 0.5) * 5, y + (rand() - 0.5) * 5, a, reach * size * (0.75 + rand() * 0.5), 6);
+    }
+  }
+  for (let k = 0; k < 3; k++) frosted(c, rand, "frost", x, y, (k / 3) * TAU + rand() * 1.4, 15 * size);
 }
 
-/* ── The end: a full bunch at the panel's corner with a tail hanging down the side ─────────────────── */
+/*
+ * The garland is made of whole pieces, each with clear space round it, so nothing is ever cut off:
+ *   - a swag: the garland hanging between two hooks, thinner where it is tied and fullest in the middle;
+ *   - a knot: the bunch where two swags meet on a hook;
+ *   - an end: the bunch at the panel's corner with the garland's tail hanging down from it.
+ * christmas.css puts as many swags side by side as the panel's width asks for, scaled to fit exactly.
+ * Each piece has its hook at HOOK from the top, and the swag's hooks are PAD in from its sides.
+ */
+const HOOK = 34;
+const PAD = 36;
+const SPAN = 440;
+
+/* ── A swag ────────────────────────────────────────────────────────────────────────────────────────── */
 {
-  const W = 150;
-  const H = 230;
+  const W = SPAN + PAD * 2;
+  const H = 150;
+  const SAG = 36;
   const c = canvas();
-  const rand = seeded(2512);
-  // From the corner, out a little and down, curling in at the tip.
-  const at = (t) => {
-    const x = 96 - 44 * Math.sin(t * 1.5) + 10 * t * t;
-    const yy = 40 + 168 * t;
-    const x2 = 96 - 44 * Math.sin((t + 0.01) * 1.5) + 10 * (t + 0.01) ** 2;
-    return { x, y: yy, angle: Math.atan2(1.68, x2 - x) };
-  };
+  const rand = seeded(1224);
+  // A hanging rope's curve, near enough: lowest in the middle.
+  const y = (t) => HOOK + SAG * 4 * t * (1 - t);
   garland(c, rand, {
-    length: 185,
-    at,
-    girth: (t) => 1.08 - 0.82 * t ** 1.25,
+    length: SPAN,
+    at: (t) => ({ x: PAD + t * SPAN, y: y(t), angle: Math.atan2(y(t + 0.005) - y(t - 0.005), SPAN * 0.01) }),
+    girth: (t) => 0.5 + 0.5 * Math.sin(Math.PI * t) ** 0.55,
     extras: [
-      { kind: "cone", t: 0.07, off: -3, turn: -14, size: 34 },
-      { kind: "berries", t: 0.03, off: 12, count: 6 },
-      { kind: "berries", t: 0.2, off: -9, count: 5 },
-      { kind: "cone", t: 0.38, off: 4, turn: 16, size: 27 },
-      { kind: "berries", t: 0.52, off: -5, count: 4 },
-      { kind: "berries", t: 0.74, off: 3, count: 3 },
+      { kind: "berries", t: 0.09, off: 3, count: 4 },
+      { kind: "cone", t: 0.2, off: 9, turn: -10, size: 29 },
+      { kind: "berries", t: 0.31, off: -6, count: 5 },
+      { kind: "berries", t: 0.43, off: 7, count: 4 },
+      { kind: "cone", t: 0.52, off: 13, turn: 6, size: 34 },
+      { kind: "berries", t: 0.63, off: -4, count: 6 },
+      { kind: "cone", t: 0.79, off: 8, turn: 14, size: 28 },
+      { kind: "berries", t: 0.9, off: 2, count: 4 },
     ],
   });
+  await save("xmas-fir-swag.webp", W, H, drawing(c));
+}
+
+/* ── A knot ────────────────────────────────────────────────────────────────────────────────────────── */
+{
+  const W = 110;
+  const H = 110;
+  const c = canvas();
+  const rand = seeded(606);
+  bunch(c, rand, W / 2, HOOK, 1);
+  cone(c, rand, "extras", W / 2 - 5, HOOK + 2, -8, 30);
+  berries(c, rand, "extras", W / 2 + 13, HOOK + 5, 6);
+  berries(c, rand, "extras", W / 2 - 16, HOOK - 4, 4);
+  await save("xmas-fir-knot.webp", W, H, drawing(c));
+}
+
+/* ── An end ────────────────────────────────────────────────────────────────────────────────────────── */
+{
+  const W = 130;
+  const H = 170;
+  const TAIL = 92;
+  const c = canvas();
+  const rand = seeded(2512);
+  bunch(c, rand, W / 2, HOOK, 1.05);
+  // The tail hangs straight down with a slight curl, thinning to a tip.
+  const x = (t) => W / 2 + 7 * Math.sin(t * 2.4) - 3 * t;
+  garland(c, rand, {
+    length: TAIL,
+    at: (t) => ({ x: x(t), y: HOOK + 6 + TAIL * t, angle: Math.atan2(TAIL * 0.01, x(t + 0.005) - x(t - 0.005)) }),
+    girth: (t) => 0.78 * (1 - t) ** 0.8 + 0.06,
+    extras: [
+      { kind: "berries", t: 0.3, off: -4, count: 4 },
+      { kind: "berries", t: 0.62, off: 3, count: 3 },
+    ],
+  });
+  cone(c, rand, "extras", W / 2 + 8, HOOK + 4, 12, 31);
+  berries(c, rand, "extras", W / 2 - 14, HOOK + 2, 6);
   await save("xmas-fir-end.webp", W, H, drawing(c));
 }
