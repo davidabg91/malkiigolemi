@@ -100,8 +100,8 @@
  * itself is the wire with every bulb lit and steady; its `::before` and `::after` are two more strips of
  * nothing but extra light on some of the bulbs, fading in and out at different paces, so the bulbs
  * brighten and settle unevenly, as real ones do.
- * It hangs from the lower edge of the dark top bar, in front of the header; with `xmas-garland-row` it is
- * strung across the page instead.
+ * It hangs from the lower edge of the dark top bar, in front of the header, and from the top edge of
+ * the footer.
  */
 .xmas-garland {
   display: none;
@@ -166,11 +166,12 @@
     margin-top: 11px;
   }
 }
-/* Strung across the page above a row of cards ("Пазаруване без изненади"). */
-.xmas-lights .xmas-garland-row {
-  position: relative;
-  top: auto;
-  margin: -0.75rem 0 -0.5rem;
+/* The same lights along the top edge of the footer, the dark panel at the bottom of every page. They
+   follow its rounded corners: the wire comes out from behind the curve instead of crossing the gap. */
+.xmas-lights .xmas-garland-footer {
+  top: 0;
+  overflow: hidden;
+  border-radius: 2.5rem 2.5rem 0 0;
 }
 
 /* ── Snow caps ─────────────────────────────────────────────────────────────────────────────────────
@@ -316,10 +317,13 @@
 
 /* ── The fir garland ───────────────────────────────────────────────────────────────────────────────
  * On "Клубни привилегии": fir with frosted pine sprigs, cones and red berries (drawn by
- * scripts/xmas-fir.mjs). A strip that repeats along the panel's top edge, and an end at each corner: a
- * full bunch with a tail hanging down the side, which also covers the place where the strip is cut.
- * The garland's box clips, and reaches only `--out` past the panel's sides, so nothing goes over the
- * page's own margin (no sideways scrolling on a phone).
+ * scripts/xmas-fir.mjs), hung the way a real one is: tied at the panel's two top corners and at one or
+ * two hooks between them, sagging in between, with a tail hanging down at each corner.
+ * It is made of whole pictures, each with clear space round it, so nothing is cut off. `--n` is how
+ * many swags hang side by side; every picture is sized from the width of one swag (`--u`), so the whole
+ * garland scales together and always ends exactly on the corners.
+ * The hooks stand on `.rail`, a line 16px in from the panel's sides. The outer box clips, 14px past the
+ * panel: only the pictures' empty margins reach that far, and a phone never scrolls sideways.
  */
 .xmas-fir-wrap {
   position: relative;
@@ -327,51 +331,112 @@
 .xmas-fir {
   display: none;
 }
+.xmas-lights .xmas-fir-wrap {
+  --n: 1;
+  /* The panel's content is pushed down by the garland's depth, which follows the panel's width. */
+  container-type: inline-size;
+}
+@media (width >= 37rem) {
+  .xmas-lights .xmas-fir-wrap {
+    --n: 2;
+  }
+}
+@media (width >= 72rem) {
+  .xmas-lights .xmas-fir-wrap {
+    --n: 3;
+  }
+}
 .xmas-lights .xmas-fir {
-  --out: 14px;
   display: block;
   position: absolute;
   z-index: 12;
-  /* The garland's middle line is 48px down the strip: that is where the panel's edge goes. */
-  top: -48px;
-  left: calc(var(--out) * -1);
-  right: calc(var(--out) * -1);
-  height: 236px;
+  top: -80px;
+  left: -14px;
+  right: -14px;
+  height: 320px;
   overflow: hidden;
   pointer-events: none;
-  background: url("/xmas-fir.webp") center top / 440px 118px repeat-x;
+}
+.xmas-fir .rail {
+  --u: calc(100% / var(--n));
+  position: absolute;
+  top: 80px;
+  left: 30px;
+  right: 30px;
+  height: 0;
 }
 .xmas-fir i {
   position: absolute;
   top: 0;
-  /* The tail hangs 60px into the picture: this puts it on the panel's own edge. */
-  left: calc(var(--out) - 64px);
-  width: 150px;
-  height: 230px;
-  background: url("/xmas-fir-end.webp") center / contain no-repeat;
+  background: center / 100% 100% no-repeat;
 }
-.xmas-fir i + i {
-  left: auto;
-  right: calc(var(--out) - 64px);
-  transform: scaleX(-1);
+/* A swag is 512 × 150 with its hooks 36 in from the sides and 34 down; the hooks are 440 apart. */
+.xmas-fir .swag {
+  left: calc(var(--u) * (var(--k) - 0.0818));
+  width: calc(var(--u) * 1.1636);
+  aspect-ratio: 512 / 150;
+  transform: translateY(-22.67%);
+  background-image: url("/xmas-fir-swag.webp");
 }
-/* The panel's own content starts lower, under the garland. */
+.xmas-fir .swag-1 {
+  --k: 0;
+}
+/* The middle one is turned round, so the same picture does not repeat side by side. */
+.xmas-fir .swag-2 {
+  --k: 1;
+  transform: translateY(-22.67%) scaleX(-1);
+}
+.xmas-fir .swag-3 {
+  --k: 2;
+}
+/* A knot is 110 × 110 with its hook in the middle, 34 down. */
+.xmas-fir .knot {
+  left: calc(var(--u) * var(--k));
+  width: calc(var(--u) * 0.25);
+  aspect-ratio: 1;
+  transform: translate(-50%, -30.9%);
+  background-image: url("/xmas-fir-knot.webp");
+}
+.xmas-fir .knot-1 {
+  --k: 1;
+}
+.xmas-fir .knot-2 {
+  --k: 2;
+}
+/* An end is 130 × 170 with its hook in the middle, 34 down. */
+.xmas-fir .end {
+  left: 0;
+  width: calc(var(--u) * 0.2955);
+  aspect-ratio: 130 / 170;
+  transform: translate(-50%, -20%);
+  background-image: url("/xmas-fir-end.webp");
+}
+.xmas-fir .end-right {
+  left: 100%;
+  transform: translate(-50%, -20%) scaleX(-1);
+}
+/* Only as many swags, and the knots between them, as `--n` says. */
+.xmas-fir .swag-2,
+.xmas-fir .swag-3,
+.xmas-fir .knot {
+  display: none;
+}
+@media (width >= 37rem) {
+  .xmas-fir .swag-2,
+  .xmas-fir .knot-1 {
+    display: block;
+  }
+}
+@media (width >= 72rem) {
+  .xmas-fir .swag-3,
+  .xmas-fir .knot-2 {
+    display: block;
+  }
+}
+/* The panel's own content starts under the garland: about a fifth of one swag's width deep. */
 .xmas-lights .xmas-fir-wrap > section {
-  padding-top: 4.5rem;
-}
-/* Wider screens have a wider margin beside the panel: the garland may reach further out. */
-@media (width >= 40rem) {
-  .xmas-lights .xmas-fir {
-    --out: 22px;
-  }
-  .xmas-lights .xmas-fir-wrap > section {
-    padding-top: 5.25rem;
-  }
-}
-@media (width >= 80rem) {
-  .xmas-lights .xmas-fir {
-    --out: 30px;
-  }
+  padding-top: 5rem;
+  padding-top: calc((100cqw - 32px) / var(--n) * 0.215 + 0.5rem);
 }
 
 /* ── The category tiles ────────────────────────────────────────────────────────────────────────────

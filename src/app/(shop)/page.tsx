@@ -6,6 +6,7 @@ import { FacebookSection } from "@/components/home/FacebookSection";
 import { OriginTabs } from "@/components/home/OriginTabs";
 import { PromoRibbon } from "@/components/home/PromoRibbon";
 import { RegisterBanner } from "@/components/home/RegisterBanner";
+import { FirGarland } from "@/components/season/FirGarland";
 import { Snowy } from "@/components/season/Snowy";
 import { Carousel } from "@/components/product/Carousel";
 import { ProductVisual } from "@/components/product/PackShot";
@@ -117,14 +118,11 @@ export default async function HomePage() {
         }))}
       />
 
-      {/* At Christmas a fir garland with cones and berries lies along the top of this panel and hangs
-          down its sides (see christmas.css); the next one gets snow and a string of lights. */}
+      {/* At Christmas a fir garland with cones and berries hangs along the top of this panel; the next
+          one gets snow and a string of lights. */}
       <div className="xmas-fir-wrap">
         <RegisterBanner />
-        <span className="xmas-fir" aria-hidden>
-          <i />
-          <i />
-        </span>
+        <FirGarland />
       </div>
 
       <Snowy wide lights>
@@ -133,8 +131,6 @@ export default async function HomePage() {
 
       <section aria-labelledby="why-heading">
         <SectionHeading id="why-heading" eyebrow="Поръчки за малки и големи" title="Пазаруване без изненади" />
-        {/* The Christmas garland strung over the cards; nothing without the decoration. */}
-        <div className="xmas-garland xmas-garland-row" aria-hidden />
         <ul className="snowy-rows grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
           {BENEFITS.map(({ icon: Icon, title, text }, i) => (
             <li key={title} className={`snowy rounded-card p-6 ${i === 0 ? "bg-lime" : "bg-paper shadow-soft"}`}>
