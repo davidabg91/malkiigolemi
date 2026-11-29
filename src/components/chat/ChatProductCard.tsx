@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { FreeDeliveryPill } from "@/components/product/FreeDelivery";
 import { ProductVisual } from "@/components/product/PackShot";
 import { formatPrice } from "@/lib/format";
 import type { ProductCardData } from "@/lib/queries";
@@ -21,6 +22,7 @@ export function ChatProductCard({ product, action, onOpen }: { product: ProductC
         <Link href={href} onClick={onOpen} className="mt-0.5 line-clamp-2 text-sm font-semibold leading-snug hover:text-forest">
           {product.name}
         </Link>
+        <FreeDeliveryPill product={product} className="mt-1.5" />
         <div className="mt-2 flex items-end justify-between gap-2">
           <p className="leading-tight">
             {discounted && <span className="block text-xs text-ink-soft line-through tabular-nums">{formatPrice(product.oldPrice!)}</span>}

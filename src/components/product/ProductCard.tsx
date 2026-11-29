@@ -1,10 +1,13 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { ViewCount } from "@/components/admin/ProductViews";
 import { LogoArt } from "@/components/ui";
 import { discountPercent, formatPrice } from "@/lib/format";
+import type { FreeDeliverySource } from "@/lib/free-delivery";
 import { priceRange } from "@/lib/product-colors";
 import type { ProductCardData } from "@/lib/queries";
 import { CardAddButton, WishlistButton } from "./AddToCart";
+import { FreeDeliveryBanner } from "./FreeDelivery";
 import { ProductVisual } from "./PackShot";
 import { ratingLabel, Stars } from "./Stars";
 import { StockPill } from "./StockPill";
@@ -40,31 +43,51 @@ export function ProductStamp({ className = "" }: { className?: string }) {
   );
 }
 
+/**
+ * The bottom edge of a product photo: the "Безплатна доставка" banner for a product that ships free, and
+ * above it what sits in the photo's corners (`children`: the shop's stamp, the admin's view count). With no
+ * banner the corners are where they always were. It lies over the photo, outside the photo's own link, so a
+ * screen reader reads the banner. `className` rounds its lower corners like the photo's.
+ */
+export function PhotoFoot({ product, large = false, className = "", children }: { product: FreeDeliverySource; large?: boolean; className?: string; children?: ReactNode }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1]">
+      {/* No height of its own: the corners hang from the banner's top edge, or from the photo's bottom. */}
+      <div className="relative">{children}</div>
+      <FreeDeliveryBanner product={product} large={large} className={className} />
+    </div>
+  );
+}
+
 export function ProductCard({ product }: { product: ProductCardData }) {
   const range = priceRange(product);
   const href = `/produkt/${product.slug}`;
   const isFull = Boolean(product.image && /\.(jpe?g|webp)$/i.test(product.image));
   return (
     <article className="product-card group relative flex h-full min-w-0 flex-col rounded-card bg-paper p-2.5 shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-3">
-      <Link
-        href={href}
-        tabIndex={-1}
-        aria-hidden
-        className="relative block aspect-square overflow-hidden rounded-2xl"
-        style={{ background: isFull ? "#efefed" : `color-mix(in srgb, ${product.color} 4%, #efefed)` }}
-      >
-        <ProductVisual
-          product={product}
-          className={`absolute inset-0 m-auto ${
-            isFull
-              ? "h-full w-full transition-transform duration-500 ease-out-soft group-hover:scale-105"
-              : "h-[88%] w-[88%] transition-transform duration-500 ease-out-soft group-hover:-rotate-3 group-hover:scale-[1.07]"
-          }`}
-        />
-        <ProductStamp className="bottom-1.5 right-1.5 h-4 px-1 py-0.5 sm:h-[1.1rem]" />
-        {/* Admins only: how many times the product was opened. */}
-        <ViewCount id={product.id} className="absolute bottom-1.5 left-1.5 z-[1]" />
-      </Link>
+      <div className="relative">
+        <Link
+          href={href}
+          tabIndex={-1}
+          aria-hidden
+          className="relative block aspect-square overflow-hidden rounded-2xl"
+          style={{ background: isFull ? "#efefed" : `color-mix(in srgb, ${product.color} 4%, #efefed)` }}
+        >
+          <ProductVisual
+            product={product}
+            className={`absolute inset-0 m-auto ${
+              isFull
+                ? "h-full w-full transition-transform duration-500 ease-out-soft group-hover:scale-105"
+                : "h-[88%] w-[88%] transition-transform duration-500 ease-out-soft group-hover:-rotate-3 group-hover:scale-[1.07]"
+            }`}
+          />
+        </Link>
+        <PhotoFoot product={product} className="rounded-b-2xl">
+          <ProductStamp className="bottom-1.5 right-1.5 h-4 px-1 py-0.5 sm:h-[1.1rem]" />
+          {/* Admins only: how many times the product was opened. */}
+          <ViewCount id={product.id} className="absolute bottom-1.5 left-1.5" />
+        </PhotoFoot>
+      </div>
       <div className="absolute left-4 top-4 z-10 sm:left-5 sm:top-5">
         <Badges product={product} />
       </div>

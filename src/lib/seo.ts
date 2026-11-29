@@ -4,9 +4,10 @@ import { cacheTag } from "next/cache";
 import { db } from "@/db";
 import { brands, categories, products } from "@/db/schema";
 import { stockState } from "./availability";
-import { catalogCacheLife, pricedColumns } from "./pricing";
+import { freeDeliveryOf, type FreeDeliverySource } from "./free-delivery";
+import { catalogCacheLife, freeDeliveryColumns, pricedColumns } from "./pricing";
 import { CATALOG_TAG, sellable } from "./queries";
-import { COMPANY, ORIGIN_LABELS, site, WITHDRAWAL_DAYS } from "./site";
+import { COMPANY, ORIGIN_LABELS, shippingFor, site, WITHDRAWAL_DAYS } from "./site";
 
 /**
  * What search engines and Google Shopping read about the shop: absolute addresses, the whole catalogue in
@@ -145,12 +146,19 @@ export function returnPolicy() {
   };
 }
 
-/** Cheapest delivery to a courier office, 1–3 days to send and 1–2 days on the road. */
-export function shippingDetails() {
+/**
+ * The cheapest delivery a customer can choose for the product, in cents: nothing for one that ships free
+ * with a courier (lib/free-delivery.ts), otherwise a courier office. The product's page and the Merchant
+ * Center feed both state it, so they cannot disagree with the "Безплатна доставка" banner.
+ */
+export const cheapestShipping = (p: FreeDeliverySource) => (freeDeliveryOf(p) ? 0 : shippingFor("office", 0));
+
+/** Cheapest delivery for the product, 1–3 days to send and 1–2 days on the road. */
+export function shippingDetails(p: FreeDeliverySource) {
   return {
     "@type": "OfferShippingDetails",
     shippingDestination: { "@type": "DefinedRegion", addressCountry: "BG" },
-    shippingRate: { "@type": "MonetaryAmount", value: "3.50", currency: "EUR" },
+    shippingRate: { "@type": "MonetaryAmount", value: (cheapestShipping(p) / 100).toFixed(2), currency: "EUR" },
     deliveryTime: {
       "@type": "ShippingDeliveryTime",
       handlingTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: 1, unitCode: "DAY" },
@@ -198,6 +206,7 @@ export async function getSeoCatalog() {
       stock: products.stock,
       availability: products.availability,
       deliveryTime: products.deliveryTime,
+      ...freeDeliveryColumns,
       colors: products.colorOptions,
       createdAt: products.createdAt,
       ...pricedColumns,

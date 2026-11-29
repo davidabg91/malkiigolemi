@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { ProductVisual } from "@/components/product/PackShot";
+import { FreeDeliveryPill } from "@/components/product/FreeDelivery";
 import { formatPrice } from "@/lib/format";
 import type { ProductCardData } from "@/lib/queries";
 
@@ -114,6 +115,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
                         <span className="block truncate text-xs text-ink-soft">
                           {p.brand} · {p.unit}
                         </span>
+                        <FreeDeliveryPill product={p} className="mt-1" />
                       </span>
                       <span className="text-sm font-bold tabular-nums">{formatPrice(p.price)}</span>
                     </Link>

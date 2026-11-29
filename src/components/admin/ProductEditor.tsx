@@ -7,16 +7,19 @@ import { brands, categories, products } from "@/db/schema";
 import { ShareButton } from "@/components/ShareButton";
 import { btn } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
+import { getActiveCouriersConfig } from "@/lib/couriers-server";
+import { FREE_DELIVERY_COURIERS } from "@/lib/free-delivery";
 import { absoluteUrl, productTitle } from "@/lib/seo";
 import { ProductForm } from "./ProductForm";
 
 /** Shared by the "new" and "edit" admin pages. */
 export async function ProductEditor({ id, returnUrl }: { id?: number; returnUrl?: string }) {
   await requireAdmin();
-  const [allCategories, allBrands, product] = await Promise.all([
+  const [allCategories, allBrands, product, activeCouriers] = await Promise.all([
     db.select().from(categories).orderBy(asc(categories.sort), asc(categories.id)),
     db.select().from(brands).orderBy(asc(brands.name)),
     id ? db.select().from(products).where(eq(products.id, id)).limit(1) : Promise.resolve([]),
+    getActiveCouriersConfig(),
   ]);
   if (id && !product[0]) notFound();
 
@@ -66,6 +69,8 @@ export async function ProductEditor({ id, returnUrl }: { id?: number; returnUrl?
         product={product[0]}
         brands={allBrands}
         categories={tree}
+        // The couriers switched on in Админ → Куриери: a product can ship free with one of them.
+        couriers={FREE_DELIVERY_COURIERS.filter((c) => activeCouriers[c])}
         returnUrl={returnUrl}
       />
     </>

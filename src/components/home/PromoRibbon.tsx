@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CardAddButton } from "@/components/product/AddToCart";
 import { ProductVisual } from "@/components/product/PackShot";
+import { FreeDeliveryPill } from "@/components/product/FreeDelivery";
 import { ProductCard, ProductStamp } from "@/components/product/ProductCard";
 import { btn } from "@/components/ui";
 import { discountPercent, formatPrice } from "@/lib/format";
@@ -46,6 +47,7 @@ function Spotlight({ product }: { product: ProductCardData }) {
           </Link>
         </h3>
         <p className="mt-1 text-ink-soft">{product.unit}</p>
+        <FreeDeliveryPill product={product} className="mt-3 self-start" />
         <p className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className={`font-display text-4xl font-bold tabular-nums ${saved ? "text-tomato" : ""}`}>{formatPrice(product.price)}</span>
           {saved > 0 && <span className="text-lg text-ink-soft line-through tabular-nums">{formatPrice(product.oldPrice!)}</span>}

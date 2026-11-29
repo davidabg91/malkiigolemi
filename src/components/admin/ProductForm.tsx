@@ -10,7 +10,10 @@ import { StockPill } from "@/components/product/StockPill";
 import { CategoryPicker } from "./CategoryPicker";
 import { ColorOptions } from "./ColorOptions";
 import type { Brand, Product } from "@/db/schema";
+import { FreeDeliveryBanner } from "@/components/product/FreeDelivery";
 import { AVAILABILITY_OPTIONS, availabilityOf, type Availability } from "@/lib/availability";
+import { COURIERS, isCourierId, type CourierId } from "@/lib/couriers";
+import { freeDeliveryCourier, freeDeliveryOf, freeDeliveryWhere, freeDeliveryWith } from "@/lib/free-delivery";
 import { useFreshForm, type FreshForm } from "@/lib/fresh-form";
 import { MAX_IMAGE_MB, PACKS } from "@/lib/listing";
 import { colorChoices, DELIVERY_TIME_PRESETS, MAX_DELIVERY_TIME_LENGTH } from "@/lib/product-colors";
@@ -34,6 +37,8 @@ type Props = {
   product?: Product;
   brands: Brand[];
   categories: CategoryOption[];
+  /** The couriers switched on in Админ → Куриери, which a product can ship free with. */
+  couriers: CourierId[];
   returnUrl?: string;
 };
 
@@ -46,7 +51,7 @@ export function ProductForm({ version, ...props }: Props & { version: string }) 
   return <ProductFields key={key} {...props} fresh={fresh} />;
 }
 
-function ProductFields({ product, brands, categories, returnUrl, fresh }: Props & { fresh: FreshForm }) {
+function ProductFields({ product, brands, categories, couriers, returnUrl, fresh }: Props & { fresh: FreshForm }) {
   // Per-form id prefix: the new and edit pages can both stay mounted (hidden) after navigating.
   const uid = useId();
   const [state, action, pending] = useActionState(async (prev: AdminFormState, formData: FormData) => {
@@ -64,6 +69,12 @@ function ProductFields({ product, brands, categories, returnUrl, fresh }: Props 
   const [colorTotal, setColorTotal] = useState<number | null>(() => (initialColors.length > 0 ? initialColors.reduce((sum, c) => sum + c.stock, 0) : null));
   const [availability, setAvailability] = useState<Availability>(() => (product ? availabilityOf(product) : "available"));
   const [deliveryTime, setDeliveryTime] = useState(product?.deliveryTime ?? "");
+  // Free delivery of its own: the courier ("" = none) and whether a street address is covered too.
+  const [freeCourier, setFreeCourier] = useState<CourierId | "">(isCourierId(product?.freeDelivery) ? product.freeDelivery : "");
+  const [freeAddress, setFreeAddress] = useState(product?.freeDeliveryAddress ?? false);
+  const free = freeDeliveryOf({ freeDelivery: freeCourier, freeDeliveryAddress: freeAddress });
+  // A courier switched off after the product was marked stays in the list, so saving does not drop it unnoticed.
+  const freeCouriers = freeCourier && !couriers.includes(freeCourier) ? [...couriers, freeCourier] : couriers;
   const [imageError, setImageError] = useState("");
   const [imageNote, setImageNote] = useState("");
   const [shrinking, setShrinking] = useState(false);
@@ -243,6 +254,62 @@ function ProductFields({ product, brands, categories, returnUrl, fresh }: Props 
 
         <Group title="Цветове и размери">
           <ColorOptions initial={initialColors} onTotal={setColorTotal} />
+        </Group>
+
+        <Group title="Безплатна доставка">
+          <div className="sm:col-span-2">
+            <label htmlFor={`${uid}-freeDelivery`} className="mb-1.5 block text-sm font-medium">
+              Продуктът е с безплатна доставка
+            </label>
+            <select
+              id={`${uid}-freeDelivery`}
+              name="freeDelivery"
+              value={freeCourier}
+              onChange={(e) => setFreeCourier(isCourierId(e.target.value) ? e.target.value : "")}
+              className="field"
+              aria-describedby={`${uid}-freeDelivery-hint`}
+            >
+              <option value="">Не — клиентът плаща доставката по обичайните цени</option>
+              {freeCouriers.map((c) => (
+                <option key={c} value={c}>
+                  Да — {freeDeliveryWith({ courier: c, address: false })}
+                  {couriers.includes(c) ? "" : " (куриерът е изключен)"}
+                </option>
+              ))}
+            </select>
+          </div>
+          {free && COURIERS[free.courier].hasAddress && (
+            <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-4 transition has-[:checked]:border-forest has-[:checked]:bg-lime/25 sm:col-span-2">
+              <input type="checkbox" name="freeDeliveryAddress" checked={freeAddress} onChange={(e) => setFreeAddress(e.target.checked)} className="mt-0.5 h-5 w-5 accent-[#33484b]" />
+              <span>
+                <span className="block font-medium">Безплатна и до адрес</span>
+                <span className="text-sm text-ink-soft">Без отметка е безплатна само до офис или автомат на куриера; до адрес клиентът плаща.</span>
+              </span>
+            </label>
+          )}
+          <div id={`${uid}-freeDelivery-hint`} className="space-y-3 text-sm text-ink-soft sm:col-span-2">
+            {free ? (
+              <>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="block w-44 shrink-0 overflow-hidden rounded-xl">
+                    <FreeDeliveryBanner product={{ freeDelivery: freeCourier, freeDeliveryAddress: freeAddress }} />
+                  </span>
+                  <span>Този печат излиза върху снимката на продукта в каталога.</span>
+                </div>
+                <p>
+                  Клиентът не плаща доставка {freeDeliveryWhere(free)}, когато избере <strong className="font-semibold text-ink">{freeDeliveryCourier(free)}</strong>. Важи за цялата
+                  поръчка, в която е този продукт, защото тя пътува като една пратка. С друг куриер плаща обичайната цена.
+                </p>
+                {!couriers.includes(free.courier) && (
+                  <p role="status" className="rounded-2xl bg-sun/40 px-4 py-3 font-medium text-ink">
+                    {freeDeliveryCourier(free)} е изключен в Админ → Куриери: докато не го включиш, печатът не се показва и доставката се плаща.
+                  </p>
+                )}
+              </>
+            ) : (
+              <p>Избери куриер и продуктът получава печат „Безплатна доставка“ в каталога, а поръчката с него не плаща доставка с този куриер.</p>
+            )}
+          </div>
         </Group>
 
         <Group title="Видимост">
