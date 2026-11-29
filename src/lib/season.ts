@@ -14,9 +14,6 @@ export type SeasonSettings = {
   caps: boolean;
   /** The Santa hat on the logo. */
   hat: boolean;
-  banner: boolean;
-  /** Where the home page banner leads: a page of the shop itself. */
-  bannerLink: string;
 };
 
 export const DEFAULT_SEASON: SeasonSettings = {
@@ -27,16 +24,7 @@ export const DEFAULT_SEASON: SeasonSettings = {
   lights: true,
   caps: true,
   hat: true,
-  banner: true,
-  bannerLink: "/novi",
 };
-
-/** The pages the banner may lead to, besides the categories. */
-export const BANNER_PAGES = [
-  { href: "/novi", label: "Нови продукти" },
-  { href: "/promo", label: "Промоции" },
-  { href: "/produkti", label: "Всички продукти" },
-] as const;
 
 /** What the shop shows right now. With `active` false every part is off. */
 export type Season = {
@@ -45,8 +33,6 @@ export type Season = {
   lights: boolean;
   caps: boolean;
   hat: boolean;
-  banner: boolean;
-  bannerLink: string;
   /** The last day to order for Christmas, while it has not passed; otherwise null. */
   orderBy: string | null;
   /** The same day as people read it: "19 декември". */
@@ -102,14 +88,7 @@ export function parseSeason(raw: unknown): SeasonSettings {
     lights: flag("lights"),
     caps: flag("caps"),
     hat: flag("hat"),
-    banner: flag("banner"),
-    bannerLink: isShopPath(v.bannerLink) ? v.bannerLink : DEFAULT_SEASON.bannerLink,
   };
-}
-
-/** A page of the shop itself: "/promo", "/kategoria/igrachki". Never another site. */
-export function isShopPath(value: unknown): value is string {
-  return typeof value === "string" && /^\/[a-z0-9\-/]*$/.test(value) && !value.startsWith("//");
 }
 
 /** The settings as they apply on `today`: off after the last day, and no deadline once it has passed. */
@@ -122,8 +101,6 @@ export function seasonOn(s: SeasonSettings, today: string): Season {
     lights: active && s.lights,
     caps: active && s.caps,
     hat: active && s.hat,
-    banner: active && s.banner,
-    bannerLink: s.bannerLink,
     orderBy,
     orderByLabel: orderBy ? dayLabel(orderBy) : null,
   };

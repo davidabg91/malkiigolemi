@@ -210,3 +210,124 @@ for (const [name, [light, colour, dark]] of Object.entries(BAUBLES)) {
   );
   console.log(`xmas-bauble-${name}.svg`);
 }
+
+/* ── String lights ───────────────────────────────────────────────────────────────────────────────────
+ * Glass bulbs of the old pointed kind in a green socket. Each is drawn lit: a hot centre fading through
+ * the glass's colour to a darker rim, the socket's shadow in the neck, a streak where the room is
+ * reflected. One file per colour (the lights round a panel place them one by one), and the garland: a
+ * wire sagging between its hooks with five bulbs on it, as a strip that repeats sideways.
+ */
+const LAMPS = {
+  red: { core: "#fff1dc", mid: "#ff4632", rim: "#9f0c15", halo: "#ff5a45" },
+  yellow: { core: "#fffcdf", mid: "#ffc71f", rim: "#a96500", halo: "#ffd246" },
+  green: { core: "#efffe3", mid: "#2bd15e", rim: "#086329", halo: "#45e07a" },
+  blue: { core: "#e8f5ff", mid: "#2c8bff", rim: "#093a9e", halo: "#4fa3ff" },
+  orange: { core: "#fff4de", mid: "#ff8419", rim: "#a13f00", halo: "#ff9638" },
+};
+const LAMP_ORDER = Object.keys(LAMPS);
+
+// The bulb's own canvas is 28 × 50 with the top of the socket at (14, 0) and the glass's middle at (14, 29).
+const GLASS = "M9.6 13.5C5.4 17.5 3.4 22.5 3.4 28C3.4 36 9 42.2 14 48.5C19 42.2 24.6 36 24.6 28C24.6 22.5 22.6 17.5 18.4 13.5Z";
+
+const lampDefs = (names) => `<linearGradient id="sock" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0b3320"/><stop offset=".3" stop-color="#318058"/><stop offset=".58" stop-color="#1a5237"/><stop offset="1" stop-color="#062113"/></linearGradient>
+<linearGradient id="neck" gradientUnits="userSpaceOnUse" x1="0" y1="13.5" x2="0" y2="23"><stop offset="0" stop-color="#000" stop-opacity=".5"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+<filter id="soft" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="1.8"/></filter>
+${names
+  .map((name) => {
+    const c = LAMPS[name];
+    return `<radialGradient id="g-${name}" gradientUnits="userSpaceOnUse" cx="14" cy="29" r="19"><stop offset="0" stop-color="${c.core}"/><stop offset=".17" stop-color="${c.core}"/><stop offset=".5" stop-color="${c.mid}"/><stop offset=".86" stop-color="${c.rim}"/><stop offset="1" stop-color="${c.rim}"/></radialGradient>
+<radialGradient id="h-${name}"><stop offset="0" stop-color="${c.halo}" stop-opacity=".9"/><stop offset=".35" stop-color="${c.halo}" stop-opacity=".42"/><stop offset="1" stop-color="${c.halo}" stop-opacity="0"/></radialGradient>`;
+  })
+  .join("\n")}`;
+
+const lamp = (name) => `<rect x="7.6" y="1" width="12.8" height="13" rx="2" fill="url(#sock)"/>
+<path d="M7.6 5.4h12.8M7.6 9.2h12.8" stroke="#041a0e" stroke-opacity=".6" stroke-width=".9"/>
+<rect x="6.7" y="12.4" width="14.6" height="2.8" rx="1.4" fill="#0a2e1c"/>
+<path d="${GLASS}" fill="url(#g-${name})"/>
+<path d="${GLASS}" fill="url(#neck)"/>
+<ellipse cx="14" cy="28.5" rx="3.6" ry="6.4" fill="#fff" opacity=".82" filter="url(#soft)"/>
+<path d="M7.7 25.5c.3-3.4 1.7-6.2 3.9-8.1" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".85"/>
+<circle cx="8.2" cy="29.6" r=".95" fill="#fff" opacity=".65"/>
+<path d="M21.7 33c-.9 3.2-2.7 5.9-4.8 8.3" fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".24"/>
+<path d="${GLASS}" fill="none" stroke="${LAMPS[name].rim}" stroke-opacity=".55" stroke-width=".7"/>`;
+
+for (const name of LAMP_ORDER) {
+  writeFileSync(
+    join(out, `xmas-bulb-${name}.svg`),
+    `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="50" viewBox="0 0 28 50">
+<defs>
+${lampDefs([name])}
+</defs>
+${lamp(name)}
+</svg>
+`,
+  );
+  console.log(`xmas-bulb-${name}.svg`);
+}
+
+// The garland strip: hooks at both ends and in the middle, the wire sagging between them.
+const STRIP = { width: 230, height: 66, top: 3.5, sag: 8.5, scale: 0.47 };
+const wireY = (x) => {
+  const half = STRIP.width / 2;
+  const u = (((x % half) + half) % half) / half;
+  return STRIP.top + STRIP.sag * (1 - (2 * u - 1) ** 2);
+};
+const wireSlope = (x) => (wireY(x + 0.5) - wireY(x - 0.5)) / 1;
+// Where each bulb hangs, with a little lean of its own on top of the wire's.
+const HUNG = LAMP_ORDER.map((name, i) => {
+  const x = STRIP.width / 10 + (i * STRIP.width) / 5;
+  const lean = [5, -7, 3, 8, -4][i];
+  const turn = (Math.atan(wireSlope(x)) * 180) / Math.PI * 0.7 + lean;
+  const rad = (turn * Math.PI) / 180;
+  const y = wireY(x);
+  // The middle of the glass, for the glow: 29 units down the bulb's own axis.
+  const reach = 29 * STRIP.scale;
+  return { name, x, y, turn, cx: x - Math.sin(rad) * reach, cy: y - 1 + Math.cos(rad) * reach };
+});
+let wire = "";
+for (let x = 0; x <= STRIP.width; x += 2.5) wire += `${x === 0 ? "M" : "L"}${n(x)} ${n(wireY(x))}`;
+
+// A bulb near one end of the strip throws its light over the join: drawn in the neighbouring copies too,
+// the light is whole wherever the strip repeats.
+const wrapped = (draw) => [-STRIP.width, 0, STRIP.width].map((dx) => `<g transform="translate(${dx} 0)">${draw}</g>`).join("");
+
+const strip = (body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${STRIP.width}" height="${STRIP.height}" viewBox="0 0 ${STRIP.width} ${STRIP.height}">
+<defs>
+${lampDefs(LAMP_ORDER)}
+</defs>
+${body}
+</svg>
+`;
+
+// Lit and steady: a soft halo behind every bulb, the wire, the bulbs.
+writeFileSync(
+  join(out, "xmas-garland.svg"),
+  strip(
+    `${wrapped(HUNG.map((b) => `<circle cx="${n(b.cx)}" cy="${n(b.cy)}" r="18" fill="url(#h-${b.name})" opacity=".55"/>`).join(""))}
+<path d="${wire}" fill="none" stroke="#0e2f20" stroke-width="2.3" stroke-linecap="round"/>
+<path d="${wire}" fill="none" stroke="#3a8a62" stroke-width=".7" stroke-linecap="round" transform="translate(0 -.55)" opacity=".8"/>
+${HUNG.map((b) => `<g transform="translate(${n(b.x)} ${n(b.y - 1)}) rotate(${n(b.turn)}) scale(${STRIP.scale}) translate(-14 0)">${lamp(b.name)}</g>`).join("\n")}`,
+  ),
+);
+console.log("xmas-garland.svg");
+
+// Two more strips with nothing but extra light on some of the bulbs. Faded in and out over the steady
+// strip, each at its own pace, they make the bulbs brighten and settle unevenly, as real ones do.
+const FLARES = { a: [0, 3], b: [1, 4, 2] };
+for (const [key, which] of Object.entries(FLARES)) {
+  writeFileSync(
+    join(out, `xmas-garland-${key}.svg`),
+    strip(
+      wrapped(
+        which
+          .map((i) => HUNG[i])
+          .map(
+            (b) =>
+              `<circle cx="${n(b.cx)}" cy="${n(b.cy)}" r="26" fill="url(#h-${b.name})"/><ellipse cx="${n(b.cx)}" cy="${n(b.cy)}" rx="3.6" ry="6" transform="rotate(${n(b.turn)} ${n(b.cx)} ${n(b.cy)})" fill="#fff" opacity=".42" filter="url(#soft)"/>`,
+          )
+          .join(""),
+      ),
+    ),
+  );
+  console.log(`xmas-garland-${key}.svg`);
+}

@@ -59,6 +59,8 @@ export async function Header() {
             <span>Facebook група</span>
           </a>
         </div>
+        {/* The Christmas garland, hanging from the bar's lower edge; nothing without the decoration. */}
+        <div className="xmas-garland" aria-hidden />
       </div>
       <Suspense fallback={<HeaderClient tree={menu} isAdmin={false} hat={season.hat} />}>
         <SessionHeader tree={menu} hat={season.hat} />

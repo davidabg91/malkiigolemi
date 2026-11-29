@@ -1,7 +1,7 @@
 import { ArrowRight, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { ProductVisual } from "@/components/product/PackShot";
-import { LightsFrame } from "@/components/season/Snowy";
+import { LightsFrame } from "@/components/season/LightsFrame";
 import { WinterNight } from "@/components/season/WinterNight";
 import { btn } from "@/components/ui";
 import { optimizedImage } from "@/lib/optimized-image";
