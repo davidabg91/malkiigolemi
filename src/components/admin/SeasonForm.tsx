@@ -8,18 +8,17 @@ import { daysLeftLabel, dayLabel, type SeasonSettings } from "@/lib/season";
 
 const PARTS = [
   { key: "snow", label: "Падащ сняг", hint: "Лек сняг върху страниците. Не вали в количката и при плащане." },
-  { key: "lights", label: "Гирлянда с лампички", hint: "Виси от горната тъмна лента и обикаля панелите на началната страница." },
+  { key: "lights", label: "Гирлянда с лампички", hint: "Стъклени лампички: висят от горната тъмна лента и обикалят панелите на началната страница." },
   { key: "caps", label: "Снежни шапки", hint: "Натрупал сняг върху бутоните на категориите, продуктите и панелите на началната страница." },
   { key: "hat", label: "Коледна шапка на логото", hint: "Червена шапка върху първата буква на логото, горе и в края на страницата." },
-  { key: "banner", label: "Коледен банер", hint: "Най-горе на началната страница." },
 ] as const;
 
 /** A switch: the knob slides right and the track turns dark when on. */
 const track =
   "relative h-7 w-12 shrink-0 rounded-full bg-line transition peer-checked:bg-forest peer-focus-visible:ring-2 peer-focus-visible:ring-forest peer-focus-visible:ring-offset-2 after:absolute after:left-0.5 after:top-0.5 after:h-6 after:w-6 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:after:translate-x-5";
 
-/** Админ → Коледа: the decoration's switches, its last day, the order-by day and the banner's link. */
-export function SeasonForm({ initial, today, links }: { initial: SeasonSettings; today: string; links: { href: string; label: string }[] }) {
+/** Админ → Коледа: the decoration's switches, its last day and the order-by day. */
+export function SeasonForm({ initial, today }: { initial: SeasonSettings; today: string }) {
   const [state, setState] = useState<SeasonFormState>();
   const [pending, startSave] = useTransition();
   const [enabled, setEnabled] = useState(initial.enabled);
@@ -72,7 +71,7 @@ export function SeasonForm({ initial, today, links }: { initial: SeasonSettings;
             <p className="mt-1.5 text-sm font-medium text-tomato">{err.orderBy}</p>
           ) : orderBy && left ? (
             <p className="mt-1.5 text-sm text-ink-soft">
-              Горе на сайта и в банера: „поръчай до {dayLabel(orderBy)}“ ({left}). След този ден надписът изчезва сам.
+              Горе на сайта: „поръчай до {dayLabel(orderBy)}“ ({left}). След този ден надписът изчезва сам.
             </p>
           ) : orderBy ? (
             <p className="mt-1.5 text-sm text-ink-soft">Този ден вече мина: надписът не се показва.</p>
@@ -86,23 +85,6 @@ export function SeasonForm({ initial, today, links }: { initial: SeasonSettings;
           </label>
           <input id="season-until" name="until" type="date" defaultValue={initial.until} required aria-invalid={Boolean(err.until)} className="field" />
           {err.until ? <p className="mt-1.5 text-sm font-medium text-tomato">{err.until}</p> : <p className="mt-1.5 text-sm text-ink-soft">След този ден украсата се маха сама, без да пипаш нищо.</p>}
-        </div>
-        <div className="sm:col-span-2">
-          <label htmlFor="season-bannerLink" className="mb-1.5 block text-sm font-medium">
-            Банерът води към
-          </label>
-          <select id="season-bannerLink" name="bannerLink" defaultValue={initial.bannerLink} aria-invalid={Boolean(err.bannerLink)} className="field">
-            {links.map((l) => (
-              <option key={l.href} value={l.href}>
-                {l.label}
-              </option>
-            ))}
-          </select>
-          {err.bannerLink ? (
-            <p className="mt-1.5 text-sm font-medium text-tomato">{err.bannerLink}</p>
-          ) : (
-            <p className="mt-1.5 text-sm text-ink-soft">Страницата, която се отваря от бутона на коледния банер.</p>
-          )}
         </div>
       </div>
 

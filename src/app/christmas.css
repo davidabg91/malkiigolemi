@@ -2,7 +2,7 @@
  * The Christmas decoration. Everything here hangs on classes the shop's layout adds only while the
  * decoration is on (Админ → Коледа): `xmas` for the season itself, `xmas-lights`, `xmas-caps` and
  * `xmas-hat` for its parts. With the classes gone the shop looks exactly as it does the rest of the year.
- * The pictures (snow drifts, snowflakes, baubles) are drawn by scripts/xmas-art.mjs.
+ * The pictures (snow drifts, snowflakes, baubles, light bulbs) are drawn by scripts/xmas-art.mjs.
  */
 
 /* ── Falling snow ──────────────────────────────────────────────────────────────────────────────────
@@ -96,79 +96,81 @@
 }
 
 /* ── The garland ───────────────────────────────────────────────────────────────────────────────────
- * Hangs from the bottom edge of the dark top bar ("Безплатна доставка…"), in front of the header under
- * it. `::before` is the wire with its bulbs; `::after` is the glow, which fades in on every other bulb,
- * then on the ones between.
+ * A wire of glass bulbs (drawn by scripts/xmas-art.mjs) as a strip that repeats sideways. The element
+ * itself is the wire with every bulb lit and steady; its `::before` and `::after` are two more strips of
+ * nothing but extra light on some of the bulbs, fading in and out at different paces, so the bulbs
+ * brighten and settle unevenly, as real ones do.
+ * It hangs from the lower edge of the dark top bar, in front of the header; with `xmas-garland-row` it is
+ * strung across the page instead.
  */
+.xmas-garland {
+  display: none;
+}
+.xmas-lights .xmas-garland {
+  --strip: 230px 66px;
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 66px;
+  pointer-events: none;
+  background: url("/xmas-garland.svg") center top / var(--strip) repeat-x;
+}
+.xmas-lights .xmas-garland::before,
+.xmas-lights .xmas-garland::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: url("/xmas-garland-a.svg") center top / var(--strip) repeat-x;
+  animation: xmas-flare 3.4s ease-in-out infinite;
+}
+.xmas-lights .xmas-garland::after {
+  background-image: url("/xmas-garland-b.svg");
+  animation-duration: 4.7s;
+  animation-delay: -2.1s;
+}
+/* Not an even pulse: up, a small dip, up again, then a long way down. */
+@keyframes xmas-flare {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.85;
+  }
+  40% {
+    opacity: 0.5;
+  }
+  55% {
+    opacity: 1;
+  }
+}
 .xmas-lights .site-topbar {
   position: relative;
   /* Just over the sticky header (z 40), so the bulbs hang in front of it. */
   z-index: 41;
 }
-/* A little air above the logo and the buttons, so the bulbs do not sit on them. */
+/* Room above the logo and the buttons for the bulbs that hang in front of the header. */
 .xmas-lights .site-header-row {
-  margin-top: 6px;
+  margin-top: 22px;
 }
-@media (width >= 40rem) {
+/* On a phone the garland is smaller, and so is the room it needs. */
+@media (width < 40rem) {
+  .xmas-lights .xmas-garland {
+    --strip: 179px 51px;
+    height: 51px;
+  }
   .xmas-lights .site-header-row {
-    margin-top: 10px;
+    margin-top: 11px;
   }
 }
-.xmas-lights .site-topbar::before,
-.xmas-lights .site-topbar::after,
-.xmas-lights .xmas-swag::before,
-.xmas-lights .xmas-swag::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  height: 26px;
-  pointer-events: none;
-  background-repeat: repeat-x;
-  background-position: center top;
-  background-size: 224px 26px;
-}
-.xmas-lights .site-topbar::before,
-.xmas-lights .xmas-swag::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='224' height='26' viewBox='0 0 224 26'%3E%3Cpath d='M0 1Q28 12 56 1Q84 12 112 1Q140 12 168 1Q196 12 224 1' fill='none' stroke='%232b3f42' stroke-width='1.4'/%3E%3Cg fill='%232b3f42'%3E%3Crect x='25.5' y='5.6' width='5' height='4' rx='1.2'/%3E%3Crect x='81.5' y='5.6' width='5' height='4' rx='1.2'/%3E%3Crect x='137.5' y='5.6' width='5' height='4' rx='1.2'/%3E%3Crect x='193.5' y='5.6' width='5' height='4' rx='1.2'/%3E%3C/g%3E%3Cpath d='M24.4 12.6a3.6 3.6 0 0 1 7.2 0c0 3.2-2 6.6-3.6 6.6s-3.6-3.4-3.6-6.6z' fill='%23e0392f'/%3E%3Cpath d='M80.4 12.6a3.6 3.6 0 0 1 7.2 0c0 3.2-2 6.6-3.6 6.6s-3.6-3.4-3.6-6.6z' fill='%232e9e5b'/%3E%3Cpath d='M136.4 12.6a3.6 3.6 0 0 1 7.2 0c0 3.2-2 6.6-3.6 6.6s-3.6-3.4-3.6-6.6z' fill='%23f2b01e'/%3E%3Cpath d='M192.4 12.6a3.6 3.6 0 0 1 7.2 0c0 3.2-2 6.6-3.6 6.6s-3.6-3.4-3.6-6.6z' fill='%233a86d8'/%3E%3Cg fill='%23fff' fill-opacity='.55'%3E%3Cellipse cx='26.6' cy='12' rx='.9' ry='1.5'/%3E%3Cellipse cx='82.6' cy='12' rx='.9' ry='1.5'/%3E%3Cellipse cx='138.6' cy='12' rx='.9' ry='1.5'/%3E%3Cellipse cx='194.6' cy='12' rx='.9' ry='1.5'/%3E%3C/g%3E%3C/svg%3E");
-}
-.xmas-lights .site-topbar::after,
-.xmas-lights .xmas-swag::after {
-  --glow-a: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='224' height='26' viewBox='0 0 224 26'%3E%3Cdefs%3E%3CradialGradient id='r'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='.3' stop-color='%23ff5a4d' stop-opacity='.75'/%3E%3Cstop offset='1' stop-color='%23ff5a4d' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='y'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='.3' stop-color='%23ffc533' stop-opacity='.8'/%3E%3Cstop offset='1' stop-color='%23ffc533' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='28' cy='14.5' r='11' fill='url(%23r)'/%3E%3Ccircle cx='140' cy='14.5' r='11' fill='url(%23y)'/%3E%3C/svg%3E");
-  --glow-b: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='224' height='26' viewBox='0 0 224 26'%3E%3Cdefs%3E%3CradialGradient id='g'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='.3' stop-color='%2341d483' stop-opacity='.75'/%3E%3Cstop offset='1' stop-color='%2341d483' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='b'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='.3' stop-color='%2352a5ff' stop-opacity='.8'/%3E%3Cstop offset='1' stop-color='%2352a5ff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='84' cy='14.5' r='11' fill='url(%23g)'/%3E%3Ccircle cx='196' cy='14.5' r='11' fill='url(%23b)'/%3E%3C/svg%3E");
-  background-image: var(--glow-a);
-  animation: xmas-twinkle 3.6s ease-in-out infinite;
-}
-/* Strung across the page rather than hanging under the bar: it fills its own box. */
-.xmas-lights .xmas-swag::before,
-.xmas-lights .xmas-swag::after {
-  top: 0;
-}
-/* One pair of bulbs lights up and dims, then the other; the pairs change while both are dark. */
-@keyframes xmas-twinkle {
-  0% {
-    opacity: 0;
-    background-image: var(--glow-a);
-  }
-  25% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0;
-    background-image: var(--glow-a);
-  }
-  50.01% {
-    opacity: 0;
-    background-image: var(--glow-b);
-  }
-  75% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    background-image: var(--glow-b);
-  }
+/* Strung across the page above a row of cards ("Пазаруване без изненади"). */
+.xmas-lights .xmas-garland-row {
+  position: relative;
+  top: auto;
+  margin: -0.75rem 0 -0.5rem;
 }
 
 /* ── Snow caps ─────────────────────────────────────────────────────────────────────────────────────
@@ -230,15 +232,14 @@
   border-width: 0 46px;
   border-image: url("/xmas-drift-l.svg") 0 46 fill / 0 46px round;
 }
-/* The first thing on the home page: room for its snow under the header. */
-.xmas-caps .snowy-top {
-  margin-top: 1.25rem;
-  margin-bottom: 1.75rem;
-}
-/* Rows of category tiles stand a little further apart, so a tile's snow does not lie on the tile above. */
+/* Rows of category tiles and cards stand a little further apart, so a tile's snow does not lie on the
+   tile above; and the first row, right under the header, gets room for its own. */
 .xmas-caps .bento,
 .xmas-caps .snowy-rows {
   row-gap: 1.6rem;
+}
+.xmas-caps .bento {
+  margin-top: 1.5rem;
 }
 /* Rows of cards that clip what sticks out of them (carousels, the promotions ribbon): room above the
    cards for their snow, taken back from the space over the row so nothing below moves. */
@@ -248,8 +249,9 @@
 }
 
 /* ── Lights round a panel ──────────────────────────────────────────────────────────────────────────
- * See LightsFrame in Snowy.tsx: a wire along the panel's edge and a bulb every 24px, four colours that
- * light up one after another.
+ * See LightsFrame.tsx: a wire along the panel's edge with glass bulbs hanging from it down both sides
+ * and along the bottom. The frame's box is wider and deeper than the panel, and clips: the bulbs and
+ * their light have room, and nothing reaches past the page's own margin (no sideways scrolling on a phone).
  */
 .xmas-frame {
   display: none;
@@ -258,51 +260,58 @@
   display: block;
   position: absolute;
   z-index: 11;
-  inset: -4px;
-  width: calc(100% + 8px);
-  height: calc(100% + 8px);
-  overflow: visible;
+  /* The wire runs 3px outside the panel; LightsFrame knows these numbers as PAD_X and PAD_BOTTOM. */
+  inset: -3px -14px -36px;
+  overflow: hidden;
   pointer-events: none;
 }
-.xmas-frame rect {
-  fill: none;
-  stroke-linecap: round;
-}
 .xmas-frame .wire {
-  stroke: rgb(22 44 48 / 0.5);
-  stroke-width: 1.2;
+  position: absolute;
+  inset: 0 11px 33px;
+  border: 2px solid #0e2f20;
+  /* The lighter side of a round cable. */
+  box-shadow: inset 0 0 0 0.6px rgb(58 138 98 / 0.55);
 }
-.xmas-frame .bulbs {
-  stroke: currentColor;
-  stroke-width: 7.5;
-  filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 0 8px currentColor);
-  animation: xmas-bulb 2.8s ease-in-out infinite;
+/* A bulb: its socket's top sits on the wire, and it turns about that point. */
+.xmas-frame i {
+  position: absolute;
+  width: 12.4px;
+  height: 22px;
+  margin: -2px 0 0 -6.2px;
+  transform-origin: 50% 2px;
+  background: center / contain no-repeat;
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.3));
 }
-.xmas-frame .cores {
-  stroke: rgb(255 255 255 / 0.85);
-  stroke-width: 2.6;
+/* The light a bulb throws around itself, in its own colour. */
+.xmas-frame .glow {
+  position: absolute;
+  inset: 0;
 }
-@keyframes xmas-bulb {
-  0%,
-  100% {
-    opacity: 0.4;
-  }
-  50% {
-    opacity: 1;
-  }
+.xmas-frame .glow b {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, currentColor 85%, transparent) 0%, color-mix(in srgb, currentColor 38%, transparent) 36%, transparent 70%);
 }
-
-/* ── The garland over a row of cards ───────────────────────────────────────────────────────────────
- * The header's garland again, strung across the page above "Пазаруване без изненади".
- */
-.xmas-swag {
-  display: none;
+.xmas-frame .glow-steady {
+  opacity: 0.55;
 }
-.xmas-lights .xmas-swag {
-  display: block;
-  position: relative;
-  height: 26px;
-  margin: -0.75rem 0 1.5rem;
+.xmas-frame .glow-flare {
+  opacity: 0;
+  animation: xmas-flare 3.4s ease-in-out infinite;
+}
+.xmas-frame .glow-flare b {
+  scale: 1.5;
+}
+.xmas-frame .glow-1 {
+  animation-duration: 4.7s;
+  animation-delay: -2.1s;
+}
+.xmas-frame .glow-2 {
+  animation-duration: 5.9s;
+  animation-delay: -3.8s;
 }
 
 /* ── The category tiles ────────────────────────────────────────────────────────────────────────────
@@ -530,30 +539,19 @@
   }
 }
 
-/* ── The home page banner ──────────────────────────────────────────────────────────────────────── */
-.xmas-banner {
-  background: radial-gradient(130% 150% at 88% -10%, #cf2a33 0%, #a8161f 42%, #7d0e17 100%);
-}
-
 /* People who asked for less motion get the decoration that stands still: no snow, steady lights,
    and the order-by day instead of two lines taking turns. */
 @media (prefers-reduced-motion: reduce) {
   .xmas-snow {
     display: none;
   }
-  .xmas-lights .site-topbar::after,
-  .xmas-lights .xmas-swag::after {
-    animation: none;
-    opacity: 0.85;
-  }
-  .xmas-frame .bulbs,
+  .xmas-lights .xmas-garland::before,
+  .xmas-lights .xmas-garland::after,
+  .xmas-frame .glow-flare,
   .xmas-night .aurora,
   .xmas-night .star,
   .xmas-night .crystal {
     animation: none;
-  }
-  .xmas-frame .bulbs {
-    opacity: 0.9;
   }
   .xmas .bento-tile::after {
     display: none;

@@ -6,7 +6,6 @@ import { FacebookSection } from "@/components/home/FacebookSection";
 import { OriginTabs } from "@/components/home/OriginTabs";
 import { PromoRibbon } from "@/components/home/PromoRibbon";
 import { RegisterBanner } from "@/components/home/RegisterBanner";
-import { ChristmasBanner } from "@/components/season/ChristmasBanner";
 import { Snowy } from "@/components/season/Snowy";
 import { Carousel } from "@/components/product/Carousel";
 import { ProductVisual } from "@/components/product/PackShot";
@@ -44,12 +43,6 @@ export default async function HomePage() {
   return (
     <div className="container-shop space-y-16 pt-4 sm:space-y-24 sm:pt-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml([organizationJsonLd(), websiteJsonLd()])} />
-      {/* The categories' own gap instead of the page's wide one: the banner and the categories read as one block. */}
-      {season.banner && (
-        <Snowy wide className="snowy-top mb-3 sm:mb-4">
-          <ChristmasBanner href={season.bannerLink} orderByLabel={season.orderByLabel} />
-        </Snowy>
-      )}
       <Bento tree={tree} showcase={showcase} total={total} festive={season.active} />
 
       <PromoRibbon products={home.promo} />
@@ -136,7 +129,7 @@ export default async function HomePage() {
       <section aria-labelledby="why-heading">
         <SectionHeading id="why-heading" eyebrow="Поръчки за малки и големи" title="Пазаруване без изненади" />
         {/* The Christmas garland strung over the cards; nothing without the decoration. */}
-        <div className="xmas-swag" aria-hidden />
+        <div className="xmas-garland xmas-garland-row" aria-hidden />
         <ul className="snowy-rows grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
           {BENEFITS.map(({ icon: Icon, title, text }, i) => (
             <li key={title} className={`snowy rounded-card p-6 ${i === 0 ? "bg-lime" : "bg-paper shadow-soft"}`}>
