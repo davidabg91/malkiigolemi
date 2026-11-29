@@ -314,7 +314,14 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
             (freeNow ? (
               <p role="status" className="mt-4 flex items-start gap-2.5 rounded-2xl bg-[#e4f6ea] px-4 py-3 text-sm font-medium text-[#14693a]">
                 <Truck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                <span>Доставката на тази поръчка е безплатна {freeDeliveryWith(offers.find((o) => o.courier === courier)!)} — в количката има продукт с безплатна доставка и плащаш с карта.</span>
+                <span>
+                  Доставката на тази поръчка е безплатна {freeDeliveryWith(offers.find((o) => o.courier === courier)!)} — в количката има продукт с безплатна доставка и плащаш с карта.
+                  {offers.length > 1 &&
+                    ` Безплатна е и ${offers
+                      .filter((o) => o.courier !== courier)
+                      .map((o) => `${freeDeliveryWith(o)} ${freeDeliveryWhere(o)}`)
+                      .join(", ")}.`}
+                </span>
               </p>
             ) : freeByCard ? (
               // The right courier and place, but cash on delivery: one tap on card makes it free.
@@ -328,18 +335,34 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
                 </button>
               </p>
             ) : (
-              offers.map((o) => (
-                <p key={o.courier} role="status" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-[#e4f6ea] px-4 py-3 text-sm text-[#14693a]">
+              offers.length > 0 && (
+                // One box for all the couriers the cart ships free with, a button for each.
+                <div role="status" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-[#e4f6ea] px-4 py-3 text-sm text-[#14693a]">
                   <Truck className="h-4 w-4 shrink-0" aria-hidden />
                   <span className="min-w-0 flex-1 basis-56">
-                    В количката има продукт с <strong className="font-bold">безплатна доставка {freeDeliveryWith(o)}</strong> {freeDeliveryWhere(o)} {FREE_DELIVERY_CARD}. С избрания сега начин
-                    доставката се плаща.
+                    В количката има продукт с <strong className="font-bold">безплатна доставка</strong>{" "}
+                    {offers.map((o, i) => (
+                      <span key={o.courier}>
+                        {i > 0 && (i === offers.length - 1 ? " или " : ", ")}
+                        {freeDeliveryWith(o)} {freeDeliveryWhere(o)}
+                      </span>
+                    ))}{" "}
+                    {FREE_DELIVERY_CARD}. С избрания сега начин доставката се плаща.
                   </span>
-                  <button type="button" onClick={() => chooseFree(o)} className="rounded-full bg-[#15803d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#126c33]">
-                    Избери {freeDeliveryCourier(o)}
-                  </button>
-                </p>
-              ))
+                  <span className="flex flex-wrap gap-2">
+                    {offers.map((o) => (
+                      <button
+                        key={o.courier}
+                        type="button"
+                        onClick={() => chooseFree(o)}
+                        className="rounded-full bg-[#15803d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#126c33]"
+                      >
+                        Избери {freeDeliveryCourier(o)}
+                      </button>
+                    ))}
+                  </span>
+                </div>
+              )
             ))}
           {pickup ? (
             <div className="mt-5">

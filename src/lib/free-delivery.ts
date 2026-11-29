@@ -1,17 +1,20 @@
-// A product can ship free with one courier (Админ → Продукти). The rule, in one place for the catalogue,
-// the cart, the checkout and the order itself:
+// A product can ship free with one or more couriers (Админ → Продукти). The rule, in one place for the
+// catalogue, the cart, the checkout and the order itself:
 //   - the order is one parcel, so a product that ships free makes the whole order's delivery free;
-//   - only with the courier named on the product, and only where that product says: an office or a locker,
-//     and a street address when the admin ticked that too;
+//   - only with a courier named on the product, and only where that product says: an office or a locker,
+//     and a street address when the admin ticked that too (one tick for all its couriers);
 //   - only when the order is paid by card online: with cash on delivery the usual prices apply (the shop's
 //     decision, 2026-11-29), and so they do with any other courier (see shippingFor in site.ts).
 
-import { COURIERS, isCourierId, type CourierId } from "./couriers";
+import { COURIERS, type CourierId } from "./couriers";
 
 /** A product's own free delivery: the courier, and whether a street address is covered too. */
 export type FreeDelivery = { courier: CourierId; address: boolean };
 
-/** The two product columns, as they come on a product, a card or a remembered cart line. */
+/**
+ * The two product columns, as they come on a product, a card or a remembered cart line. `freeDelivery` holds
+ * the couriers as a comma-separated list ("econt,speedy"); a product marked before that holds just one.
+ */
 export type FreeDeliverySource = { freeDelivery?: string | null; freeDeliveryAddress?: boolean | null };
 
 /** The couriers a product can ship free with, in the order the admin sees them. */
@@ -24,21 +27,30 @@ const NAMES: Record<CourierId, { name: string; with: string }> = {
   pigeon: { name: "Pigeon Express", with: "с Pigeon Express" },
 };
 
-export function freeDeliveryOf(p: FreeDeliverySource): FreeDelivery | null {
-  if (!isCourierId(p.freeDelivery)) return null;
-  return { courier: p.freeDelivery, address: Boolean(p.freeDeliveryAddress) && COURIERS[p.freeDelivery].hasAddress };
+/** The couriers in a stored list, known ones only, once each, in the admin's order. */
+export function freeDeliveryCouriers(value: string | null | undefined): CourierId[] {
+  const named = new Set((value ?? "").split(",").map((v) => v.trim()));
+  return FREE_DELIVERY_COURIERS.filter((c) => named.has(c));
+}
+
+/** The list as it is stored on the product: null when there is none. */
+export const storeFreeDelivery = (couriers: string[]) => freeDeliveryCouriers(couriers.join(",")).join(",") || null;
+
+/** The product's own free deliveries, one per courier; empty for a product without any. */
+export function freeDeliveriesOf(p: FreeDeliverySource): FreeDelivery[] {
+  return freeDeliveryCouriers(p.freeDelivery).map((courier) => ({ courier, address: Boolean(p.freeDeliveryAddress) && COURIERS[courier].hasAddress }));
 }
 
 /** Every free delivery among the products of a cart or an order, one per courier. */
 export function freeOffers(items: FreeDeliverySource[]): FreeDelivery[] {
   const byCourier = new Map<CourierId, FreeDelivery>();
   for (const item of items) {
-    const free = freeDeliveryOf(item);
-    if (!free) continue;
-    const known = byCourier.get(free.courier);
-    byCourier.set(free.courier, { courier: free.courier, address: free.address || Boolean(known?.address) });
+    for (const free of freeDeliveriesOf(item)) {
+      const known = byCourier.get(free.courier);
+      byCourier.set(free.courier, { courier: free.courier, address: free.address || Boolean(known?.address) });
+    }
   }
-  return [...byCourier.values()];
+  return FREE_DELIVERY_COURIERS.flatMap((c) => byCourier.get(c) ?? []);
 }
 
 /** Whether this offer covers that way of delivery (a DELIVERY_METHODS id). */
@@ -83,5 +95,18 @@ export function freeDeliveryWhere(free: FreeDelivery) {
   return `до ${places.length > 1 ? `${places.slice(0, -1).join(", ")} или ${places[places.length - 1]}` : places[0]}`;
 }
 
-/** "Безплатна доставка с Еконт до офис или автомат при плащане с карта": the whole promise in one line. */
+/** "Еконт", "Еконт или Спиди", "BoxNow, Еконт или Спиди". */
+export function freeDeliveryNames(list: FreeDelivery[]) {
+  const names = list.map((f) => NAMES[f.courier].name);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} или ${names[names.length - 1]}` : (names[0] ?? "");
+}
+
+/** "с Еконт", "с Еконт или Спиди", "със Спиди или BoxNow": what follows "Безплатна доставка" for several couriers. */
+export function freeDeliveryWithAll(list: FreeDelivery[]) {
+  if (list.length === 0) return "";
+  const first = freeDeliveryWith(list[0]);
+  return `${first.slice(0, first.indexOf(" "))} ${freeDeliveryNames(list)}`;
+}
+
+/** "Безплатна доставка с Еконт до офис или автомат при плащане с карта": the whole promise in one line, for one courier. */
 export const freeDeliveryLine = (free: FreeDelivery) => `Безплатна доставка ${freeDeliveryWith(free)} ${freeDeliveryWhere(free)} ${FREE_DELIVERY_CARD}`;

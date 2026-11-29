@@ -18,6 +18,7 @@ import { setActiveCouriersConfig } from "@/lib/couriers-server";
 import { changeOrderStatus, changeOrdersStatus } from "@/lib/order-status";
 import { notifyRestocked } from "@/lib/stock-alerts";
 import { COURIERS, isCourierId, type CourierId } from "@/lib/couriers";
+import { freeDeliveryCouriers, storeFreeDelivery } from "@/lib/free-delivery";
 import { AVAILABILITY, availabilityOf } from "@/lib/availability";
 import { cleanColorChoices, MAX_DELIVERY_TIME_LENGTH } from "@/lib/product-colors";
 
@@ -73,8 +74,8 @@ const productSchema = z.object({
   deliveryTime: z.string().trim().max(MAX_DELIVERY_TIME_LENGTH, "Най-много 60 знака."),
   // A form without the field (an older page still open) means "on hand" or, with a time typed, "delivery".
   availability: z.string().refine((v) => v === "" || (AVAILABILITY as readonly string[]).includes(v), "Невалиден статус."),
-  // Empty = delivery at the usual prices; otherwise the courier the product ships free with.
-  freeDelivery: z.string().refine((v) => v === "" || isCourierId(v), "Невалиден куриер."),
+  // Empty = delivery at the usual prices; otherwise the couriers the product ships free with, comma-separated.
+  freeDelivery: z.string().refine((v) => v === "" || v.split(",").every(isCourierId), "Невалиден куриер."),
 });
 
 /** The next free article number: one above the highest all-digit one, starting at 1001 like the catalogue. */
@@ -102,7 +103,9 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
   await assertAdmin();
 
   const text = (k: string) => String(formData.get(k) ?? "");
-  const parsed = productSchema.safeParse(Object.fromEntries(Object.keys(productSchema.shape).map((k) => [k, text(k)])));
+  // Free delivery comes as one ticked box per courier.
+  const field = (k: string) => (k === "freeDelivery" ? formData.getAll(k).map(String).join(",") : text(k));
+  const parsed = productSchema.safeParse(Object.fromEntries(Object.keys(productSchema.shape).map((k) => [k, field(k)])));
   if (!parsed.success) {
     const fieldErrors: Record<string, string> = {};
     for (const issue of parsed.error.issues) fieldErrors[String(issue.path[0])] ??= issue.message;
@@ -216,9 +219,9 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
     availability,
     // On hand needs no time; for goods on their way it is when they are expected, if the admin wrote it.
     deliveryTime: availability === "available" ? null : d.deliveryTime || null,
-    freeDelivery: d.freeDelivery || null,
+    freeDelivery: storeFreeDelivery(d.freeDelivery.split(",")),
     // A street address only with a courier that delivers to one.
-    freeDeliveryAddress: isCourierId(d.freeDelivery) && COURIERS[d.freeDelivery].hasAddress && formData.get("freeDeliveryAddress") === "on",
+    freeDeliveryAddress: freeDeliveryCouriers(d.freeDelivery).some((c) => COURIERS[c].hasAddress) && formData.get("freeDeliveryAddress") === "on",
     origin: d.origin || null,
     pack: d.pack,
     color: d.color,

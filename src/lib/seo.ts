@@ -4,7 +4,7 @@ import { cacheTag } from "next/cache";
 import { db } from "@/db";
 import { brands, categories, products } from "@/db/schema";
 import { stockState } from "./availability";
-import { freeDeliveryOf, type FreeDeliverySource } from "./free-delivery";
+import { freeDeliveriesOf, type FreeDeliverySource } from "./free-delivery";
 import { catalogCacheLife, freeDeliveryColumns, pricedColumns } from "./pricing";
 import { CATALOG_TAG, sellable } from "./queries";
 import { COMPANY, ORIGIN_LABELS, shippingFor, site, WITHDRAWAL_DAYS } from "./site";
@@ -151,7 +151,7 @@ export function returnPolicy() {
  * with a courier (lib/free-delivery.ts; any customer gets it by paying by card), otherwise a courier office. The product's page and the Merchant
  * Center feed both state it, so they cannot disagree with the "Безплатна доставка" banner.
  */
-export const cheapestShipping = (p: FreeDeliverySource) => (freeDeliveryOf(p) ? 0 : shippingFor("office", 0));
+export const cheapestShipping = (p: FreeDeliverySource) => (freeDeliveriesOf(p).length > 0 ? 0 : shippingFor("office", 0));
 
 /** Cheapest delivery for the product, 1–3 days to send and 1–2 days on the road. */
 export function shippingDetails(p: FreeDeliverySource) {
