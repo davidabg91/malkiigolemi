@@ -2,11 +2,14 @@
  * The Christmas decoration. Everything here hangs on classes the shop's layout adds only while the
  * decoration is on (Админ → Коледа): `xmas` for the season itself, `xmas-lights`, `xmas-caps` and
  * `xmas-hat` for its parts. With the classes gone the shop looks exactly as it does the rest of the year.
+ * The pictures (snow drifts, snowflakes, baubles) are drawn by scripts/xmas-art.mjs.
  */
 
 /* ── Falling snow ──────────────────────────────────────────────────────────────────────────────────
- * A layer over the page that takes no clicks. Each flake is moved by `transform` alone, so the browser
- * slides ready-made pictures and redraws nothing underneath.
+ * A layer over the page that takes no clicks. Three depths, as through a camera: soft specks far away,
+ * crisp ice crystals in the middle, a few large ones near the lens and out of focus. The outer element
+ * falls and sways, the inner one turns; both by `transform` alone, so the browser slides ready-made
+ * pictures and redraws nothing underneath.
  */
 .xmas-snow {
   position: fixed;
@@ -18,17 +21,37 @@
 }
 .xmas-snow i {
   position: absolute;
-  top: -12px;
+  top: -44px;
   left: var(--x);
   width: var(--s);
   height: var(--s);
-  border-radius: 50%;
-  /* White in the middle, a cool blue haze around it: soft like snow, and still seen on the shop's white cards. */
-  background: radial-gradient(circle, #fff 0 36%, #dbe7f1 60%, rgb(219 231 241 / 0) 74%);
-  box-shadow: 0 0 6px 1px rgb(120 152 178 / 0.42);
-  opacity: var(--o);
   will-change: transform;
   animation: xmas-fall var(--t) linear var(--d) infinite;
+}
+.xmas-snow b {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: var(--o);
+  background: center / contain no-repeat;
+  animation:
+    xmas-spin var(--r) linear infinite var(--dir),
+    xmas-glint 5.5s ease-in-out var(--d) infinite;
+}
+/* Far away: a speck, white in the middle with a cool haze, so it still shows on the shop's white cards. */
+.xmas-snow .far b {
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 36%, #dbe7f1 60%, rgb(219 231 241 / 0) 74%);
+  box-shadow: 0 0 6px 1px rgb(120 152 178 / 0.42);
+  animation: none;
+}
+/* In focus: a crystal with a faint cold glow. */
+.xmas-snow .mid b {
+  filter: drop-shadow(0 0 2.5px rgb(96 156 214 / 0.6));
+}
+/* Close to the lens: large, soft, see-through. */
+.xmas-snow .near b {
+  filter: blur(1.3px) drop-shadow(0 0 6px rgb(96 156 214 / 0.5));
 }
 @keyframes xmas-fall {
   0% {
@@ -44,43 +67,83 @@
     transform: translate3d(calc(var(--w) * 0.8), 80vh, 0);
   }
   100% {
-    transform: translate3d(0, 108vh, 0);
+    transform: translate3d(0, 112vh, 0);
   }
 }
-/* A phone's screen is small: half the flakes are plenty. */
+@keyframes xmas-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* A crystal catching the light as it turns. */
+@keyframes xmas-glint {
+  0%,
+  100% {
+    opacity: var(--o);
+  }
+  50% {
+    opacity: 1;
+  }
+}
+/* A phone's screen is small: about half the flakes are plenty. */
 @media (width < 48rem) {
-  .xmas-snow i:nth-child(n + 13) {
+  .xmas-snow i:not(.phone) {
     display: none;
+  }
+  .xmas-snow .near {
+    scale: 0.8;
   }
 }
 
 /* ── The garland ───────────────────────────────────────────────────────────────────────────────────
- * Hangs from the bottom edge of the header and stays with it as the page scrolls. `::before` is the wire
- * with its bulbs; `::after` is the glow, which fades in on every other bulb, then on the ones between.
+ * Hangs from the bottom edge of the dark top bar ("Безплатна доставка…"), in front of the header under
+ * it. `::before` is the wire with its bulbs; `::after` is the glow, which fades in on every other bulb,
+ * then on the ones between.
  */
-.xmas-lights .site-header::before,
-.xmas-lights .site-header::after {
+.xmas-lights .site-topbar {
+  position: relative;
+  /* Just over the sticky header (z 40), so the bulbs hang in front of it. */
+  z-index: 41;
+}
+/* A little air above the logo and the buttons, so the bulbs do not sit on them. */
+.xmas-lights .site-header-row {
+  margin-top: 6px;
+}
+@media (width >= 40rem) {
+  .xmas-lights .site-header-row {
+    margin-top: 10px;
+  }
+}
+.xmas-lights .site-topbar::before,
+.xmas-lights .site-topbar::after,
+.xmas-lights .xmas-swag::before,
+.xmas-lights .xmas-swag::after {
   content: "";
   position: absolute;
   left: 0;
   right: 0;
   top: 100%;
   height: 26px;
-  /* Under the header's own drop-down menu. */
-  z-index: -1;
   pointer-events: none;
   background-repeat: repeat-x;
   background-position: center top;
   background-size: 224px 26px;
 }
-.xmas-lights .site-header::before {
+.xmas-lights .site-topbar::before,
+.xmas-lights .xmas-swag::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='224' height='26' viewBox='0 0 224 26'%3E%3Cpath d='M0 1Q28 12 56 1Q84 12 112 1Q140 12 168 1Q196 12 224 1' fill='none' stroke='%232b3f42' stroke-width='1.4'/%3E%3Cg fill='%232b3f42'%3E%3Crect x='25.5' y='5.6' width='5' height='4' rx='1.2'/%3E%3Crect x='81.5' y='5.6' width='5' height='4' rx='1.2'/%3E%3Crect x='137.5' y='5.6' width='5' height='4' rx='1.2'/%3E%3Crect x='193.5' y='5.6' width='5' height='4' rx='1.2'/%3E%3C/g%3E%3Cpath d='M24.4 12.6a3.6 3.6 0 0 1 7.2 0c0 3.2-2 6.6-3.6 6.6s-3.6-3.4-3.6-6.6z' fill='%23e0392f'/%3E%3Cpath d='M80.4 12.6a3.6 3.6 0 0 1 7.2 0c0 3.2-2 6.6-3.6 6.6s-3.6-3.4-3.6-6.6z' fill='%232e9e5b'/%3E%3Cpath d='M136.4 12.6a3.6 3.6 0 0 1 7.2 0c0 3.2-2 6.6-3.6 6.6s-3.6-3.4-3.6-6.6z' fill='%23f2b01e'/%3E%3Cpath d='M192.4 12.6a3.6 3.6 0 0 1 7.2 0c0 3.2-2 6.6-3.6 6.6s-3.6-3.4-3.6-6.6z' fill='%233a86d8'/%3E%3Cg fill='%23fff' fill-opacity='.55'%3E%3Cellipse cx='26.6' cy='12' rx='.9' ry='1.5'/%3E%3Cellipse cx='82.6' cy='12' rx='.9' ry='1.5'/%3E%3Cellipse cx='138.6' cy='12' rx='.9' ry='1.5'/%3E%3Cellipse cx='194.6' cy='12' rx='.9' ry='1.5'/%3E%3C/g%3E%3C/svg%3E");
 }
-.xmas-lights .site-header::after {
+.xmas-lights .site-topbar::after,
+.xmas-lights .xmas-swag::after {
   --glow-a: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='224' height='26' viewBox='0 0 224 26'%3E%3Cdefs%3E%3CradialGradient id='r'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='.3' stop-color='%23ff5a4d' stop-opacity='.75'/%3E%3Cstop offset='1' stop-color='%23ff5a4d' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='y'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='.3' stop-color='%23ffc533' stop-opacity='.8'/%3E%3Cstop offset='1' stop-color='%23ffc533' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='28' cy='14.5' r='11' fill='url(%23r)'/%3E%3Ccircle cx='140' cy='14.5' r='11' fill='url(%23y)'/%3E%3C/svg%3E");
   --glow-b: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='224' height='26' viewBox='0 0 224 26'%3E%3Cdefs%3E%3CradialGradient id='g'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='.3' stop-color='%2341d483' stop-opacity='.75'/%3E%3Cstop offset='1' stop-color='%2341d483' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='b'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='.3' stop-color='%2352a5ff' stop-opacity='.8'/%3E%3Cstop offset='1' stop-color='%2352a5ff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='84' cy='14.5' r='11' fill='url(%23g)'/%3E%3Ccircle cx='196' cy='14.5' r='11' fill='url(%23b)'/%3E%3C/svg%3E");
   background-image: var(--glow-a);
   animation: xmas-twinkle 3.6s ease-in-out infinite;
+}
+/* Strung across the page rather than hanging under the bar: it fills its own box. */
+.xmas-lights .xmas-swag::before,
+.xmas-lights .xmas-swag::after {
+  top: 0;
 }
 /* One pair of bulbs lights up and dims, then the other; the pairs change while both are dark. */
 @keyframes xmas-twinkle {
@@ -109,38 +172,318 @@
 }
 
 /* ── Snow caps ─────────────────────────────────────────────────────────────────────────────────────
- * A drift of snow along the top edge of the header's category buttons and of every product card.
+ * A small cap of snow on each of the header's category buttons.
  */
-.xmas-caps .cat-chip,
-.xmas-caps .product-card {
+.xmas-caps .cat-chip {
   position: relative;
 }
-.xmas-caps .cat-chip::before,
-.xmas-caps .product-card::before {
+.xmas-caps .cat-chip::before {
   content: "";
   position: absolute;
   pointer-events: none;
-  background-repeat: no-repeat;
-  background-size: 100% 100%;
-}
-.xmas-caps .cat-chip::before {
   left: 9%;
   right: 9%;
   top: -5px;
   height: 12px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 16' preserveAspectRatio='none'%3E%3Cpath d='M4 8C4 3 9 1.5 16 1.5H104C111 1.5 116 3 116 8C116 11.5 111.5 12 109.5 9.5C106 13.5 98 14 94.5 10C90 14.5 80 15 76 10.5C72 13 63 13.5 59.5 10C54 14.5 43 15 39 10.5C34.5 13.5 26 13.5 22.5 10C18.5 13 10.5 13.5 8.5 10.5C6 11.5 4 10.5 4 8Z' fill='%23fff' stroke='%23b4c6d4' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 16' preserveAspectRatio='none'%3E%3Cpath d='M4 8C4 3 9 1.5 16 1.5H104C111 1.5 116 3 116 8C116 11.5 111.5 12 109.5 9.5C106 13.5 98 14 94.5 10C90 14.5 80 15 76 10.5C72 13 63 13.5 59.5 10C54 14.5 43 15 39 10.5C34.5 13.5 26 13.5 22.5 10C18.5 13 10.5 13.5 8.5 10.5C6 11.5 4 10.5 4 8Z' fill='%23fff' stroke='%23b4c6d4' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
 }
 /* The row clips what sticks out of it: a little more room above the buttons for their snow. */
 .xmas-caps .cat-row {
   padding-top: 0.5rem;
 }
+
+/* ── Snow lying on panels ──────────────────────────────────────────────────────────────────────────
+ * A drift along the top edge of a product card or of anything marked `snowy` (see Snowy.tsx): the
+ * category tiles, the home page's panels and cards. The picture has a left end, a middle and a right
+ * end; as a `border-image` its middle repeats a whole number of times, so the drift fits any width
+ * without being stretched out of shape. `snowy-wide` is the longer drift for panels as wide as the page.
+ */
+.snowy {
+  position: relative;
+}
+.xmas-caps .snowy::before,
 .xmas-caps .product-card::before {
-  left: 11%;
-  right: 11%;
-  top: -6px;
-  height: 14px;
+  content: "";
+  position: absolute;
+  z-index: 12;
+  pointer-events: none;
+  box-sizing: border-box;
+  /* The picture's "ground" line is 19px down: that is where the panel's edge goes. */
+  top: -19px;
+  left: 12px;
+  right: 12px;
+  height: 34px;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 0 28px;
+  border-image: url("/xmas-drift-s.svg") 0 28 fill / 0 28px round;
+}
+.xmas-caps .product-card {
+  position: relative;
+}
+.xmas-caps .snowy-wide::before {
+  top: -28px;
+  left: 18px;
+  right: 18px;
+  height: 50px;
+  border-width: 0 46px;
+  border-image: url("/xmas-drift-l.svg") 0 46 fill / 0 46px round;
+}
+/* The first thing on the home page: room for its snow under the header. */
+.xmas-caps .snowy-top {
+  margin-top: 1.25rem;
+  margin-bottom: 1.75rem;
+}
+/* Rows of category tiles stand a little further apart, so a tile's snow does not lie on the tile above. */
+.xmas-caps .bento,
+.xmas-caps .snowy-rows {
+  row-gap: 1.6rem;
+}
+/* Rows of cards that clip what sticks out of them (carousels, the promotions ribbon): room above the
+   cards for their snow, taken back from the space over the row so nothing below moves. */
+.xmas-caps .snow-room {
+  padding-top: 1.5rem;
+  margin-top: -1rem;
+}
+
+/* ── Lights round a panel ──────────────────────────────────────────────────────────────────────────
+ * See LightsFrame in Snowy.tsx: a wire along the panel's edge and a bulb every 24px, four colours that
+ * light up one after another.
+ */
+.xmas-frame {
+  display: none;
+}
+.xmas-lights .xmas-frame {
+  display: block;
+  position: absolute;
   z-index: 11;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 16' preserveAspectRatio='none'%3E%3Cpath d='M4 8C4 3 9 1.5 16 1.5H184C191 1.5 196 3 196 8C196 11.5 191.5 12 189.5 9.5C186 13.5 178 14 174.5 10C170 14.5 160 15 156 10.5C152 13 143 13.5 139.5 10C134 14.5 123 15 119 10.5C114.5 13.5 106 13.5 102.5 10C98.5 13 90.5 13.5 87 10.5C82 14.5 72 15 68 10.5C64 13 55 13.5 51.5 10C46 14.5 35 15 31 10.5C26.5 13.5 18 13.5 14.5 10C11 12.5 6 12 4 8Z' fill='%23fff' stroke='%23b4c6d4' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  overflow: visible;
+  pointer-events: none;
+}
+.xmas-frame rect {
+  fill: none;
+  stroke-linecap: round;
+}
+.xmas-frame .wire {
+  stroke: rgb(22 44 48 / 0.5);
+  stroke-width: 1.2;
+}
+.xmas-frame .bulbs {
+  stroke: currentColor;
+  stroke-width: 7.5;
+  filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 0 8px currentColor);
+  animation: xmas-bulb 2.8s ease-in-out infinite;
+}
+.xmas-frame .cores {
+  stroke: rgb(255 255 255 / 0.85);
+  stroke-width: 2.6;
+}
+@keyframes xmas-bulb {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ── The garland over a row of cards ───────────────────────────────────────────────────────────────
+ * The header's garland again, strung across the page above "Пазаруване без изненади".
+ */
+.xmas-swag {
+  display: none;
+}
+.xmas-lights .xmas-swag {
+  display: block;
+  position: relative;
+  height: 26px;
+  margin: -0.75rem 0 1.5rem;
+}
+
+/* ── The category tiles ────────────────────────────────────────────────────────────────────────────
+ * Frosted: a cold tint under the snow, a large pale ice crystal in the corner, a sheen that crosses the
+ * tile when it is pointed at. The round arrow becomes a glass bauble, a different colour on each tile.
+ */
+.xmas .bento-tile {
+  border-color: #d3e2f0;
+  background:
+    url("/xmas-flake-mark.svg") right -14% top -40% / min(50%, 150px) auto no-repeat,
+    linear-gradient(180deg, #ffffff 0%, #e9f1f9 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 26px 30px -26px rgb(140 185 225 / 0.55),
+    var(--shadow-raised);
+}
+.xmas .bento-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  background: linear-gradient(112deg, rgb(255 255 255 / 0) 38%, rgb(255 255 255 / 0.7) 50%, rgb(255 255 255 / 0) 62%);
+  transform: translateX(-110%);
+  transition: transform 0.9s var(--ease-out-soft);
+}
+.xmas .bento-tile:hover::after {
+  transform: translateX(110%);
+}
+.xmas .tile-arrow {
+  position: relative;
+  isolation: isolate;
+  background: none;
+  box-shadow: none;
+  color: #fff;
+  /* It swings from its loop, above the ball. */
+  transform-origin: 50% -11px;
+}
+.xmas .tile-arrow::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  /* The picture is 80 × 96 with the ball at (40, 56), 76 across: shown at 44 × 53 the ball is 42px and
+     sits exactly behind the 40px arrow. */
+  left: -2px;
+  top: -11px;
+  width: 44px;
+  height: 53px;
+  background: url("/xmas-bauble-red.svg") center / contain no-repeat;
+  filter: drop-shadow(0 4px 5px rgb(0 0 0 / 0.28));
+}
+.xmas .bento > :nth-child(4n + 3) .tile-arrow::before {
+  background-image: url("/xmas-bauble-green.svg");
+}
+.xmas .bento > :nth-child(4n) .tile-arrow::before {
+  background-image: url("/xmas-bauble-gold.svg");
+}
+.xmas .bento > :nth-child(4n + 1) .tile-arrow::before {
+  background-image: url("/xmas-bauble-blue.svg");
+}
+.xmas .bento-tile:hover .tile-arrow {
+  animation: xmas-swing 1.4s ease-in-out;
+}
+@keyframes xmas-swing {
+  20% {
+    transform: rotate(13deg);
+  }
+  45% {
+    transform: rotate(-9deg);
+  }
+  70% {
+    transform: rotate(5deg);
+  }
+  88% {
+    transform: rotate(-2deg);
+  }
+}
+
+/* ── The large panel: a winter night ───────────────────────────────────────────────────────────────
+ * See WinterNight.tsx. Northern lights drifting behind the text, twinkling stars, a turning ice crystal.
+ */
+.xmas .bento-intro {
+  background: linear-gradient(155deg, #0c1f33 0%, #12324a 48%, #17444a 100%);
+}
+.xmas-night {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.xmas-night .aurora {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(46px);
+  mix-blend-mode: screen;
+  will-change: transform;
+}
+.xmas-night .aurora-a {
+  left: -12%;
+  top: -34%;
+  width: 78%;
+  height: 74%;
+  background: radial-gradient(closest-side, rgb(45 226 170 / 0.6), rgb(45 226 170 / 0));
+  animation: xmas-aurora-a 17s ease-in-out infinite alternate;
+}
+.xmas-night .aurora-b {
+  right: -18%;
+  top: -22%;
+  width: 70%;
+  height: 80%;
+  background: radial-gradient(closest-side, rgb(84 150 255 / 0.5), rgb(84 150 255 / 0));
+  animation: xmas-aurora-b 23s ease-in-out infinite alternate;
+}
+.xmas-night .aurora-c {
+  left: 22%;
+  top: -40%;
+  width: 56%;
+  height: 78%;
+  background: radial-gradient(closest-side, rgb(176 110 255 / 0.36), rgb(176 110 255 / 0));
+  animation: xmas-aurora-a 29s ease-in-out -9s infinite alternate-reverse;
+}
+@keyframes xmas-aurora-a {
+  from {
+    transform: translate3d(-6%, 0, 0) scale(1) rotate(-6deg);
+  }
+  to {
+    transform: translate3d(22%, 10%, 0) scale(1.25, 0.9) rotate(8deg);
+  }
+}
+@keyframes xmas-aurora-b {
+  from {
+    transform: translate3d(6%, 4%, 0) scale(1.1, 0.95);
+  }
+  to {
+    transform: translate3d(-24%, -6%, 0) scale(0.9, 1.2);
+  }
+}
+.xmas-night .star {
+  position: absolute;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 6px 1px rgb(190 225 255 / 0.9);
+  animation: xmas-star 3.8s ease-in-out infinite;
+}
+.xmas-night .star-1 {
+  animation-delay: -1.3s;
+}
+.xmas-night .star-2 {
+  animation-delay: -2.6s;
+}
+@keyframes xmas-star {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+.xmas-night .crystal {
+  position: absolute;
+  right: -70px;
+  top: -70px;
+  width: 300px;
+  height: 300px;
+  opacity: 0.2;
+  background: url("/xmas-flake-1.svg") center / contain no-repeat;
+  animation: xmas-spin 90s linear infinite;
+}
+.xmas-night .crystal-small {
+  right: 150px;
+  top: 96px;
+  width: 92px;
+  height: 92px;
+  opacity: 0.16;
+  background-image: url("/xmas-flake-2.svg");
+  animation-duration: 60s;
+  animation-direction: reverse;
 }
 
 /* ── The logo's hat ────────────────────────────────────────────────────────────────────────────────
@@ -198,9 +541,22 @@
   .xmas-snow {
     display: none;
   }
-  .xmas-lights .site-header::after {
+  .xmas-lights .site-topbar::after,
+  .xmas-lights .xmas-swag::after {
     animation: none;
     opacity: 0.85;
+  }
+  .xmas-frame .bulbs,
+  .xmas-night .aurora,
+  .xmas-night .star,
+  .xmas-night .crystal {
+    animation: none;
+  }
+  .xmas-frame .bulbs {
+    opacity: 0.9;
+  }
+  .xmas .bento-tile::after {
+    display: none;
   }
   .xmas-swap > * {
     animation: none;

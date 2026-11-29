@@ -36,7 +36,7 @@ export async function Header() {
 
   return (
     <>
-      <div className="bg-forest-deep text-cream">
+      <div className="site-topbar bg-forest-deep text-cream">
         {/* On phones only the free-delivery line, centred; the Facebook link is in the menu and footer. */}
         <div className="container-shop flex h-9 items-center justify-center text-[0.8rem] font-medium sm:justify-between">
           {/* Before Christmas the free-delivery line takes turns with the last day to order (see christmas.css). */}

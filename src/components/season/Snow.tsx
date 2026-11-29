@@ -53,30 +53,58 @@ function seeded(seed: number) {
 }
 
 const rand = seeded(20261224);
-// The first twelve are the ones a phone shows (see christmas.css), so they are spread over the whole width.
-const FLAKES = Array.from({ length: 26 }, (_, i) => {
-  const size = 5 + rand() * 7;
-  const fall = 11 + rand() * 12;
-  return {
-    "--x": `${(((i % 13) + 0.15 + rand() * 0.7) / 13) * 100}%`,
-    "--s": `${size.toFixed(1)}px`,
-    "--o": (0.55 + rand() * 0.4).toFixed(2),
-    "--t": `${fall.toFixed(1)}s`,
-    // Negative: every flake is already somewhere on its way down when the page opens.
-    "--d": `${(-rand() * fall).toFixed(1)}s`,
-    "--w": `${(10 + rand() * 26).toFixed(0)}px`,
-  } as CSSProperties;
+const between = (min: number, max: number) => min + rand() * (max - min);
+
+/**
+ * Three depths, as through a camera: small soft specks far away, crisp ice crystals in the middle, and a
+ * few large ones close to the lens, slightly out of focus and falling fastest. `[how many, how many of
+ * them a phone shows, size in px, seconds to fall]`.
+ */
+const DEPTHS = {
+  far: [12, 6, [3.5, 6], [17, 26]],
+  mid: [13, 6, [13, 22], [12, 19]],
+  near: [5, 2, [28, 40], [8, 12]],
+} as const;
+
+type Flake = { depth: keyof typeof DEPTHS; phone: boolean; crystal: number; style: CSSProperties };
+
+const FLAKES: Flake[] = (Object.keys(DEPTHS) as (keyof typeof DEPTHS)[]).flatMap((depth) => {
+  const [count, onPhone, size, fall] = DEPTHS[depth];
+  return Array.from({ length: count }, (_, i) => {
+    const seconds = between(fall[0], fall[1]);
+    return {
+      depth,
+      // The ones a phone shows are the first of each depth, so they too are spread over the whole width.
+      phone: i < onPhone,
+      crystal: 1 + ((i + (depth === "near" ? 1 : 0)) % 3),
+      style: {
+        // Each depth is dealt its own columns across the screen, then nudged, so no two flakes share a lane.
+        "--x": `${((((i * 7) % count) + between(0.1, 0.9)) / count) * 100}%`,
+        "--s": `${between(size[0], size[1]).toFixed(1)}px`,
+        "--o": between(depth === "near" ? 0.5 : 0.7, depth === "near" ? 0.75 : 1).toFixed(2),
+        "--t": `${seconds.toFixed(1)}s`,
+        // Negative: every flake is already somewhere on its way down when the page opens.
+        "--d": `${(-rand() * seconds).toFixed(1)}s`,
+        "--w": `${between(12, 44).toFixed(0)}px`,
+        // A crystal turns slowly as it falls, some one way and some the other.
+        "--r": `${between(9, 22).toFixed(1)}s`,
+        "--dir": rand() < 0.5 ? "normal" : "reverse",
+      } as CSSProperties,
+    };
+  });
 });
 
-/** Light snow over the shop's pages. It takes no clicks and is hidden from screen readers. */
+/** Snow over the shop's pages. It takes no clicks and is hidden from screen readers. */
 export function Snow() {
   const pathname = usePathname();
   const off = useSnowOff();
   if (off !== false || QUIET.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
   return (
     <div className="xmas-snow" aria-hidden>
-      {FLAKES.map((style, i) => (
-        <i key={i} style={style} />
+      {FLAKES.map(({ depth, phone, crystal, style }, i) => (
+        <i key={i} className={`${depth}${phone ? " phone" : ""}`} style={style}>
+          <b style={depth === "far" ? undefined : { backgroundImage: `url(/xmas-flake-${crystal}.svg)` }} />
+        </i>
       ))}
     </div>
   );

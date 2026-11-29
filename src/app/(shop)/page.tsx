@@ -7,6 +7,7 @@ import { OriginTabs } from "@/components/home/OriginTabs";
 import { PromoRibbon } from "@/components/home/PromoRibbon";
 import { RegisterBanner } from "@/components/home/RegisterBanner";
 import { ChristmasBanner } from "@/components/season/ChristmasBanner";
+import { Snowy } from "@/components/season/Snowy";
 import { Carousel } from "@/components/product/Carousel";
 import { ProductVisual } from "@/components/product/PackShot";
 import { ProductCard } from "@/components/product/ProductCard";
@@ -45,15 +46,16 @@ export default async function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml([organizationJsonLd(), websiteJsonLd()])} />
       {/* The categories' own gap instead of the page's wide one: the banner and the categories read as one block. */}
       {season.banner && (
-        <div className="mb-3 sm:mb-4">
+        <Snowy wide className="snowy-top mb-3 sm:mb-4">
           <ChristmasBanner href={season.bannerLink} orderByLabel={season.orderByLabel} />
-        </div>
+        </Snowy>
       )}
-      <Bento tree={tree} showcase={showcase} total={total} />
+      <Bento tree={tree} showcase={showcase} total={total} festive={season.active} />
 
       <PromoRibbon products={home.promo} />
 
       {home.bulk.length > 0 && (
+        <Snowy wide>
         <section className="relative isolate overflow-hidden rounded-tile bg-forest-deep px-6 py-10 text-cream sm:px-10 sm:py-14" aria-labelledby="bulk-heading">
           <span className="absolute -right-24 -top-24 -z-10 h-80 w-80 rounded-full bg-forest" aria-hidden />
           <span className="absolute -bottom-32 left-1/3 -z-10 h-72 w-72 rounded-full bg-lime/10" aria-hidden />
@@ -88,6 +90,7 @@ export default async function HomePage() {
             </ul>
           </div>
         </section>
+        </Snowy>
       )}
 
       {home.fresh.length > 0 && (
@@ -121,15 +124,22 @@ export default async function HomePage() {
         }))}
       />
 
-      <RegisterBanner />
+      {/* At Christmas: snow along the top of these panels and a string of lights round them. */}
+      <Snowy wide lights>
+        <RegisterBanner />
+      </Snowy>
 
-      <FacebookSection />
+      <Snowy wide lights>
+        <FacebookSection />
+      </Snowy>
 
       <section aria-labelledby="why-heading">
         <SectionHeading id="why-heading" eyebrow="Поръчки за малки и големи" title="Пазаруване без изненади" />
-        <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
+        {/* The Christmas garland strung over the cards; nothing without the decoration. */}
+        <div className="xmas-swag" aria-hidden />
+        <ul className="snowy-rows grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
           {BENEFITS.map(({ icon: Icon, title, text }, i) => (
-            <li key={title} className={`rounded-card p-6 ${i === 0 ? "bg-lime" : "bg-paper shadow-soft"}`}>
+            <li key={title} className={`snowy rounded-card p-6 ${i === 0 ? "bg-lime" : "bg-paper shadow-soft"}`}>
               <span className={`grid h-12 w-12 place-items-center rounded-2xl ${i === 0 ? "bg-ink text-lime" : "bg-sand text-forest"}`}>
                 <Icon className="h-6 w-6" strokeWidth={1.75} aria-hidden />
               </span>
