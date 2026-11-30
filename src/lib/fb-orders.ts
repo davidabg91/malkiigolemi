@@ -2,8 +2,9 @@ import "server-only";
 import { and, asc, desc, eq, getTableColumns, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { type FbClaim, fbClaims, fbContacts, fbMessages, type FbPost, fbPosts, type Order, type OrderItem, orderItems, orders, products, settings } from "@/db/schema";
-import { deliveryNote } from "./availability";
+import { availabilityOf, deliveryNote } from "./availability";
 import { fbContactKey } from "./fb-contacts";
+import { goodsOfLine, type LineBase, putPieces, stockLeft, takeSpare } from "./fb-supply";
 import { choiceIn, quantityOf, statedInPost } from "./fb-parse";
 import type { FbPeriod } from "./fb-since";
 import { savedOffice } from "./courier-offices";
@@ -263,42 +264,24 @@ async function addClaimToOrder(
   // another) and its own price, none until the admin types it.
   const price = product ? unitPriceFor(product, qty, color) : postPrice(post, color);
   const name = product ? `${product.name} ${product.unit}`.trim() : post.productName;
-  // The same product (and colour) at the same price is one line with a bigger number; without a product from
-  // the site, the same post is the same product.
-  const [line] = await tx
-    .select()
-    .from(orderItems)
-    .where(
-      and(
-        eq(orderItems.orderId, order.id),
-        product ? and(eq(orderItems.productId, product.id), eq(orderItems.price, price)) : and(isNull(orderItems.productId), eq(orderItems.fbPostId, post.id)),
-        color ? eq(orderItems.color, color) : isNull(orderItems.color),
-      ),
-    )
-    .limit(1);
-  if (line) {
-    await tx
-      .update(orderItems)
-      .set({ qty: line.qty + qty })
-      .where(eq(orderItems.id, line.id));
-  } else {
-    await tx.insert(orderItems).values({
-      orderId: order.id,
-      productId: product?.id ?? null,
-      name,
-      sku: product?.sku ?? "FB",
-      price,
-      qty,
-      color,
-      deliveryTime: product ? deliveryNote(product) : null,
-      fbPostId: post.id,
-    });
+  const base: LineBase = { productId: product?.id ?? null, name, sku: product?.sku ?? "FB", price, color, deliveryTime: product ? deliveryNote(product) : null, fbPostId: post.id };
+  // The site's stock covers what it can (never below zero); the rest is ordered from the supplier after collecting.
+  let fromStock = 0;
+  if (product) {
+    const have = Math.min(qty, await stockLeft(tx, product.id, color));
+    if (have > 0 && (await takeStock(tx, product, have, color)) !== null) fromStock = have;
+    if (fromStock < qty && !byHand && !take.overStock) throw new Error("OUT_OF_STOCK");
   }
-  if (product && (await takeStock(tx, product, qty, color)) === null) {
-    if (!byHand && !take.overStock) throw new Error("OUT_OF_STOCK");
-    // The goods are coming from the supplier: the order is taken, and the shop's stock goes down to what it has (never below zero).
-    await moveStock(tx, product.id, -qty, color);
+  // On the shelf now: only stock of a product the shop keeps ("Налично"); one ordered in per customer is not there yet.
+  const onShelf = product && availabilityOf(product) === "available" ? fromStock : 0;
+  await putPieces(tx, order.id, base, onShelf, { arrivedAt: new Date() });
+  // The rest comes with goods already ordered from the supplier, when more were ordered than asked for, or waits to be ordered.
+  let rest = qty - onShelf;
+  for (const { supplierOrderId, n } of await takeSpare(tx, goodsOfLine(base), rest)) {
+    await putPieces(tx, order.id, base, n, { supplierOrderId });
+    rest -= n;
   }
+  await putPieces(tx, order.id, base, rest, {});
   await tx.update(fbClaims).set({ orderId: order.id }).where(eq(fbClaims.id, claim.id));
   await recalc(tx, order.id);
   return order.id;
@@ -377,7 +360,8 @@ export async function refreshPostLines(postId: number): Promise<{ lines: number;
       const byOrder = new Map<number, OrderItem[]>();
       for (const { line, order } of rows) if (isEditableOrder(order)) byOrder.set(order.id, [...(byOrder.get(order.id) ?? []), line]);
       for (const [orderId, lines] of byOrder) {
-        if (!lines.some((l) => l.color == null)) continue;
+        // Lines already ordered from the supplier or in the shop keep what they are.
+        if (!lines.some((l) => l.color == null) || lines.some((l) => l.supplierOrderId != null || l.arrivedAt != null)) continue;
         const claims = await tx
           .select({ comment: fbClaims.comment, qty: fbClaims.qty })
           .from(fbClaims)
@@ -399,12 +383,22 @@ export async function refreshPostLines(postId: number): Promise<{ lines: number;
     for (const { line, order } of rows) {
       if (!isEditableOrder(order) || rebuilt.has(order.id)) continue;
       if (product) {
+        // Picked by the admin for goods already promised: as when adding by hand, stock goes down to what there is.
+        const took = (await takeStock(tx, product, line.qty, null)) !== null;
+        if (!took) await moveStock(tx, product.id, -line.qty, null);
+        // Taken from the shelf of a product the shop keeps: those pieces are in the shop now.
+        const onShelf = took && availabilityOf(product) === "available" && !line.arrivedAt && !line.supplierOrderId;
         await tx
           .update(orderItems)
-          .set({ productId: product.id, name: `${product.name} ${product.unit}`.trim(), sku: product.sku, price: unitPriceFor(product, line.qty, null), deliveryTime: deliveryNote(product) })
+          .set({
+            productId: product.id,
+            name: `${product.name} ${product.unit}`.trim(),
+            sku: product.sku,
+            price: unitPriceFor(product, line.qty, null),
+            deliveryTime: deliveryNote(product),
+            ...(onShelf ? { arrivedAt: new Date() } : {}),
+          })
           .where(eq(orderItems.id, line.id));
-        // Picked by the admin for goods already promised: as when adding by hand, stock goes down to what there is.
-        if ((await takeStock(tx, product, line.qty, null)) === null) await moveStock(tx, product.id, -line.qty, null);
         stockChanged = true;
       } else {
         const price = postPrice(post, line.color);
@@ -520,7 +514,19 @@ export async function splitOrder(orderId: number, picks: ItemPick[]): Promise<Or
           .where(eq(orderItems.id, line.id));
         await tx
           .insert(orderItems)
-          .values({ orderId: fresh.id, productId: line.productId, name: line.name, sku: line.sku, price: line.price, qty, color: line.color, deliveryTime: line.deliveryTime, fbPostId: line.fbPostId });
+          .values({
+            orderId: fresh.id,
+            productId: line.productId,
+            name: line.name,
+            sku: line.sku,
+            price: line.price,
+            qty,
+            color: line.color,
+            deliveryTime: line.deliveryTime,
+            fbPostId: line.fbPostId,
+            supplierOrderId: line.supplierOrderId,
+            arrivedAt: line.arrivedAt,
+          });
       }
     }
     await recalc(tx, orderId);
@@ -663,9 +669,43 @@ export async function markOrderReady(orderId: number): Promise<{ ok: boolean; qu
   return db.transaction(async (tx) => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).limit(1);
     if (!order || order.delivery !== "store" || !(OPEN as readonly string[]).includes(order.status)) return { ok: false, queued: false };
-    if (!order.readyAt) await tx.update(orders).set({ readyAt: new Date() }).where(eq(orders.id, orderId));
+    if (!order.readyAt) {
+      const now = new Date();
+      await tx.update(orders).set({ readyAt: now }).where(eq(orders.id, orderId));
+      // Ready means the goods are in the shop, also those marked so by hand before their supplier order came.
+      await tx
+        .update(orderItems)
+        .set({ arrivedAt: now })
+        .where(and(eq(orderItems.orderId, orderId), isNull(orderItems.arrivedAt)));
+    }
     return { ok: true, queued: await queuePickupMessage(tx, order, message) };
   });
+}
+
+/**
+ * Orders whose goods all arrived become "Готова за взимане" by themselves (and their customer gets the message);
+ * one sent by courier is left for the admin to send. Returns how many became ready.
+ */
+export async function readyWhenComplete(orderIds: number[]) {
+  let ready = 0;
+  for (const id of orderIds) if ((await markOrderReady(id)).ok) ready++;
+  return ready;
+}
+
+/**
+ * The order page's "Отдели пристигналото": the goods of a partly arrived order that are in the shop go into an
+ * order of their own, marked "Готова за взимане" (the customer gets the message); the rest keeps waiting.
+ */
+export async function splitArrivedPart(orderId: number): Promise<OrderEditResult> {
+  const lines = await db.select().from(orderItems).where(eq(orderItems.orderId, orderId));
+  const arrived = lines.filter((l) => l.arrivedAt);
+  if (arrived.length === 0 || arrived.length === lines.length) return { ok: false, error: "Няма какво да се отдели: или нищо не е пристигнало, или всичко е тук." };
+  const split = await splitOrder(
+    orderId,
+    arrived.map((l) => ({ itemId: l.id, qty: l.qty })),
+  );
+  if (split.ok) await markOrderReady(split.orderId);
+  return split;
 }
 
 /** The messages waiting for the extension, oldest first, and what it reported back about one. */

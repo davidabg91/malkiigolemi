@@ -1,11 +1,11 @@
 import { desc, eq, inArray } from "drizzle-orm";
-import { AlertCircle, ArrowLeft, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, Package, PackageCheck, Phone, Printer, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, Package, PackageCheck, Phone, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { setOrderStatus } from "@/actions/admin";
-import { setOrderReady } from "@/actions/facebook";
+import { separateArrived, setOrderReady } from "@/actions/facebook";
 import { FbOutboxMarker } from "@/components/admin/FbOutboxMarker";
 import { OrderSplitForm } from "@/components/admin/OrderSplitForm";
 import { fbMessageError, getFbOrderSettings, isEditableOrder, pendingFbMessages, pickupMessage } from "@/lib/fb-orders";
@@ -19,7 +19,7 @@ import { ShareButton } from "@/components/ShareButton";
 import { StatusPill } from "@/components/StatusPill";
 import { btn } from "@/components/ui";
 import { db } from "@/db";
-import { brands, fbMessages, fbPosts, ORDER_STATUSES, orders, products, withdrawals } from "@/db/schema";
+import { brands, fbMessages, fbPosts, ORDER_STATUSES, orders, products, supplierOrders, withdrawals } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { boxnowConfig, boxnowTrackingUrl } from "@/lib/boxnow";
 import { getBoxNowSettings, missingBoxNowFields } from "@/lib/boxnow-settings";
@@ -34,6 +34,8 @@ import { formatDate, formatPrice, formatTimestamp } from "@/lib/format";
 import { DELIVERY_METHODS, ORDER_STATUS_LABELS, site } from "@/lib/site";
 import { ColorDot } from "@/components/product/ColorTag";
 import { choiceTitle } from "@/lib/product-colors";
+import { supplyCount, supplyOf } from "@/lib/fb-supply";
+import { SupplyBadge } from "@/components/SupplyBadge";
 
 export const metadata: Metadata = { title: "Поръчка" };
 
@@ -78,6 +80,15 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
         .where(inArray(products.id, productIds))
     : [];
   const visualOf = new Map(visuals.map((v) => [v.id, v]));
+  // An order from the group: where each line's goods are, and whether only part of them has come.
+  const fromGroup = order.source === "facebook";
+  const supply = fromGroup ? supplyCount(order.items) : null;
+  const open = order.status === "new" || order.status === "confirmed";
+  const partlyHere = Boolean(supply && open && !order.trackingNumber && !order.readyAt && supply.arrived > 0 && supply.arrived < supply.total);
+  const supplierIds = [...new Set(order.items.map((i) => i.supplierOrderId).filter((v): v is number => v != null))];
+  const orderedOn = new Map(
+    (supplierIds.length ? await db.select({ id: supplierOrders.id, createdAt: supplierOrders.createdAt }).from(supplierOrders).where(inArray(supplierOrders.id, supplierIds)) : []).map((s) => [s.id, s.createdAt]),
+  );
   // The Facebook group posts the lines were ordered under.
   const postIds = [...new Set(order.items.map((i) => i.fbPostId).filter((v): v is number => v != null))];
   const postOf = new Map(
@@ -174,6 +185,29 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
       </header>
       <FbOutboxMarker pending={waiting.length} />
 
+      {partlyHere && supply && (
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-line bg-sun/25 p-4 text-sm">
+          <div className="flex min-w-0 items-start gap-3">
+            <PackageCheck className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+            <div>
+              <p className="text-base font-semibold">Поръчката е пристигнала частично</p>
+              <p className="mt-1">
+                В магазина са {supply.arrived} от {supply.total} бр
+                {supply.ordered > 0 && ` · ${supply.ordered} бр са на път`}
+                {supply.waiting > 0 && ` · ${supply.waiting} бр още не са поръчани`}. Поръчката чака да дойде всичко. Ако клиентът иска да вземе пристигналото сега, отдели го в нова поръчка: тя става
+                „Готова за взимане“ и клиентът получава съобщение.
+              </p>
+            </div>
+          </div>
+          <form action={separateArrived.bind(null, order.id)}>
+            <button type="submit" className={btn.smPrimary}>
+              <Scissors className="h-4 w-4" aria-hidden />
+              Отдели пристигналото
+            </button>
+          </form>
+        </div>
+      )}
+
       <div className="grid items-start gap-6 xl:grid-cols-[1.6fr_1fr]">
         <Panel>
           <div className="overflow-x-auto p-1">
@@ -227,6 +261,11 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                                     във Facebook <ExternalLink className="h-3 w-3" aria-hidden />
                                   </a>
                                 )}
+                              </p>
+                            )}
+                            {fromGroup && order.status !== "cancelled" && (
+                              <p className="mt-1">
+                                <SupplyBadge state={supplyOf(i)} since={i.arrivedAt ?? (i.supplierOrderId != null ? orderedOn.get(i.supplierOrderId) : undefined)} />
                               </p>
                             )}
                             {i.productId == null && i.fbPostId != null && i.price === 0 && (
