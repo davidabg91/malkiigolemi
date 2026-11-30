@@ -4,6 +4,7 @@ import { ExternalLink, Loader2, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useActionState } from "react";
 import { addClaimToPersonOrder, setClaimStatus } from "@/actions/facebook";
+import { choiceTitle } from "@/lib/product-colors";
 
 export type ReviewRow = {
   id: number;
@@ -16,6 +17,8 @@ export type ReviewRow = {
   link: string | null;
   hasProduct: boolean;
   colors: string[];
+  /** The colour or size the comment names, chosen in advance. */
+  picked: string | null;
   stock: number | null;
   why: string;
   unclear: boolean;
@@ -62,9 +65,9 @@ export function FbReviewItem({ row }: { row: ReviewRow }) {
             бр
           </label>
           {row.colors.length > 0 && (
-            <select name="color" defaultValue="" required aria-label="Цвят" className="field h-10 w-auto" aria-invalid={Boolean(state?.fieldErrors?.color)}>
+            <select name="color" defaultValue={row.picked ?? ""} required aria-label={choiceTitle(row.colors)} className="field h-10 w-auto" aria-invalid={Boolean(state?.fieldErrors?.color)}>
               <option value="" disabled>
-                Цвят…
+                {choiceTitle(row.colors)}…
               </option>
               {row.colors.map((c) => (
                 <option key={c} value={c}>

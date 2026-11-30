@@ -182,12 +182,13 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                     id: r.claim.id,
                     name: r.claim.name,
                     comment: r.claim.comment,
-                    qty: r.claim.qty,
+                    qty: r.qty,
                     postId: r.post.id,
                     postName: r.post.name,
                     link: r.post.url && r.claim.fbCommentId ? `${r.post.url}${r.post.url.includes("?") ? "&" : "?"}comment_id=${r.claim.fbCommentId}` : r.post.url,
                     hasProduct: r.post.hasProduct,
                     colors: r.colors,
+                    picked: r.picked,
                     stock: r.stock,
                     why: r.why,
                     unclear: r.unclear,
@@ -400,7 +401,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
       <h2 className="mb-4 mt-10 font-display text-xl font-semibold">Настройки и инсталация</h2>
       <div className="space-y-6">
         <FbExtensionCard token={fbExtensionToken()} latest={extension.version} />
-        <FbOrdersForm auto={orderSettings.auto} message={orderSettings.message} periods={orderSettings.periods} />
+        <FbOrdersForm auto={orderSettings.auto} overStock={orderSettings.overStock} message={orderSettings.message} periods={orderSettings.periods} />
         <FbAutoReplyForm enabled={reply.enabled} text={reply.text} pauseSeconds={FB_REPLY_LIMITS.pauseMs / 1000} perRun={FB_REPLY_LIMITS.perRun} maxAgeHours={FB_REPLY_LIMITS.maxAgeHours} />
       </div>
     </>

@@ -228,7 +228,7 @@ export async function saveFbOrders(_prev: FbFormState, formData: FormData): Prom
   }
   if (periods.length > 30) return wrong("Най-много 30 периода.");
   periods.sort((a, b) => a.from.localeCompare(b.from));
-  await saveFbOrderSettings({ auto: formData.get("auto") === "on", message, periods });
+  await saveFbOrderSettings({ auto: formData.get("auto") === "on", overStock: formData.get("overStock") === "on", message, periods });
   refresh();
   return { ok: true };
 }

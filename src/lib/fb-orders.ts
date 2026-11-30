@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { type FbClaim, fbClaims, fbContacts, fbMessages, type FbPost, fbPosts, type Order, type OrderItem, orderItems, orders, products, settings } from "@/db/schema";
 import { deliveryNote } from "./availability";
 import { fbContactKey } from "./fb-contacts";
-import { quantityOf } from "./fb-parse";
+import { choiceIn, quantityOf } from "./fb-parse";
 import type { FbPeriod } from "./fb-since";
 import { savedOffice } from "./courier-offices";
 import { quoteShipping } from "./delivery-quote";
@@ -25,8 +25,14 @@ import { moveStock, takeStock } from "./stock";
 type Tx = Parameters<Parameters<(typeof db)["transaction"]>[0]>[0];
 
 export type FbOrderSettings = {
-  /** Claims with a clear quantity and enough stock go into the person's order by themselves. */
+  /** Claims with a clear quantity (and colour or size, where the product has them) go into the person's order by themselves. */
   auto: boolean;
+  /**
+   * They go in also when the site's stock does not cover them: the goods are ordered from the supplier after the
+   * comments are collected, so the stock is taken down to zero and the rest shows in "Колко да се поръча".
+   * Off: a claim past the stock waits for a person, as a hand-picked limited batch needs.
+   */
+  overStock: boolean;
   /** The message for "Готова за взимане"; {име}, {продукти}, {сума} and {адрес} are filled in. */
   message: string;
   /**
@@ -38,6 +44,8 @@ export type FbOrderSettings = {
 
 export const DEFAULT_FB_ORDERS: FbOrderSettings = {
   auto: true,
+  // The owner asked on 2026-11-30 that clear comments go in even when the site shows no stock.
+  overStock: true,
   // The owner asked on this day for only the posts from then on: the earlier ones were already written down by hand.
   periods: [{ from: "2026-11-18", to: null }],
   message:
@@ -59,7 +67,12 @@ export async function getFbOrderSettings(): Promise<FbOrderSettings> {
     const raw = JSON.parse(row.value) as Partial<FbOrderSettings> & { since?: string | null };
     // Saved before there were periods: one day collecting started on, or none.
     const periods = Array.isArray(raw.periods) ? raw.periods : "since" in raw ? (raw.since ? [{ from: raw.since, to: null }] : []) : DEFAULT_FB_ORDERS.periods;
-    const saved: FbOrderSettings = { auto: raw.auto ?? DEFAULT_FB_ORDERS.auto, message: raw.message ?? DEFAULT_FB_ORDERS.message, periods };
+    const saved: FbOrderSettings = {
+      auto: raw.auto ?? DEFAULT_FB_ORDERS.auto,
+      overStock: raw.overStock ?? DEFAULT_FB_ORDERS.overStock,
+      message: raw.message ?? DEFAULT_FB_ORDERS.message,
+      periods,
+    };
     return EARLIER_MESSAGES.includes(saved.message.replace(/\r\n/g, "\n").trim()) ? { ...saved, message: DEFAULT_FB_ORDERS.message } : saved;
   } catch {
     return { ...DEFAULT_FB_ORDERS };
@@ -135,11 +148,16 @@ async function addClaimToOrder(
   claim: FbClaim,
   post: FbPost,
   product: PricedProduct | undefined,
-  /** Set when an admin adds it: their number of pieces and colour, a comment the script had left out is fine, and stock may run short. */
-  byHand?: { qty: number; color: string | null },
+  take: {
+    qty: number;
+    color: string | null;
+    /** An admin adds it: a comment the script had left out is fine too. */
+    byHand: boolean;
+    /** Stock may run short: it goes down to what the shop has, never below zero. */
+    overStock: boolean;
+  },
 ) {
-  const qty = byHand?.qty ?? claim.qty;
-  const color = byHand?.color ?? null;
+  const { qty, color, byHand } = take;
   // Claim it first and only while still waiting, so two readings at once cannot add it twice.
   const taken = await tx
     .update(fbClaims)
@@ -210,8 +228,8 @@ async function addClaimToOrder(
     });
   }
   if (product && (await takeStock(tx, product, qty, color)) === null) {
-    if (!byHand) throw new Error("OUT_OF_STOCK");
-    // The admin knows the goods are coming: the order is taken, and the shop's stock goes down to what it has (never below zero).
+    if (!byHand && !take.overStock) throw new Error("OUT_OF_STOCK");
+    // The goods are coming from the supplier: the order is taken, and the shop's stock goes down to what it has (never below zero).
     await moveStock(tx, product.id, -qty, color);
   }
   await tx.update(fbClaims).set({ orderId: order.id }).where(eq(fbClaims.id, claim.id));
@@ -221,17 +239,20 @@ async function addClaimToOrder(
 
 /**
  * Goes through a post's waiting claims in the order they were written and puts each into its person's order.
- * Only what needs no person to look at it: the post has its product (without colours, or typed by hand with a
- * price), the quantity was read with certainty, and there is enough stock. The rest stay waiting for the admin.
- * Returns how many claims became order lines, and whether stock was taken.
+ * Only what needs no person to look at it: the post has its product (from the site, or typed by hand with a
+ * price), the quantity was read with certainty, the comment names one of the product's colours or sizes when it
+ * has them ("1 бр голяма"), and the stock covers it unless the shop adds past it (`overStock`). The rest stay
+ * waiting for the admin. Returns how many claims became order lines, and whether stock was taken.
  */
 export async function autoOrderClaims(postId: number): Promise<{ ordered: number; stockChanged: boolean }> {
   const none = { ordered: 0, stockChanged: false };
-  if (!(await getFbOrderSettings()).auto) return none;
+  const settings = await getFbOrderSettings();
+  if (!settings.auto) return none;
   const [post] = await db.select().from(fbPosts).where(eq(fbPosts.id, postId)).limit(1);
   if (!post || post.closedAt) return none;
   const product = post.productId ? await pricedProduct(post.productId) : undefined;
-  if (post.productId ? !product || product.colorOptions.length > 0 : post.price == null) return none;
+  if (post.productId ? !product : post.price == null) return none;
+  const choices = product?.colorOptions ?? [];
 
   const waiting = await db
     .select()
@@ -240,10 +261,13 @@ export async function autoOrderClaims(postId: number): Promise<{ ordered: number
     .orderBy(asc(fbClaims.id));
   let ordered = 0;
   for (const claim of waiting) {
+    // Read again: what the script understands may have grown since the comment came in.
     const read = quantityOf(claim.comment);
-    if (!read.sure || read.qty !== claim.qty) continue;
+    if (!read.sure) continue;
+    const color = choices.length > 0 ? choiceIn(choices, claim.comment) : null;
+    if (choices.length > 0 && !color) continue;
     try {
-      await db.transaction((tx) => addClaimToOrder(tx, claim, post, product));
+      await db.transaction((tx) => addClaimToOrder(tx, claim, post, product, { qty: read.qty, color, byHand: false, overStock: settings.overStock }));
       ordered++;
     } catch (e) {
       // Out of stock or taken by another reading: it stays (or is already) where it should be.
@@ -272,7 +296,7 @@ export async function addClaimByHand(claimId: number, qty: number, color: string
     if (!picked) return { ok: false, error: "Избери цвят.", field: "color" };
   }
   try {
-    const orderId = await db.transaction((tx) => addClaimToOrder(tx, claim, post, product, { qty, color: picked }));
+    const orderId = await db.transaction((tx) => addClaimToOrder(tx, claim, post, product, { qty, color: picked, byHand: true, overStock: true }));
     return { ok: true, orderId, stockChanged: Boolean(product) };
   } catch (e) {
     if (e instanceof Error && e.message === "ALREADY_DONE") return { ok: false, error: "Този коментар вече е обработен." };
