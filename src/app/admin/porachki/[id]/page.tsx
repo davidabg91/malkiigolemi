@@ -409,8 +409,13 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                       Готова за взимане
                     </button>
                   </form>
-                  {/* The customer is here already: everything is in the shop, so it can be closed without the message. */}
-                  {!supply || supply.arrived === supply.total ? (
+                  {supply && supply.waiting > 0 && (
+                    <p className="mt-2 rounded-2xl bg-sand px-4 py-3 text-sm text-ink-soft">
+                      {supply.waiting} бр от тази поръчка не са отбелязани като поръчани. „Готова за взимане“ значи, че ги имаш в магазина: те излизат от „Колко да се поръча“ и не се поръчват.
+                    </p>
+                  )}
+                  {/* The customer is here already: nothing is on its way from the supplier, so it can be closed without the message. */}
+                  {!supply || supply.ordered === 0 ? (
                     <form action={setOrderCollected.bind(null, order.id)} className="mt-2">
                       <button type="submit" className={`${btn.ghost} w-full`}>
                         <Check className="h-5 w-5" aria-hidden />

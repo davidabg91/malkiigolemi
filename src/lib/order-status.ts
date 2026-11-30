@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { orderItems, orders, type OrderStatus } from "@/db/schema";
 import { syncOrderPoints } from "./loyalty";
@@ -36,8 +36,16 @@ export async function changeOrderStatus(
       .where(and(eq(orders.id, order.id), eq(orders.status, order.status)))
       .returning({ id: orders.id });
     if (changed.length === 0) return "blocked" as const;
-    // A pickup order now waits in the shop ("Чака в магазина"): its waiting time counts from here.
-    if (to === "shipped" && order.delivery === "store" && !order.readyAt) await tx.update(orders).set({ readyAt: new Date() }).where(eq(orders.id, order.id));
+    // A pickup order now waits in the shop ("Чака в магазина"): its waiting time counts from here, and its goods are
+    // there, so pieces nobody marked as ordered were on the shelf and need no ordering ("Колко да се поръча").
+    if (to === "shipped" && order.delivery === "store") {
+      const now = new Date();
+      if (!order.readyAt) await tx.update(orders).set({ readyAt: now }).where(eq(orders.id, order.id));
+      await tx
+        .update(orderItems)
+        .set({ arrivedAt: now })
+        .where(and(eq(orderItems.orderId, order.id), isNull(orderItems.arrivedAt)));
+    }
 
     const sign = to === "cancelled" ? 1 : order.status === "cancelled" ? -1 : 0;
     if (sign !== 0) {

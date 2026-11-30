@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { type OrderItem, orderItems, orders, products, supplierOrders } from "@/db/schema";
 import { moveStock } from "./stock";
@@ -61,8 +61,15 @@ const supplierOrderIsGoods = (g: Goods): SQL =>
     g.color ? eq(supplierOrders.color, g.color) : isNull(supplierOrders.color),
   )!;
 
-/** Orders gathered in the group that still wait for their goods or their customer: not sent, not cancelled. */
-export const openFbOrder: SQL = and(eq(orders.source, "facebook"), inArray(orders.status, ["new", "confirmed"]), isNull(orders.trackingNumber))!;
+/**
+ * Orders gathered in the group that still wait for their goods or their customer: not sent, not cancelled, not
+ * taken; a pickup order in "Чака в магазина" (since it is marked so, with `readyAt`) too.
+ */
+export const openFbOrder: SQL = and(
+  eq(orders.source, "facebook"),
+  isNull(orders.trackingNumber),
+  or(inArray(orders.status, ["new", "confirmed"]), and(eq(orders.status, "shipped"), eq(orders.delivery, "store"), isNotNull(orders.readyAt))),
+)!;
 
 export type Supply = "waiting" | "ordered" | "arrived";
 export const supplyOf = (l: Pick<OrderItem, "arrivedAt" | "supplierOrderId">): Supply => (l.arrivedAt ? "arrived" : l.supplierOrderId ? "ordered" : "waiting");
