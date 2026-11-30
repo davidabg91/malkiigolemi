@@ -1,5 +1,5 @@
-import { and, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
-import { Check, Search, X } from "lucide-react";
+import { and, asc, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
+import { Check, PackageCheck, Search, X } from "lucide-react";
 import { setOrderCollected } from "@/actions/admin";
 import type { Metadata } from "next";
 import { after } from "next/server";
@@ -20,7 +20,7 @@ import { DELIVERY_METHODS, ORDER_STATUS_LABELS } from "@/lib/site";
 import { syncShipmentsIfStale } from "@/lib/shipments";
 import { nameQueryParts } from "@/lib/name-key";
 import { searchVariants } from "@/lib/translit";
-import { goodsKey, goodsOfLine, lineIsGoods, openFbOrder, parseGoodsKey, supplyCount } from "@/lib/fb-supply";
+import { goodsKey, goodsOfLine, lineIsGoods, openFbOrder, parseGoodsKey, supplyCount, supplyOf } from "@/lib/fb-supply";
 import { lineName } from "@/lib/product-colors";
 
 export const metadata: Metadata = { title: "Поръчки" };
@@ -86,6 +86,33 @@ const SUPPLY_FILTERS = {
 } as const;
 type SupplyFilter = keyof typeof SUPPLY_FILTERS;
 
+/**
+ * Store pickup orders waiting for their customer: marked "Готова за взимане", in "Чака в магазина", or from the group
+ * with all their goods in the shop.
+ */
+const READY_FOR_PICKUP = sql`${orders.delivery} = 'store' and ${orders.status} in ('new', 'confirmed', 'shipped') and ${orders.trackingNumber} is null and (${orders.readyAt} is not null or ${orders.status} = 'shipped' or (${orders.source} = 'facebook' and ${ARRIVED} > 0 and ${WAITING} + ${ORDERED} = 0))`;
+/** Since when such an order waits: marked ready, else when the last of its goods came, else when it was made. */
+const READY_SINCE = sql`coalesce(${orders.readyAt}, (select max(i.arrived_at) from order_items i where i.order_id = ${orders.id}), ${orders.createdAt})`;
+
+/** The longer an order waits in the shop, the warmer its row: under a day green, from a week on red. */
+const WAIT_LEVELS = [
+  { hours: 24, row: "", pill: "bg-[#cdebd3] text-[#0f3d26]" },
+  { hours: 72, row: "bg-sun/15", pill: "bg-sun/70 text-ink" },
+  { hours: 120, row: "bg-[#ff9a3c]/15", pill: "bg-[#ff9a3c]/80 text-ink" },
+  { hours: 168, row: "bg-tomato/10", pill: "bg-tomato/40 text-[#6b1606]" },
+  { hours: Infinity, row: "bg-tomato/20", pill: "bg-tomato text-white" },
+];
+/** The moment the list is drawn, for how long orders have waited (read outside the component). */
+const pageTime = () => Date.now();
+const waitLevel = (ms: number) => WAIT_LEVELS.find((l) => ms < l.hours * 3_600_000)!;
+const waited = (ms: number) => {
+  const hours = Math.floor(ms / 3_600_000);
+  if (hours < 1) return "под час";
+  if (hours < 24) return `${hours} ч`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "1 ден" : `${days} дни`;
+};
+
 async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, "searchParams">) {
   await requireAdmin();
   // Bring Econt shipments up to date for the next look, without slowing this one down.
@@ -101,14 +128,16 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
   const stoka = typeof sp.stoka === "string" ? sp.stoka : "";
   const goods = stoka ? parseGoodsKey(stoka) : null;
   const withGoods = goods ? sql`exists (select 1 from ${orderItems} where ${orderItems.orderId} = ${orders.id} and ${lineIsGoods(goods)})` : undefined;
-  const search = and(searchText, withGoods, fb ? and(openFbOrder, SUPPLY_FILTERS[fb].where) : undefined);
+  // "Готови за взимане": the ones waiting longest first.
+  const gotovi = sp.gotovi === "1";
+  const search = and(searchText, withGoods, fb ? and(openFbOrder, SUPPLY_FILTERS[fb].where) : undefined, gotovi ? READY_FOR_PICKUP : undefined);
 
-  const [list, counts, flags, supplyCounts, goodsChoices] = await Promise.all([
+  const [list, counts, flags, supplyCounts, goodsChoices, [readyRow]] = await Promise.all([
     db
       .select()
       .from(orders)
       .where(and(search, status ? eq(orders.status, status) : undefined))
-      .orderBy(desc(orders.createdAt))
+      .orderBy(gotovi ? asc(READY_SINCE) : desc(orders.createdAt))
       .limit(200),
     // The tab counts follow the search, so they say how many matches each status has.
     db.select({ status: orders.status, n: sql<number>`count(*)` }).from(orders).where(search).groupBy(orders.status),
@@ -139,7 +168,13 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
         sql`case when ${orderItems.productId} is not null then 'p' || ${orderItems.productId} when ${orderItems.fbPostId} is not null then 'f' || ${orderItems.fbPostId} else 'n' || ${orderItems.name} end`,
         orderItems.color,
       ),
+    // How many orders wait in the shop for their customer, within the search.
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(orders)
+      .where(and(searchText, withGoods, READY_FOR_PICKUP)),
   ]);
+  const readyCount = Number(readyRow?.n ?? 0);
   const countOf = (s: string) => counts.find((c) => c.status === s)?.n ?? 0;
   const all = counts.reduce((sum, c) => sum + c.n, 0);
   const choices = goodsChoices
@@ -147,23 +182,42 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
     .sort((a, b) => a.label.localeCompare(b.label, "bg"));
   const goodsLabel = choices.find((c) => c.key === stoka)?.label.replace(/ · \d+ бр$/, "");
 
-  // Where the goods of each listed order from the group are.
-  const listedFb = list.filter((o) => o.source === "facebook").map((o) => o.id);
-  const supplyLines = listedFb.length
-    ? await db.select({ orderId: orderItems.orderId, arrivedAt: orderItems.arrivedAt, supplierOrderId: orderItems.supplierOrderId, qty: orderItems.qty }).from(orderItems).where(inArray(orderItems.orderId, listedFb))
+  // The products of each listed order, and where the goods of an order from the group are.
+  const listedIds = list.map((o) => o.id);
+  const allLines = listedIds.length
+    ? await db
+        .select({ orderId: orderItems.orderId, name: orderItems.name, color: orderItems.color, qty: orderItems.qty, arrivedAt: orderItems.arrivedAt, supplierOrderId: orderItems.supplierOrderId })
+        .from(orderItems)
+        .where(inArray(orderItems.orderId, listedIds))
+        .orderBy(asc(orderItems.id))
     : [];
+  const linesOf = new Map<number, typeof allLines>();
+  for (const l of allLines) linesOf.set(l.orderId, [...(linesOf.get(l.orderId) ?? []), l]);
   const supplyOfOrder = new Map<number, ReturnType<typeof supplyCount>>();
-  for (const id of listedFb) supplyOfOrder.set(id, supplyCount(supplyLines.filter((l) => l.orderId === id)));
+  for (const o of list) if (o.source === "facebook") supplyOfOrder.set(o.id, supplyCount(linesOf.get(o.id) ?? []));
+
+  // Since when an order waits in the shop for its customer (as READY_FOR_PICKUP and READY_SINCE say), or null.
+  const now = pageTime();
+  const readySince = (o: (typeof list)[number]) => {
+    if (o.delivery !== "store" || !["new", "confirmed", "shipped"].includes(o.status) || o.trackingNumber) return null;
+    const n = supplyOfOrder.get(o.id);
+    const allHere = Boolean(n && n.total > 0 && n.arrived === n.total);
+    if (!o.readyAt && o.status !== "shipped" && !allHere) return null;
+    const lastCame = Math.max(0, ...(linesOf.get(o.id) ?? []).map((l) => l.arrivedAt?.getTime() ?? 0));
+    return o.readyAt?.getTime() ?? (lastCame || o.createdAt.getTime());
+  };
 
   const tab = (active: boolean) =>
     `inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-medium transition ${active ? "bg-ink text-cream" : "bg-paper shadow-soft hover:bg-lime"}`;
   const chip = (active: boolean) =>
     `inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition ${active ? "bg-forest text-cream" : "bg-paper shadow-soft hover:bg-lime"}`;
-  const href = (change: { status?: string | null; fb?: string | null; stoka?: string | null }) => {
+  const href = (change: { status?: string | null; fb?: string | null; stoka?: string | null; gotovi?: boolean }) => {
     const qs = new URLSearchParams();
     const s = change.status === undefined ? status : change.status;
     const f = change.fb === undefined ? fb : change.fb;
     const g = change.stoka === undefined ? stoka : change.stoka;
+    const r = change.gotovi === undefined ? gotovi : change.gotovi;
+    if (r) qs.set("gotovi", "1");
     if (s) qs.set("status", s);
     if (f) qs.set("fb", f);
     if (g) qs.set("stoka", g);
@@ -179,6 +233,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
         {status && <input type="hidden" name="status" value={status} />}
         {fb && <input type="hidden" name="fb" value={fb} />}
         {stoka && <input type="hidden" name="stoka" value={stoka} />}
+        {gotovi && <input type="hidden" name="gotovi" value="1" />}
         <label htmlFor="orders-q" className="sr-only">
           Търсене в поръчките
         </label>
@@ -205,7 +260,17 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
       </form>
       <ul className="no-scrollbar mb-3 flex gap-2 overflow-x-auto pb-1">
         <li>
-          <Link href={href({ status: null })} className={tab(!status)}>
+          <Link
+            href={href({ gotovi: !gotovi, status: null })}
+            className={`inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition ${gotovi ? "bg-[#0f3d26] text-cream" : "bg-[#cdebd3] text-[#0f3d26] hover:bg-[#b5e0bf]"}`}
+            title="Поръчките за взимане от магазина, които чакат клиента: най-дълго чакащите отгоре"
+          >
+            <PackageCheck className="h-4 w-4" aria-hidden />
+            Готови за взимане <span className="opacity-70">{readyCount}</span>
+          </Link>
+        </li>
+        <li>
+          <Link href={href({ status: null, gotovi: false })} className={tab(!status && !gotovi)}>
             Всички <span className="opacity-60">{all}</span>
           </Link>
         </li>
@@ -260,11 +325,27 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
       <Panel>
         {list.length === 0 ? (
           <p className="px-5 py-14 text-center text-ink-soft">
-            {q ? `Няма поръчки за „${q}“${status || fb || stoka ? " с тези филтри" : ""}.` : fb || stoka ? `Няма поръчки с тези филтри${goodsLabel ? ` (${goodsLabel})` : ""}.` : "Няма поръчки с този статус."}
+            {gotovi && !q && !fb && !stoka
+              ? "Няма поръчки, които чакат клиента в магазина."
+              : q
+                ? `Няма поръчки за „${q}“${status || fb || stoka || gotovi ? " с тези филтри" : ""}.`
+                : fb || stoka || gotovi
+                  ? `Няма поръчки с тези филтри${goodsLabel ? ` (${goodsLabel})` : ""}.`
+                  : "Няма поръчки с този статус."}
           </p>
         ) : (
           <div className="overflow-x-auto p-1">
-            <table className="w-full min-w-[46rem] text-[0.95rem]">
+            {gotovi && (
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2 pt-3 text-xs text-ink-soft">
+                Чакат клиента от:
+                {WAIT_LEVELS.map((l, i) => (
+                  <span key={l.hours} className={`rounded-full px-2 py-0.5 font-semibold ${l.pill}`}>
+                    {i === 0 ? "под 1 ден" : l.hours === Infinity ? "над 7 дни" : `до ${l.hours / 24} дни`}
+                  </span>
+                ))}
+              </p>
+            )}
+            <table className="w-full min-w-[58rem] text-[0.95rem]">
               <thead>
                 <tr>
                   <th className={`${th} w-10`}>
@@ -272,14 +353,20 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                   </th>
                   <th className={th}>Номер</th>
                   <th className={th}>Клиент</th>
+                  <th className={th}>Продукти</th>
                   <th className={th}>Доставка</th>
                   <th className={th}>Статус</th>
+                  <th className={th}>Чака взимане</th>
                   <th className={`${th} text-right`}>Сума</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {list.map((o) => (
-                  <tr key={o.id} className="transition hover:bg-sand/60">
+                {list.map((o) => {
+                  const since = readySince(o);
+                  const level = since != null ? waitLevel(now - since) : null;
+                  const lines = linesOf.get(o.id) ?? [];
+                  return (
+                  <tr key={o.id} className={`transition ${level?.row ?? ""} hover:bg-sand/60`}>
                     <td className={td}>
                       <input type="checkbox" form={BULK_FORM} name="ids" value={o.id} aria-label={`Избери ${o.number}`} className="h-5 w-5 accent-[#33484b]" />
                     </td>
@@ -296,6 +383,26 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                       {o.name}
                       {findFlag(flags, { userId: o.userId, email: o.email, phone: o.phone }) && <FlagBadge className="ml-2 align-middle" />}
                       <p className="text-xs text-ink-soft">{o.phone}</p>
+                    </td>
+                    <td className={`${td} max-w-[18rem] text-sm`}>
+                      <ul className="space-y-0.5">
+                        {lines.slice(0, 4).map((l, i) => (
+                          <li key={i} className="flex items-start gap-1.5">
+                            {o.source === "facebook" && (
+                              <span
+                                className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${supplyOf(l) === "arrived" ? "bg-[#2f8a4c]" : supplyOf(l) === "ordered" ? "bg-[#3b6fd1]" : "bg-[#b9b2a3]"}`}
+                                title={supplyOf(l) === "arrived" ? "в магазина" : supplyOf(l) === "ordered" ? "поръчано, на път" : "чака поръчка"}
+                                aria-hidden
+                              />
+                            )}
+                            <span className="min-w-0">
+                              <span className="line-clamp-1">{lineName(l.name, l.color)}</span>
+                            </span>
+                            <span className="shrink-0 tabular-nums text-ink-soft">× {l.qty}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {lines.length > 4 && <p className="mt-0.5 text-xs text-ink-soft">и още {lines.length - 4}</p>}
                     </td>
                     <td className={td}>
                       {DELIVERY_METHODS.find((d) => d.id === o.delivery)?.label ?? o.delivery}
@@ -338,9 +445,19 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                         </form>
                       )}
                     </td>
+                    <td className={td}>
+                      {since != null && level ? (
+                        <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${level.pill}`} title={`Чака от ${formatDate(new Date(since))}`}>
+                          от {waited(now - since)}
+                        </span>
+                      ) : (
+                        <span className="text-ink-soft">—</span>
+                      )}
+                    </td>
                     <td className={`${td} text-right font-semibold tabular-nums`}>{formatPrice(o.total)}</td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -36,6 +36,8 @@ export async function changeOrderStatus(
       .where(and(eq(orders.id, order.id), eq(orders.status, order.status)))
       .returning({ id: orders.id });
     if (changed.length === 0) return "blocked" as const;
+    // A pickup order now waits in the shop ("Чака в магазина"): its waiting time counts from here.
+    if (to === "shipped" && order.delivery === "store" && !order.readyAt) await tx.update(orders).set({ readyAt: new Date() }).where(eq(orders.id, order.id));
 
     const sign = to === "cancelled" ? 1 : order.status === "cancelled" ? -1 : 0;
     if (sign !== 0) {
