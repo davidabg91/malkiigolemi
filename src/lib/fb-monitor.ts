@@ -257,6 +257,7 @@ export async function fbDashboard(period: FbPeriodId) {
         productId: fbPosts.productId,
         price: fbPosts.price,
         options: fbPosts.options,
+        text: fbPosts.text,
         url: fbPosts.url,
         fbId: fbPosts.fbId,
         closedAt: fbPosts.closedAt,
