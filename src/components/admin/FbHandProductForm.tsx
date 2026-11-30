@@ -4,6 +4,7 @@ import { Loader2, PencilLine } from "lucide-react";
 import { useActionState, useId } from "react";
 import { saveFbHandProduct } from "@/actions/facebook";
 import { btn } from "@/components/ui";
+import { variantLines } from "@/lib/fb-parse";
 
 const euros = (cents: number | null) => (cents == null ? "" : (cents / 100).toFixed(2).replace(".", ","));
 
@@ -12,7 +13,19 @@ const euros = (cents: number | null) => (cents == null ? "" : (cents / 100).toFi
  * and the post's own page): name (the post's title until changed), price per piece (may wait) and the variants a
  * comment can choose from. Saving it updates the post's lines in open orders and adds the clear comments.
  */
-export function FbHandProductForm({ postId, name, price, options }: { postId: number; name: string; price: number | null; options: string[] }) {
+export function FbHandProductForm({
+  postId,
+  name,
+  price,
+  options,
+  optionPrices,
+}: {
+  postId: number;
+  name: string;
+  price: number | null;
+  options: string[];
+  optionPrices: (number | null)[];
+}) {
   const [state, action, pending] = useActionState(saveFbHandProduct.bind(null, postId), undefined);
   const id = useId();
   const error = (field: string) =>
@@ -53,18 +66,18 @@ export function FbHandProductForm({ postId, name, price, options }: { postId: nu
         <label htmlFor={`${id}-options`} className="mb-1 block text-sm font-medium">
           Варианти <span className="font-normal text-ink-soft">(по желание)</span>
         </label>
-        <input
+        <textarea
           id={`${id}-options`}
           name="options"
-          defaultValue={options.join(", ")}
-          placeholder="напр. Цветно, Универсален"
-          autoComplete="off"
-          className="field"
+          defaultValue={variantLines(options, optionPrices)}
+          rows={Math.max(2, Math.min(6, options.length + 1))}
+          placeholder={"напр.\n120 × 160 см — 5 €\n150 × 220 см — 7 €"}
+          className="field h-auto py-2 leading-relaxed"
           aria-invalid={Boolean(state?.fieldErrors?.options)}
         />
         {error("options")}
         <p className="mt-1 text-xs text-ink-soft">
-          Със запетая между тях, ако постът предлага няколко вида. Тогава нов коментар влиза сам, само когато казва кой („1 бр цветно“). Без варианти влиза всеки коментар с ясна бройка.
+          Един на ред, ако постът предлага няколко неща; цена след тире, ако е различна от горната. Тогава коментарът влиза сам, когато казва кое („1 бр 120/160“, „1 кутия бонбони“). Без варианти влиза всеки коментар с ясна бройка.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-3">

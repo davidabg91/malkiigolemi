@@ -8,7 +8,6 @@ import { deleteFbPost, setClaimStatus, setFbPostClosed, setFbPostProduct } from 
 import { AdminSkeleton, Panel } from "@/components/admin/bits";
 import { ClaimOrderForm, type ClaimPrefill } from "@/components/admin/ClaimOrderForm";
 import { FbHandProductForm } from "@/components/admin/FbHandProductForm";
-import { priceInPost } from "@/lib/fb-parse";
 import { FlagBadge } from "@/components/admin/Flag";
 import { btn } from "@/components/ui";
 import { db } from "@/db";
@@ -17,6 +16,7 @@ import { requireAdmin } from "@/lib/auth";
 import { savedOffice } from "@/lib/courier-offices";
 import { isCourierId } from "@/lib/couriers";
 import { fbContactKey } from "@/lib/fb-contacts";
+import { postFormValues, postHasPrice, postPriceText } from "@/lib/fb-orders";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice } from "@/lib/format";
 import { DELIVERY_METHODS, type DeliveryId } from "@/lib/site";
@@ -61,7 +61,7 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
   const rememberedByKey = new Map(remembered.map((r) => [r.key, r]));
   // A post read by the extension that points to no product of the shop and states no price: orders under its
   // title wait for one (the separate-order form below needs a price).
-  const needsProduct = !post.productId && post.price == null;
+  const needsProduct = !post.productId && !postHasPrice(post);
   const productChoices = !post.productId
     ? await db.select({ id: products.id, name: products.name, unit: products.unit, stock: products.stock }).from(products).where(eq(products.active, true)).orderBy(asc(products.name))
     : [];
@@ -134,7 +134,7 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
         ? { label: "Наличност", value: "—", hint: "Продуктът е изтрит от сайта" }
         : needsProduct
           ? { label: "Цена", value: "—", hint: "Поръчките са със заглавието на поста, без цена" }
-        : { label: "Без продукт от сайта", value: post.price != null ? formatPrice(post.price) : "—", hint: "Цена за брой · без наличност" },
+        : { label: "Без продукт от сайта", value: post.price != null ? formatPrice(post.price) : post.options.length ? `${post.options.length} варианта` : "—", hint: "Цена за брой · без наличност" },
   ];
 
   const shown = claims.filter((c) => c.status !== "rejected");
@@ -255,13 +255,19 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
       )}
 
       {!post.productId && (
-        <div className={`mb-6 rounded-card p-5 ${post.price == null ? "border-2 border-sun bg-sun/15" : "bg-paper shadow-soft"}`}>
+        <div className={`mb-6 rounded-card p-5 ${postHasPrice(post) ? "bg-paper shadow-soft" : "border-2 border-sun bg-sun/15"}`}>
           <p className="font-semibold">
-            Без продукт от сайта: {post.productName} · {post.price == null ? <span className="text-tomato">без цена</span> : formatPrice(post.price)}
-            {post.options.length > 0 && <span className="font-normal text-ink-soft"> · {post.options.join(", ")}</span>}
+            Без продукт от сайта: {post.productName} ·{" "}
+            {postPriceText(post) ?? (
+              <>
+                <span className="text-tomato">без цена</span>
+                {post.options.length > 0 && <span className="font-normal text-ink-soft"> · {post.options.join(", ")}</span>}
+              </>
+            )}
           </p>
           <p className="mt-1 text-sm text-ink-soft">
-            В поста няма линк към продукт от сайта, затова поръчките се правят с името на поста и {post.price == null ? "без цена (в текста на поста няма една цена)" : "цената, написана в него"}. Ако продуктът го има в сайта, избери го: отворените поръчки от поста ще вземат наличност и цена от него.
+            В поста няма линк към продукт от сайта, затова поръчките се правят с името на поста и{" "}
+            {postHasPrice(post) ? "цената, написана в него (или въведена тук)" : "без цена, докато не я въведеш (в текста на поста не е намерена)"}. Ако продуктът го има в сайта, избери го: отворените поръчки от поста ще вземат наличност и цена от него.
           </p>
           {post.text && <p className="mt-3 line-clamp-3 whitespace-pre-line rounded-2xl bg-paper px-4 py-3 text-sm text-ink-soft">{post.text}</p>}
           <form action={setFbPostProduct.bind(null, post.id)} className="mt-3 flex flex-wrap gap-3">
@@ -282,7 +288,7 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
           <details className="mt-4 border-t border-line pt-4">
             <summary className="cursor-pointer text-sm font-semibold text-forest hover:underline">Смени името, цената или вариантите</summary>
             <div className="mt-3 max-w-2xl rounded-2xl bg-sand/60 p-4">
-              <FbHandProductForm postId={post.id} name={post.productName} price={post.price ?? priceInPost(post.text)} options={post.options} />
+              <FbHandProductForm postId={post.id} name={post.productName} {...postFormValues(post)} />
             </div>
           </details>
         </div>

@@ -14,8 +14,7 @@ import { FbReviewItem } from "@/components/admin/FbReviewItem";
 import { requireAdmin } from "@/lib/auth";
 import { fbExtensionToken } from "@/lib/fb-ingest";
 import { ago, FB_PERIODS, fbDashboard, fbHealth, type FbPeriodId, runProblem } from "@/lib/fb-monitor";
-import { fbMessageError, getFbOrderSettings } from "@/lib/fb-orders";
-import { priceInPost } from "@/lib/fb-parse";
+import { fbMessageError, getFbOrderSettings, postFormValues, postHasPrice, postPriceText } from "@/lib/fb-orders";
 import { FB_REPLY_LIMITS, getFbReplySettings } from "@/lib/fb-reply";
 import { formatDate, formatPrice } from "@/lib/format";
 import extension from "../../../../extension/manifest.json";
@@ -299,8 +298,12 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                             ) : (
                               <span>
                                 без продукт от сайта ·{" "}
-                                {p.price == null ? <span className="font-semibold text-tomato">без цена</span> : formatPrice(p.price)}
-                                {p.options.length > 0 && ` · ${p.options.join(", ")}`}
+                                {postPriceText(p) ?? (
+                                  <>
+                                    <span className="font-semibold text-tomato">без цена</span>
+                                    {p.options.length > 0 && ` · ${p.options.join(", ")}`}
+                                  </>
+                                )}
                               </span>
                             )}
                             {p.closedAt && <span className="rounded bg-sand px-1.5 py-0.5 font-semibold">спрян</span>}
@@ -314,11 +317,11 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                             <details className="mt-2">
                               <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1 text-xs font-semibold text-forest transition hover:border-ink [&::-webkit-details-marker]:hidden">
                                 <PencilLine className="h-3.5 w-3.5" aria-hidden />
-                                {p.price == null ? "Смени името, въведи цена" : "Промени име и цена"}
+                                {postHasPrice(p) ? "Промени име и цена" : "Смени името, въведи цена"}
                               </summary>
                               <div className="mt-3 max-w-xl rounded-2xl bg-sand/70 p-4">
-                                <FbHandProductForm postId={p.id} name={p.productName} price={p.price ?? priceInPost(p.text)} options={p.options} />
-                                {p.price == null && (
+                                <FbHandProductForm postId={p.id} name={p.productName} {...postFormValues(p)} />
+                                {!postHasPrice(p) && (
                                   <p className="mt-3 border-t border-line pt-3 text-xs text-ink-soft">
                                     Продуктът го има в сайта?{" "}
                                     <Link href={`/admin/facebook/${p.id}`} className="font-semibold text-forest hover:underline">

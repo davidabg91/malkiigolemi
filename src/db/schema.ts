@@ -342,6 +342,8 @@ export const fbPosts = sqliteTable("fb_posts", {
    * it chooses a shop product's colour or size; empty for one kind only.
    */
   options: text("options", { mode: "json" }).$type<string[]>().notNull().default([]),
+  /** Each variant's own price in cents, in the order of `options`; null where it costs `price`. */
+  optionPrices: text("option_prices", { mode: "json" }).$type<(number | null)[]>().notNull().default([]),
   url: text("url"),
   /** Facebook's own number of the post, set when the browser extension reads it; one row per post. */
   fbId: text("fb_id").unique(),

@@ -1,0 +1,1 @@
+ALTER TABLE `fb_posts` ADD `option_prices` text DEFAULT '[]' NOT NULL;

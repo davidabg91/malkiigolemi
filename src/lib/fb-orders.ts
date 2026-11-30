@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { type FbClaim, fbClaims, fbContacts, fbMessages, type FbPost, fbPosts, type Order, type OrderItem, orderItems, orders, products, settings } from "@/db/schema";
 import { deliveryNote } from "./availability";
 import { fbContactKey } from "./fb-contacts";
-import { choiceIn, quantityOf } from "./fb-parse";
+import { choiceIn, quantityOf, statedInPost } from "./fb-parse";
 import type { FbPeriod } from "./fb-since";
 import { savedOffice } from "./courier-offices";
 import { quoteShipping } from "./delivery-quote";
@@ -134,6 +134,36 @@ async function openOrderFor(tx: Tx, who: { key: string; userId: string | null })
 export const choicesOf = (post: Pick<FbPost, "productId" | "options">, product: { colorOptions: string[] } | undefined): string[] =>
   post.productId ? (product?.colorOptions ?? []) : (post.options ?? []);
 
+/**
+ * The price per piece of a post without a product from the site: its variant's own price ("150 × 220 см" at 7 €),
+ * else the post's price, else nothing yet (0).
+ */
+export function postPrice(post: Pick<FbPost, "price" | "options" | "optionPrices">, color: string | null): number {
+  const index = color ? (post.options ?? []).indexOf(color) : -1;
+  return (index >= 0 ? post.optionPrices?.[index] : null) ?? post.price ?? 0;
+}
+
+/** Whether a post without a product from the site has any price at all: its own, or its variants'. */
+export const postHasPrice = (post: Pick<FbPost, "price" | "optionPrices">) => post.price != null || (post.optionPrices ?? []).some((p) => p != null && p > 0);
+
+/**
+ * What a post without a product from the site sells for, in words: "14,99 €", or each variant with its price
+ * ("120 × 160 см 5,00 € · 150 × 220 см 7,00 €"); variants without prices of their own are listed after the price.
+ * Null while there is no price at all.
+ */
+export function postPriceText(post: Pick<FbPost, "price" | "options" | "optionPrices">): string | null {
+  if (!postHasPrice(post)) return null;
+  const options = post.options ?? [];
+  if ((post.optionPrices ?? []).some((p) => p != null)) return options.map((o, i) => `${o} ${post.optionPrices[i] != null || post.price != null ? formatPrice(postPrice(post, o)) : "без цена"}`).join(" · ");
+  return `${formatPrice(post.price ?? 0)}${options.length ? ` · ${options.join(", ")}` : ""}`;
+}
+
+/** The form's starting values for a post without a product from the site: what the admin set, else what the post's text states. */
+export function postFormValues(post: Pick<FbPost, "price" | "options" | "optionPrices" | "text">) {
+  const own = { price: post.price, options: post.options ?? [], optionPrices: post.optionPrices ?? [] };
+  return !postHasPrice(post) && own.options.length === 0 ? (statedInPost(post.text) ?? own) : own;
+}
+
 type PricedProduct = Awaited<ReturnType<typeof pricedProduct>>;
 const pricedProduct = async (id: number) =>
   (
@@ -202,7 +232,7 @@ async function addClaimToOrder(
 
   // A post without a product from the site sells under its own name (the post's title until the admin types
   // another) and its own price, none until the admin types it.
-  const price = product ? unitPriceFor(product, qty, color) : (post.price ?? 0);
+  const price = product ? unitPriceFor(product, qty, color) : postPrice(post, color);
   const name = product ? `${product.name} ${product.unit}`.trim() : post.productName;
   // The same product (and colour) at the same price is one line with a bigger number; without a product from
   // the site, the same post is the same product.
@@ -290,7 +320,8 @@ export async function autoOrderClaims(postId: number): Promise<{ ordered: number
 /**
  * Brings the post's lines in open orders in step with the post, after the admin named its product: a product
  * from the site picked for it (the lines become that product, priced by the site and taken from its stock), or
- * a name and price typed in for it. Lines of orders already marked "Готова за взимане" are left alone: their
+ * a name and price (or variants with their prices) typed in for it or read from the post. Lines of orders
+ * already marked "Готова за взимане" are left alone: their
  * customer has been told the sum. A product sold in colours is not put on lines that do not say which colour.
  * Returns how many lines changed.
  */
@@ -309,8 +340,35 @@ export async function refreshPostLines(postId: number): Promise<{ lines: number;
     const touched = new Set<number>();
     let changed = 0;
     let stockChanged = false;
+    // Variants known now for an order whose lines of the post were taken without one: rebuilt from what each of
+    // its comments under the post asks for ("1 бр 120/160" → "120 × 160 см" at its own price). Only when every
+    // comment names one and they add up to the pieces in the order (a split order or a hand-picked colour is left as it is).
+    const rebuilt = new Set<number>();
+    if (!product && post.options.length > 0) {
+      const byOrder = new Map<number, OrderItem[]>();
+      for (const { line, order } of rows) if (isEditableOrder(order)) byOrder.set(order.id, [...(byOrder.get(order.id) ?? []), line]);
+      for (const [orderId, lines] of byOrder) {
+        if (!lines.some((l) => l.color == null)) continue;
+        const claims = await tx
+          .select({ comment: fbClaims.comment, qty: fbClaims.qty })
+          .from(fbClaims)
+          .where(and(eq(fbClaims.postId, post.id), eq(fbClaims.orderId, orderId), eq(fbClaims.status, "ordered")));
+        const picks = claims.map((c) => ({ variant: choiceIn(post.options, c.comment), qty: c.qty }));
+        const pieces = (list: { qty: number }[]) => list.reduce((sum, x) => sum + x.qty, 0);
+        if (picks.length === 0 || picks.some((p) => !p.variant) || pieces(picks) !== pieces(lines)) continue;
+        await tx.delete(orderItems).where(inArray(orderItems.id, lines.map((l) => l.id)));
+        const qtyOf = new Map<string, number>();
+        for (const p of picks) qtyOf.set(p.variant!, (qtyOf.get(p.variant!) ?? 0) + p.qty);
+        for (const [variant, qty] of qtyOf) {
+          await tx.insert(orderItems).values({ orderId, productId: null, name: post.productName, sku: lines[0].sku, price: postPrice(post, variant), qty, color: variant, deliveryTime: null, fbPostId: post.id });
+        }
+        rebuilt.add(orderId);
+        touched.add(orderId);
+        changed += lines.length;
+      }
+    }
     for (const { line, order } of rows) {
-      if (!isEditableOrder(order)) continue;
+      if (!isEditableOrder(order) || rebuilt.has(order.id)) continue;
       if (product) {
         await tx
           .update(orderItems)
@@ -320,10 +378,11 @@ export async function refreshPostLines(postId: number): Promise<{ lines: number;
         if ((await takeStock(tx, product, line.qty, null)) === null) await moveStock(tx, product.id, -line.qty, null);
         stockChanged = true;
       } else {
-        if (line.name === post.productName && line.price === (post.price ?? 0)) continue;
+        const price = postPrice(post, line.color);
+        if (line.name === post.productName && line.price === price) continue;
         await tx
           .update(orderItems)
-          .set({ name: post.productName, price: post.price ?? 0 })
+          .set({ name: post.productName, price })
           .where(eq(orderItems.id, line.id));
       }
       touched.add(order.id);

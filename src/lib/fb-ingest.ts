@@ -5,8 +5,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import { fbClaims, fbPosts, products } from "@/db/schema";
 import { fbContactKey } from "./fb-contacts";
-import { autoOrderClaims, getFbOrderSettings, refreshPostLines } from "./fb-orders";
-import { choiceIn, priceInPost, quantityOf } from "./fb-parse";
+import { autoOrderClaims, getFbOrderSettings, postHasPrice, refreshPostLines } from "./fb-orders";
+import { choiceIn, quantityOf, statedInPost } from "./fb-parse";
 import { commentAgeHours, FB_REPLY_LIMITS, getFbReplySettings } from "./fb-reply";
 import { inPeriods, periodBounds, placeInPeriods, type Span, stampToSpan } from "./fb-since";
 
@@ -319,8 +319,9 @@ export async function ingestFbPost(input: FbIngest): Promise<FbIngestResult> {
       text: input.text.slice(0, 2000) || null,
       productId: product?.id ?? null,
       productName: product ? `${product.name} ${product.unit}`.trim() : titleOf(input.text),
-      // Without a product from the site: the price the post states ("Цена: 14,99 €"), when it states one.
-      price: product ? null : priceInPost(input.text),
+      // Without a product from the site: what the post states it sells for ("Цена: 14,99 €", or several
+      // things at their own prices), when it states it.
+      ...(product ? {} : (statedInPost(input.text) ?? {})),
       syncedAt: new Date(),
       postedAt: posted !== null ? new Date(posted) : null,
     };
@@ -329,8 +330,8 @@ export async function ingestFbPost(input: FbIngest): Promise<FbIngestResult> {
     if (!post) [post] = await db.select().from(fbPosts).where(eq(fbPosts.fbId, input.fbId)).limit(1);
     if (!post) throw new Error("fb post was not saved");
   } else {
-    // A post still without a product and a price: the price its text states, when the admin has typed none.
-    const statedPrice = !product && !post.productId && post.price == null ? priceInPost(input.text || post.text) : null;
+    // A post still without a product, a price and variants: what its text states, when the admin has typed nothing.
+    const stated = !product && !post.productId && !postHasPrice(post) && post.options.length === 0 ? statedInPost(input.text || post.text) : null;
     await db
       .update(fbPosts)
       .set({
@@ -339,11 +340,11 @@ export async function ingestFbPost(input: FbIngest): Promise<FbIngestResult> {
         text: post.text ?? (input.text.slice(0, 2000) || null),
         // A post still without a product (and without a hand-typed price) takes the one its link points to.
         ...(product && !post.productId && post.price == null ? { productId: product.id, productName: `${product.name} ${product.unit}`.trim() } : {}),
-        ...(statedPrice !== null ? { price: statedPrice } : {}),
+        ...(stated ?? {}),
       })
       .where(eq(fbPosts.id, post.id));
     // Taken under the post's title so far: those open lines become the product now found, or take the price.
-    if ((product && !post.productId && post.price == null) || statedPrice !== null) await refreshPostLines(post.id);
+    if ((product && !post.productId && post.price == null) || stated) await refreshPostLines(post.id);
   }
 
   if (fresh.length > 0) {

@@ -82,21 +82,116 @@ const NOT_THE_PRICE = /(вместо|преди|стара\s+цена|редов
  */
 export function priceInPost(text: string | null | undefined): number | null {
   if (!text) return null;
-  const found = new Set<number>();
-  for (const m of text.matchAll(EURO)) {
-    if (NOT_THE_PRICE.test(text.slice(Math.max(0, (m.index ?? 0) - 25), m.index))) continue;
-    const cents = Math.round(Number((m[1] ?? m[2]).replace(",", ".")) * 100);
-    if (cents > 0) found.add(cents);
-  }
+  const found = new Set(pricesIn(text).map((p) => p.cents));
   return found.size === 1 ? [...found][0] : null;
 }
 
+/** The amounts in a piece of text that are a price, with where they stand. */
+function pricesIn(text: string) {
+  const out: { cents: number; start: number; end: number }[] = [];
+  for (const m of text.matchAll(EURO)) {
+    const start = m.index ?? 0;
+    if (NOT_THE_PRICE.test(text.slice(Math.max(0, start - 25), start))) continue;
+    const cents = Math.round(Number((m[1] ?? m[2]).replace(",", ".")) * 100);
+    if (cents > 0) out.push({ cents, start, end: start + m[0].length });
+  }
+  return out;
+}
+
+export type PostVariant = { name: string; price: number };
+
+/** What is left of a line once the price and the words around it are gone: the name of what it sells. */
+function variantName(line: string) {
+  const name = line
+    .replace(/налични?\s+(?:\d+\s*(?:бр\.?|броя)?|няколко\s+\p{L}+)/giu, " ")
+    .replace(/(?:^|\s)(?:цена|цени)\s*[:\-–]?/giu, " ")
+    .replace(/\/\s*(?:бр\.?|брой|1\s*бр\.?)\s*$/iu, " ")
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.)]+$/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return /[\p{L}\p{N}]{2,}/u.test(name) ? name.slice(0, 30).trim() : "";
+}
+
+/**
+ * A post that sells several things, each at its own price, one per line ("120 × 160 см / 5€", "150 × 220 см / 7€",
+ * and a "Цена: 10€" under a heading "🍫 бонбони Celebrations – 500 г"). A price on a line of its own belongs to
+ * the first line of its block (after the title or the previous price). Empty unless it finds at least two with
+ * different names, so a post with one price keeps using `priceInPost`.
+ */
+export function variantsInPost(text: string | null | undefined): PostVariant[] {
+  if (!text) return [];
+  const lines = text.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const out: PostVariant[] = [];
+  let blockStart = 1;
+  for (let i = 0; i < lines.length; i++) {
+    const prices = pricesIn(lines[i]);
+    if (prices.length === 0) continue;
+    if (prices.length > 1) return [];
+    const { cents, start, end } = prices[0];
+    let name = variantName(lines[i].slice(0, start) + " " + lines[i].slice(end));
+    if (!name) {
+      const head = lines.slice(Math.max(blockStart, 1), i).find((l) => variantName(l));
+      name = head ? variantName(head) : "";
+    }
+    blockStart = i + 1;
+    if (!name) return [];
+    out.push({ name: name[0].toLocaleUpperCase("bg") + name.slice(1), price: cents });
+  }
+  const names = new Set(out.map((v) => lower(v.name)));
+  return out.length >= 2 && names.size === out.length ? out : [];
+}
+
+export type StatedPrice = { price: number | null; options: string[]; optionPrices: (number | null)[] };
+
+/** What a post without a product from the site sells for, as its text says: several things at their own prices, or one price. */
+export function statedInPost(text: string | null | undefined): StatedPrice | null {
+  const variants = variantsInPost(text);
+  if (variants.length > 0) return { price: null, options: variants.map((v) => v.name), optionPrices: variants.map((v) => v.price) };
+  const price = priceInPost(text);
+  return price != null ? { price, options: [], optionPrices: [] } : null;
+}
+
+/**
+ * The admin's list of variants, one per line with an optional price after it ("150 × 220 см — 7 €", "Бонбони 10"),
+ * or on one line with commas ("Цветно, Универсален"). Names are tidied, capitalised and kept once.
+ */
+export function parseVariantLines(raw: string): { options: string[]; optionPrices: (number | null)[] } {
+  // A price is a sum after a dash, "=", ":" or "/", or a sum with "€" ("Бонбони 10 €"); "Размер 42" is a name.
+  const PRICED = /^(.*?)\s*(?:[-–—=:/]\s*(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:€|евро|eur)?|\s(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:€|евро|eur))$/i;
+  const rows = raw
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .flatMap((line) => (PRICED.test(line) ? [line] : line.split(/[,;]/)))
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const options: string[] = [];
+  const optionPrices: (number | null)[] = [];
+  for (const row of rows) {
+    const m = row.match(PRICED);
+    const priced = m && /[\p{L}\p{N}]/u.test(m[1]) ? m : null;
+    const name = (priced ? priced[1] : row).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.)]+$/gu, "").slice(0, 30).trim();
+    if (!name || options.some((o) => lower(o) === lower(name))) continue;
+    options.push(name[0].toLocaleUpperCase("bg") + name.slice(1));
+    optionPrices.push(priced ? Math.round(Number((priced[2] ?? priced[3]).replace(",", ".")) * 100) || null : null);
+    if (options.length === 20) break;
+  }
+  return { options, optionPrices };
+}
+
+/** The list as the admin's field shows it: one variant per line, with its price. */
+export const variantLines = (options: readonly string[], prices: readonly (number | null)[]) =>
+  options.map((o, i) => (prices[i] != null ? `${o} — ${(prices[i]! / 100).toFixed(2).replace(".", ",")} €` : o)).join("\n");
+
 const lower = (s: string) => s.toLocaleLowerCase("bg");
-/** Letters and digits only, lower-cased: "120 / 160", "120 на 160", "120x160" and "120/160" are the same. */
+/** Letters and digits only, lower-cased: "120 / 160", "120 на 160", "120x160", "120 × 160" and "120/160" are the same. */
 const bareText = (s: string) =>
   lower(s)
-    .replace(/(\d)\s*(?:на|x|х|\*|\/|-)\s*(?=\d)/g, "$1")
+    .replace(/(\d)\s*(?:на|x|х|×|\*|\/|-)\s*(?=\d)/g, "$1")
     .replace(/[^\p{L}\p{N}]+/gu, "");
+/** The numbers in a text, in order: "1бр 120/160" → 1, 120, 160. */
+const numbersIn = (s: string) => (s.match(/\d+/g) ?? []).map(Number);
+/** Whether `run` appears in `list` as consecutive numbers. */
+const hasRun = (list: number[], run: number[]) => list.some((_, i) => run.every((n, j) => list[i + j] === n));
 
 /**
  * The beginnings a one-word name has in its forms: "Голяма" → "голям" (голяма, голямата, голям), "Черен" →
@@ -119,15 +214,25 @@ function stemsOf(name: string) {
 export function choiceIn(options: readonly string[], comment: string): string | null {
   const words = lower(comment).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const flat = bareText(comment);
-  const named = options.filter((option) => {
+  const numbers = numbersIn(lower(comment));
+  const wordForms = (w: string) => stemsOf(w).some((stem) => words.some((c) => c.startsWith(stem) && c.length <= stem.length + 3));
+  // Longer words of each name, so "бонбони" picks "Бонбони Celebrations – 500 г"; a word two names share tells nothing.
+  const longWords = options.map((o) => lower(o).match(/\p{L}{4,}/gu) ?? []);
+  const shared = new Set(longWords.flat().filter((w, i, all) => all.indexOf(w) !== i));
+  const named = options.filter((option, index) => {
     const name = lower(option).trim();
-    if (!/^\p{L}+$/u.test(name)) {
-      // Several words or digits ("Светло син", "120/160", "100 л"): the whole name, letters and digits only.
-      const whole = bareText(name);
-      return whole.length >= 3 && flat.includes(whole);
+    if (/^\p{L}+$/u.test(name)) return name.length < 3 ? words.includes(name) : wordForms(name);
+    // Sizes in numbers: "120 × 160 см" is in "1бр 120/160" and "150*220"; "100 л" needs its unit ("100л").
+    const own = numbersIn(name);
+    if (own.length >= 2 && hasRun(numbers, own)) return true;
+    if (own.length === 1) {
+      const withUnit = bareText(name).match(/\d+\p{L}+/u)?.[0];
+      if (withUnit && flat.includes(withUnit)) return true;
     }
-    if (name.length < 3) return words.includes(name);
-    return stemsOf(name).some((stem) => words.some((w) => w.startsWith(stem) && w.length <= stem.length + 3));
+    // Several words ("Светло син"): the whole name, letters and digits only, or a longer word only it has.
+    const whole = bareText(name);
+    if (whole.length >= 3 && flat.includes(whole)) return true;
+    return longWords[index].some((w) => !shared.has(w) && wordForms(w));
   });
   return named.length === 1 ? named[0] : null;
 }
