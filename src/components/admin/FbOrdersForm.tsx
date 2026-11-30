@@ -13,7 +13,7 @@ const nextId = (rows: Row[]) => rows.reduce((max, r) => Math.max(max, r.id), -1)
  * Админ → От Facebook: whether a clear claim goes into its person's order by itself, and the wording of the
  * message "Готова за взимане" sends to the person's chat.
  */
-export function FbOrdersForm({ auto, message, periods }: { auto: boolean; message: string; periods: FbPeriod[] }) {
+export function FbOrdersForm({ auto, overStock, message, periods }: { auto: boolean; overStock: boolean; message: string; periods: FbPeriod[] }) {
   const [state, action, pending] = useActionState(saveFbOrders, undefined);
   const [on, setOn] = useState(auto);
   // The days collecting covers, one row per period; an empty "to" is "from that day on".
@@ -39,10 +39,22 @@ export function FbOrdersForm({ auto, message, periods }: { auto: boolean; messag
       </div>
 
       <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-ink-soft">
-        <li>Сам се добавя само коментар с ясна бройка, за продукт с избран продукт от сайта, без цветове и с достатъчна наличност. Наличността се намалява веднага.</li>
-        <li>Останалите заявки чакат в поста, както досега.</li>
+        <li>Сам се добавя коментар с ясна бройка под пост с избран продукт от сайта. Наличността се намалява веднага.</li>
+        <li>При продукт с цветове или размери се добавя сам, когато коментарът казва кой („1 бр голяма“, „черен 2 бр“). Ако не казва, или казва два, чака теб.</li>
+        <li>Останалите заявки чакат в „За проверка“.</li>
         <li>Поръчка, отбелязана „Готова за взимане“, не приема повече продукти: следващият коментар на човека отваря нова.</li>
       </ul>
+
+      <label className="mt-4 flex max-w-2xl cursor-pointer items-start gap-3 text-sm">
+        <input type="checkbox" name="overStock" defaultChecked={overStock} className="mt-0.5 h-5 w-5 shrink-0 accent-[#33484b]" />
+        <span>
+          <span className="font-semibold">Добавя и когато в сайта няма наличност</span>
+          <span className="mt-0.5 block text-ink-soft">
+            За стока, която се поръчва след събирането: наличността в сайта пада до 0, а бройките се виждат в „Колко да се поръча“. Изключи го, ако от групата се продава само толкова, колкото има в сайта: тогава заявките над
+            наличността чакат теб.
+          </span>
+        </span>
+      </label>
 
       <fieldset className="mt-5">
         <legend className="mb-1.5 text-sm font-medium">Събирай от постове, публикувани</legend>

@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { fbClaims, fbPosts, products } from "@/db/schema";
 import { fbContactKey } from "./fb-contacts";
 import { autoOrderClaims, getFbOrderSettings } from "./fb-orders";
-import { quantityOf } from "./fb-parse";
+import { choiceIn, quantityOf } from "./fb-parse";
 import { commentAgeHours, FB_REPLY_LIMITS, getFbReplySettings } from "./fb-reply";
 import { inPeriods, periodBounds, placeInPeriods, type Span, stampToSpan } from "./fb-since";
 
@@ -100,7 +100,8 @@ const chunks = <T,>(list: T[], size = 400) => Array.from({ length: Math.ceil(lis
 
 /**
  * Which of the post's comments get the automatic answer: claims still waiting, read with certainty, recent,
- * not answered yet, and only while the product's stock covers them in the order they were written.
+ * not answered yet, naming the colour or size when the product has them, and, unless the shop adds orders past
+ * its stock, only while the product's stock covers them in the order they were written.
  */
 async function replyPlan(postId: number, input: FbIngest): Promise<FbReplyPlan | null> {
   const settings = await getFbReplySettings();
@@ -108,14 +109,19 @@ async function replyPlan(postId: number, input: FbIngest): Promise<FbReplyPlan |
   if (!settings.enabled || !text) return null;
   const [post] = await db.select().from(fbPosts).where(eq(fbPosts.id, postId)).limit(1);
   if (!post || post.closedAt) return null;
+  const { overStock } = await getFbOrderSettings();
 
-  // How many pieces can still be promised. A hand-typed product has no stock to run out of.
+  // How many pieces can still be promised. A hand-typed product has no stock to run out of, and neither has
+  // one the shop orders in after collecting.
   let left = Infinity;
+  let choices: string[] = [];
   if (post.productId) {
     const [product] = await db.select({ stock: products.stock, colorOptions: products.colorOptions }).from(products).where(eq(products.id, post.productId)).limit(1);
-    // With colours the comment has to say which one, and that is for a person to check.
-    if (!product || product.colorOptions.length > 0) return null;
-    left = product.stock;
+    if (!product) return null;
+    choices = product.colorOptions;
+    // Each colour has its own stock: without adding past it, that is for a person to check.
+    if (choices.length > 0 && !overStock) return null;
+    if (!overStock) left = product.stock;
   } else if (post.price == null) {
     return null;
   }
@@ -137,8 +143,8 @@ async function replyPlan(postId: number, input: FbIngest): Promise<FbReplyPlan |
     if (claim.repliedAt || !claim.fbCommentId) continue;
     const comment = seen.get(claim.fbCommentId);
     if (!comment || comment.answered || comment.reply) continue;
-    const read = quantityOf(claim.comment);
-    if (!read.sure || read.qty !== claim.qty) continue;
+    if (!quantityOf(claim.comment).sure) continue;
+    if (choices.length > 0 && !choiceIn(choices, claim.comment)) continue;
     const age = commentAgeHours(comment.time);
     if (age === null || age >= FB_REPLY_LIMITS.maxAgeHours) continue;
     ids.push(claim.fbCommentId);

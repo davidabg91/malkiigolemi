@@ -4,7 +4,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import { fbClaims, fbMessages, fbPosts, fbRuns, orderItems, orders, products, settings, type FbClaim, type FbRun } from "@/db/schema";
 import { getFbOrderSettings } from "./fb-orders";
-import { quantityOf } from "./fb-parse";
+import { choiceIn, quantityOf } from "./fb-parse";
+import { choiceWord } from "./product-colors";
 
 /**
  * What Админ → От Facebook shows about the browser extension ("the script"): what it reported about itself and
@@ -184,6 +185,10 @@ export type ReviewItem = {
   post: { id: number; name: string; url: string | null; hasProduct: boolean };
   /** Colours to choose from when the post's product is sold in several. */
   colors: string[];
+  /** The one of them the comment names, to start the choice with. */
+  picked: string | null;
+  /** How many pieces to start the form with: the comment read again, else what was read when it came in. */
+  qty: number;
   stock: number | null;
   /** Why the script did not put it in an order by itself. */
   why: string;
@@ -320,17 +325,20 @@ export async function fbDashboard(period: FbPeriodId) {
     const hasProduct = post.productId != null ? Boolean(product) : post.price != null;
     const unclearClaim = claim.status === "rejected";
     const read = quantityOf(claim.comment);
+    const choices = product?.colorOptions ?? [];
+    // The colour or size the comment names, if it names exactly one.
+    const picked = choices.length > 0 ? choiceIn(choices, claim.comment) : null;
     const why = unclearClaim
       ? "Скриптът не откри бройка в коментара и не го брои за поръчка."
       : !hasProduct
         ? "Постът още няма избран продукт от сайта."
         : post.closedAt
           ? "Събирането от този пост е спряно."
-          : product && product.colorOptions.length > 0
-            ? "Продуктът е с цветове: трябва да се избере цвят."
-            : !read.sure || read.qty !== claim.qty
+          : choices.length > 0 && !picked
+            ? `Не е ясно кой ${choiceWord(choices)} иска: избери го.`
+            : !read.sure
               ? "Бройката не е написана ясно."
-              : product && product.stock < claim.qty
+              : product && !orderSettings.overStock && product.stock < read.qty
                 ? `Няма достатъчна наличност в сайта (${product.stock} бр).`
                 : !orderSettings.auto
                   ? "Автоматичното добавяне е изключено."
@@ -338,7 +346,9 @@ export async function fbDashboard(period: FbPeriodId) {
     return {
       claim,
       post: { id: post.id, name: post.productName, url: post.url, hasProduct },
-      colors: product?.colorOptions ?? [],
+      colors: choices,
+      picked,
+      qty: read.sure ? read.qty : claim.qty,
       stock: product ? product.stock : null,
       why,
       unclear: unclearClaim,
