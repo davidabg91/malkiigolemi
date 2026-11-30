@@ -10,7 +10,7 @@ import { assertAdmin } from "@/lib/auth";
 import { savedOffice } from "@/lib/courier-offices";
 import { isCourierId } from "@/lib/couriers";
 import { fbContactKey } from "@/lib/fb-contacts";
-import { addClaimByHand, autoOrderClaims, markOrderReady, refreshPostLines, removeOrderItems, saveFbOrderSettings, splitOrder, unmarkOrderReady } from "@/lib/fb-orders";
+import { addClaimByHand, autoOrderClaims, markOrderReady, postHasPrice, postPrice, refreshPostLines, removeOrderItems, saveFbOrderSettings, splitOrder, unmarkOrderReady } from "@/lib/fb-orders";
 import { saveFbReplySettings } from "@/lib/fb-reply";
 import { type FbPeriod, startOfSofiaDay } from "@/lib/fb-since";
 import { parseEuro, unitPriceFor } from "@/lib/format";
@@ -19,7 +19,8 @@ import { freeDeliveryColumns, pricedColumns } from "@/lib/pricing";
 import { freeOffers } from "@/lib/free-delivery";
 import { CATALOG_TAG } from "@/lib/queries";
 import { DELIVERY_METHODS, shippingFor, STORE } from "@/lib/site";
-import { cleanColors, colorChoices, matchColor } from "@/lib/product-colors";
+import { colorChoices, matchColor } from "@/lib/product-colors";
+import { parseVariantLines } from "@/lib/fb-parse";
 import { deliveryNote } from "@/lib/availability";
 import { takeStock } from "@/lib/stock";
 
@@ -72,7 +73,7 @@ export async function orderFromClaim(claimId: number, _prev: FbFormState, formDa
     ? await db.select({ ...getTableColumns(products), ...pricedColumns, ...freeDeliveryColumns }).from(products).where(eq(products.id, post.productId)).limit(1)
     : [];
   if (post.productId && !product) return { error: "Продуктът от поста вече не съществува." };
-  if (!product && post.price == null) return { error: "Първо избери продукта на поста (най-горе на страницата)." };
+  if (!product && !postHasPrice(post)) return { error: "Първо избери продукта на поста или въведи цена (най-горе на страницата)." };
   if (product && product.stock < d.qty) return { error: `Няма достатъчна наличност (остават ${product.stock} бр).` };
   // A product sold in several colours is counted per colour, so the order has to say which.
   let color: string | null = null;
@@ -95,7 +96,8 @@ export async function orderFromClaim(claimId: number, _prev: FbFormState, formDa
   const city = pickup ? STORE.city : (office?.city ?? d.city);
   const address = pickup ? STORE.address : (office?.address ?? d.address);
 
-  const price = product ? unitPriceFor(product, d.qty, color) : post.price!;
+  const price = product ? unitPriceFor(product, d.qty, color) : postPrice(post, color);
+  if (price <= 0) return { error: "Този вариант още няма цена: въведи я най-горе на страницата." };
   const subtotal = price * d.qty;
   // Paid on delivery, so a product's free delivery (card only, lib/free-delivery.ts) does not apply.
   const shipping = shippingFor(d.delivery, subtotal, d.courier, product ? freeOffers([product]) : null, "cod");
@@ -205,7 +207,7 @@ export async function setFbPostProduct(postId: number, formData: FormData): Prom
   if (!product) return;
   await db
     .update(fbPosts)
-    .set({ productId: product.id, productName: `${product.name} ${product.unit}`.trim(), price: null, options: [] })
+    .set({ productId: product.id, productName: `${product.name} ${product.unit}`.trim(), price: null, options: [], optionPrices: [] })
     .where(eq(fbPosts.id, postId));
   // What open orders took under the post's title becomes this product; then the claims that were waiting
   // only for the product go into their people's orders.
@@ -228,7 +230,7 @@ export async function saveFbHandProduct(postId: number, _prev: FbHandProductStat
   const name = String(formData.get("name") ?? "").replace(/\s+/g, " ").trim();
   const rawPrice = String(formData.get("price") ?? "").trim();
   const price = rawPrice ? parseEuro(rawPrice) : null;
-  const options = cleanColors(String(formData.get("options") ?? "").split(/[,;\n]+/));
+  const { options, optionPrices } = parseVariantLines(String(formData.get("options") ?? ""));
   const fieldErrors: Record<string, string> = {};
   if (name.length < 2 || name.length > 120) fieldErrors.name = "Напиши името на продукта (до 120 знака).";
   if (rawPrice && (price === null || price <= 0)) fieldErrors.price = "Напиши цената за брой, напр. 12,50, или остави полето празно.";
@@ -238,7 +240,7 @@ export async function saveFbHandProduct(postId: number, _prev: FbHandProductStat
   const [post] = await db.select({ id: fbPosts.id, productId: fbPosts.productId }).from(fbPosts).where(eq(fbPosts.id, postId)).limit(1);
   if (!post) return { error: "Постът не е намерен." };
   if (post.productId) return { error: "Постът вече е свързан с продукт от сайта." };
-  await db.update(fbPosts).set({ productName: name, price, options }).where(eq(fbPosts.id, postId));
+  await db.update(fbPosts).set({ productName: name, price, options, optionPrices }).where(eq(fbPosts.id, postId));
   const { lines } = await refreshPostLines(postId);
   const { ordered } = await autoOrderClaims(postId);
   refresh();
