@@ -68,6 +68,68 @@ const ATTENTION: Record<Attention, { row: string; bar: string; badge: string; le
   review: { row: "bg-sun/25 hover:bg-sun/40", bar: "shadow-[inset_4px_0_0_var(--color-sun)]", badge: "bg-sun text-ink", legend: "коментари чакат да ги видиш" },
 };
 
+type DashboardPost = Awaited<ReturnType<typeof fbDashboard>>["posts"][number];
+
+/**
+ * A post in "Постове": its name and the badge for what it needs, its product and price, links, and for one without a
+ * product from the site the form to name and price it. The same in the table (computer) and in the cards (phone).
+ */
+function PostInfo({ post: p, look, toCheck }: { post: DashboardPost; look: Attention | null; toCheck: number }) {
+  return (
+    <>
+      <Link href={`/admin/facebook/${p.id}`} className="break-words font-semibold hover:text-forest">
+        {p.productName}
+      </Link>
+      {look && (
+        <span className={`ml-2 inline-block rounded-full px-2 py-0.5 align-middle text-[0.7rem] font-bold ${ATTENTION[look].badge}`}>
+          {look === "price" ? "въведи цена" : `${toCheck} ${toCheck === 1 ? "коментар чака" : "коментара чакат"} теб`}
+        </span>
+      )}
+      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-soft">
+        {p.productId ? (
+          <span>продукт от сайта</span>
+        ) : (
+          <span>
+            без продукт от сайта ·{" "}
+            {postPriceText(p) ?? (
+              <>
+                <span className="font-semibold text-tomato">без цена</span>
+                {p.options.length > 0 && ` · ${p.options.join(", ")}`}
+              </>
+            )}
+          </span>
+        )}
+        {p.closedAt && <span className="rounded bg-sand px-1.5 py-0.5 font-semibold">спрян</span>}
+        {p.url && (
+          <a href={p.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">
+            във Facebook <ExternalLink className="h-3 w-3" aria-hidden />
+          </a>
+        )}
+      </p>
+      {!p.productId && (
+        <details className="mt-2">
+          <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1 text-xs font-semibold text-forest transition hover:border-ink [&::-webkit-details-marker]:hidden">
+            <PencilLine className="h-3.5 w-3.5" aria-hidden />
+            {postHasPrice(p) ? "Промени име и цена" : "Смени името, въведи цена"}
+          </summary>
+          <div className="mt-3 w-full max-w-xl rounded-2xl bg-sand/70 p-3 sm:p-4">
+            <FbHandProductForm postId={p.id} name={p.productName} {...postFormValues(p)} />
+            {!postHasPrice(p) && (
+              <p className="mt-3 border-t border-line pt-3 text-xs text-ink-soft">
+                Продуктът го има в сайта?{" "}
+                <Link href={`/admin/facebook/${p.id}`} className="font-semibold text-forest hover:underline">
+                  Избери го от сайта
+                </Link>{" "}
+                и отворените поръчки от поста ще вземат наличност и цена от него.
+              </p>
+            )}
+          </div>
+        </details>
+      )}
+    </>
+  );
+}
+
 async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">, "searchParams">) {
   await requireAdmin();
   const asked = String((await searchParams).period ?? "");
@@ -235,7 +297,47 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
           {data.demand.length === 0 ? (
             <p className="px-5 py-10 text-center text-ink-soft">Още няма поръчки от групата.</p>
           ) : (
-            <div className="mt-2 overflow-x-auto p-1">
+            <>
+            {/* On a phone: a card per product with its numbers under it. */}
+            <ul className="mt-3 divide-y divide-line border-t border-line md:hidden">
+              {data.demand.map((d) => (
+                <li key={d.key} className={`px-5 py-4 ${d.toOrder > 0 ? "bg-sun/15" : ""}`}>
+                  {d.productId != null ? (
+                    <Link href={`/admin/produkti/${d.productId}`} className="font-medium hover:text-forest">
+                      {d.name}
+                    </Link>
+                  ) : (
+                    <span className="font-medium">{d.name}</span>
+                  )}
+                  <p className="text-xs">
+                    <Link href={`/admin/porachki?stoka=${encodeURIComponent(d.key)}`} className="text-ink-soft hover:text-forest hover:underline">
+                      поръчките с този продукт
+                    </Link>
+                  </p>
+                  <dl className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
+                    {[
+                      { label: "За поръчка", value: d.toOrder, strong: d.toOrder > 0, note: d.toOrder > 0 ? plural(d.people, "поръчка", "поръчки") : "поръчано" },
+                      { label: "На път", value: d.onTheWay },
+                      { label: "В магазина", value: d.inShop },
+                      { label: "Чакат проверка", value: d.review },
+                      { label: "В сайта", value: d.stock },
+                    ].map((s) => (
+                      <div key={s.label} className={`rounded-xl px-1.5 py-2 ${s.strong ? "bg-paper shadow-soft" : "bg-sand/60"}`}>
+                        <dt className="text-ink-soft">{s.label}</dt>
+                        <dd className={`mt-0.5 tabular-nums ${s.strong ? "text-lg font-bold" : "font-semibold"}`}>{s.value == null || s.value === 0 ? "—" : `${s.value} бр`}</dd>
+                        {s.note && <dd className="text-[0.7rem] text-ink-soft">{s.note}</dd>}
+                      </div>
+                    ))}
+                  </dl>
+                  {d.toOrder > 0 && (
+                    <div className="mt-3">
+                      <FbSupplyForm goods={d.key} toOrder={d.toOrder} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-2 hidden overflow-x-auto p-1 md:block">
               <table className="w-full min-w-[40rem] text-[0.95rem]">
                 <thead>
                   <tr>
@@ -287,6 +389,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                 </tbody>
               </table>
             </div>
+            </>
           )}
           <p className="border-t border-line px-5 py-3 text-xs text-ink-soft">
             „За поръчка“ чакат да ги поръчаш от доставчика (по реда на коментарите). „На път“ са поръчани и чакат да пристигнат. „В магазина“ са за поръчки, които още не са взети. „Чакат проверка“ са
@@ -356,7 +459,34 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
           {data.posts.length === 0 ? (
             <p className="px-5 py-10 text-center text-ink-soft">Скриптът още не е прочел нито един пост.</p>
           ) : (
-            <div className="mt-2 overflow-x-auto p-1">
+            <>
+            {/* On a phone: a card per post, its numbers in a row and its form full width. */}
+            <ul className="mt-3 divide-y divide-line border-t border-line md:hidden">
+              {data.posts.map((p) => {
+                const toCheck = p.pending + p.unclear;
+                const look = attentionOf(p);
+                return (
+                  <li key={p.id} className={`px-5 py-4 ${look ? `${ATTENTION[look].row} ${ATTENTION[look].bar}` : ""}`}>
+                    <PostInfo post={p} look={look} toCheck={toCheck} />
+                    <dl className="mt-3 grid grid-cols-4 gap-1.5 text-center text-xs">
+                      {[
+                        { label: "Коментари", value: String(p.comments) },
+                        { label: "Поръчки", value: `${p.ordered}`, note: `${p.orderedQty} бр` },
+                        { label: "Проверка", value: toCheck > 0 ? String(toCheck) : "няма", strong: toCheck > 0 },
+                        { label: "Четен", value: p.syncedAt ? ago(now - p.syncedAt.getTime()) : "на ръка" },
+                      ].map((s) => (
+                        <div key={s.label} className={`rounded-xl px-1 py-1.5 ${s.strong ? "bg-sun/50" : "bg-sand/60"}`}>
+                          <dt className="text-ink-soft">{s.label}</dt>
+                          <dd className="mt-0.5 font-semibold tabular-nums">{s.value}</dd>
+                          {s.note && <dd className="text-[0.7rem] text-ink-soft">{s.note}</dd>}
+                        </div>
+                      ))}
+                    </dl>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="mt-2 hidden overflow-x-auto p-1 md:block">
               <table className="w-full min-w-[36rem] text-[0.95rem]">
                 <thead>
                   <tr>
@@ -374,55 +504,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                     return (
                       <tr key={p.id} className={`transition ${look ? ATTENTION[look].row : "hover:bg-sand/60"}`}>
                         <td className={`${td} ${look ? ATTENTION[look].bar : ""}`}>
-                          <Link href={`/admin/facebook/${p.id}`} className="font-semibold hover:text-forest">
-                            {p.productName}
-                          </Link>
-                          {look && (
-                            <span className={`ml-2 inline-block rounded-full px-2 py-0.5 align-middle text-[0.7rem] font-bold ${ATTENTION[look].badge}`}>
-                              {look === "price" ? "въведи цена" : `${toCheck} ${toCheck === 1 ? "коментар чака" : "коментара чакат"} теб`}
-                            </span>
-                          )}
-                          <p className="flex flex-wrap items-center gap-x-2 text-xs text-ink-soft">
-                            {p.productId ? (
-                              <span>продукт от сайта</span>
-                            ) : (
-                              <span>
-                                без продукт от сайта ·{" "}
-                                {postPriceText(p) ?? (
-                                  <>
-                                    <span className="font-semibold text-tomato">без цена</span>
-                                    {p.options.length > 0 && ` · ${p.options.join(", ")}`}
-                                  </>
-                                )}
-                              </span>
-                            )}
-                            {p.closedAt && <span className="rounded bg-sand px-1.5 py-0.5 font-semibold">спрян</span>}
-                            {p.url && (
-                              <a href={p.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">
-                                във Facebook <ExternalLink className="h-3 w-3" aria-hidden />
-                              </a>
-                            )}
-                          </p>
-                          {!p.productId && (
-                            <details className="mt-2">
-                              <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1 text-xs font-semibold text-forest transition hover:border-ink [&::-webkit-details-marker]:hidden">
-                                <PencilLine className="h-3.5 w-3.5" aria-hidden />
-                                {postHasPrice(p) ? "Промени име и цена" : "Смени името, въведи цена"}
-                              </summary>
-                              <div className="mt-3 max-w-xl rounded-2xl bg-sand/70 p-4">
-                                <FbHandProductForm postId={p.id} name={p.productName} {...postFormValues(p)} />
-                                {!postHasPrice(p) && (
-                                  <p className="mt-3 border-t border-line pt-3 text-xs text-ink-soft">
-                                    Продуктът го има в сайта?{" "}
-                                    <Link href={`/admin/facebook/${p.id}`} className="font-semibold text-forest hover:underline">
-                                      Избери го от сайта
-                                    </Link>{" "}
-                                    и отворените поръчки от поста ще вземат наличност и цена от него.
-                                  </p>
-                                )}
-                              </div>
-                            </details>
-                          )}
+                          <PostInfo post={p} look={look} toCheck={toCheck} />
                         </td>
                         <td className={`${td} text-right tabular-nums`}>{p.comments}</td>
                         <td className={`${td} text-right tabular-nums`}>
@@ -439,6 +521,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </Panel>
 

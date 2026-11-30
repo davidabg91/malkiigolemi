@@ -9,7 +9,8 @@ import { ORDER_STATUS_LABELS } from "@/lib/site";
 export const BULK_FORM = "bulk-orders";
 const STATUSES = ["confirmed", "shipped", "delivered", "cancelled"] as const;
 
-const boxes = () => [...document.querySelectorAll<HTMLInputElement>(`input[form="${BULK_FORM}"][name="ids"]`)];
+// Only the boxes on screen: the list is drawn as a table on a computer and as cards on a phone, one of them hidden.
+const boxes = () => [...document.querySelectorAll<HTMLInputElement>(`input[form="${BULK_FORM}"][name="ids"]`)].filter((b) => b.offsetParent !== null);
 
 /**
  * The bar above the orders table. Row checkboxes live in the server-rendered table and join this form

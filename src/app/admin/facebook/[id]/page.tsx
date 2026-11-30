@@ -271,7 +271,7 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
           </p>
           {post.text && <p className="mt-3 line-clamp-3 whitespace-pre-line rounded-2xl bg-paper px-4 py-3 text-sm text-ink-soft">{post.text}</p>}
           <form action={setFbPostProduct.bind(null, post.id)} className="mt-3 flex flex-wrap gap-3">
-            <select name="productId" required defaultValue="" aria-label="Продукт" className="field min-w-0 flex-1 sm:max-w-md">
+            <select name="productId" required defaultValue="" aria-label="Продукт" className="field w-full min-w-0 sm:w-auto sm:max-w-md sm:flex-1">
               <option value="" disabled>
                 Избери продукт…
               </option>
@@ -281,7 +281,7 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
                 </option>
               ))}
             </select>
-            <button type="submit" className={btn.primary}>
+            <button type="submit" className={`${btn.primary} w-full sm:w-auto`}>
               Запази продукта
             </button>
           </form>
