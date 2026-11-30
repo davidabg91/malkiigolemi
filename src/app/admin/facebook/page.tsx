@@ -54,6 +54,18 @@ const HEALTH_STYLE = {
   idle: { box: "bg-paper text-ink", Icon: CircleSlash },
 } as const;
 
+/**
+ * A post in "Постове" that needs the admin: no price yet (its orders are at 0 €), or comments waiting to be
+ * looked at. A missing price comes first: it is wrong in orders already made.
+ */
+type Attention = "price" | "review";
+const attentionOf = (p: Parameters<typeof postHasPrice>[0] & { productId: number | null; pending: number; unclear: number }): Attention | null =>
+  !p.productId && !postHasPrice(p) ? "price" : p.pending + p.unclear > 0 ? "review" : null;
+const ATTENTION: Record<Attention, { row: string; bar: string; badge: string; legend: string }> = {
+  price: { row: "bg-tomato/[0.08] hover:bg-tomato/15", bar: "shadow-[inset_4px_0_0_var(--color-tomato)]", badge: "bg-tomato text-white", legend: "без цена: поръчките от тях са на 0 €" },
+  review: { row: "bg-sun/25 hover:bg-sun/40", bar: "shadow-[inset_4px_0_0_var(--color-sun)]", badge: "bg-sun text-ink", legend: "коментари чакат да ги видиш" },
+};
+
 async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">, "searchParams">) {
   await requireAdmin();
   const asked = String((await searchParams).period ?? "");
@@ -75,6 +87,12 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
   const demandTotal = data.demand.reduce((sum, d) => sum + d.ordered, 0);
   // Posts whose text states a price the script has not taken yet.
   const pricesWaiting = data.posts.filter(priceWaitsInText).length;
+  // How many posts need the admin, by what: shown in colour in "Постове".
+  const needing = { price: 0, review: 0 };
+  for (const p of data.posts) {
+    const look = attentionOf(p);
+    if (look) needing[look]++;
+  }
 
   return (
     <>
@@ -271,6 +289,18 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                 </>
               )}
             </p>
+            {(["price", "review"] as const).some((k) => needing[k] > 0) && (
+              <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
+                {(["price", "review"] as const)
+                  .filter((k) => needing[k] > 0)
+                  .map((k) => (
+                    <li key={k} className="inline-flex items-center gap-1.5">
+                      <span className={`inline-block h-3 w-3 rounded-sm ${ATTENTION[k].row} ${ATTENTION[k].bar}`} aria-hidden />
+                      <span className="font-semibold">{plural(needing[k], "пост", "поста")}</span> {ATTENTION[k].legend}
+                    </li>
+                  ))}
+              </ul>
+            )}
             {pricesWaiting > 0 && <FbStatedPricesButton waiting={pricesWaiting} />}
           </div>
           {data.posts.length === 0 ? (
@@ -290,12 +320,18 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                 <tbody className="divide-y divide-line">
                   {data.posts.map((p) => {
                     const toCheck = p.pending + p.unclear;
+                    const look = attentionOf(p);
                     return (
-                      <tr key={p.id} className="transition hover:bg-sand/60">
-                        <td className={td}>
+                      <tr key={p.id} className={`transition ${look ? ATTENTION[look].row : "hover:bg-sand/60"}`}>
+                        <td className={`${td} ${look ? ATTENTION[look].bar : ""}`}>
                           <Link href={`/admin/facebook/${p.id}`} className="font-semibold hover:text-forest">
                             {p.productName}
                           </Link>
+                          {look && (
+                            <span className={`ml-2 inline-block rounded-full px-2 py-0.5 align-middle text-[0.7rem] font-bold ${ATTENTION[look].badge}`}>
+                              {look === "price" ? "въведи цена" : `${toCheck} ${toCheck === 1 ? "коментар чака" : "коментара чакат"} теб`}
+                            </span>
+                          )}
                           <p className="flex flex-wrap items-center gap-x-2 text-xs text-ink-soft">
                             {p.productId ? (
                               <span>продукт от сайта</span>
