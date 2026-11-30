@@ -5,7 +5,8 @@ import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { brands, categories, categoryRedirects, chatMessages, ORDER_STATUSES, products, type OrderStatus } from "@/db/schema";
+import { brands, categories, categoryRedirects, chatMessages, ORDER_STATUSES, orderItems, orders, products, type OrderStatus } from "@/db/schema";
+import { formatTimestamp } from "@/lib/format";
 import { assertAdmin } from "@/lib/auth";
 import { removeImage, saveImage, tidyStoredPhoto } from "@/lib/images";
 import { PACKS } from "@/lib/listing";
@@ -339,6 +340,22 @@ export async function setOrderStatus(id: number, formData: FormData) {
 
   await changeOrderStatus(id, status);
   updateTag(CATALOG_TAG);
+  refresh();
+}
+
+/**
+ * "Клиентът я взе": an order picked up from the shop is done (status "Доставена", shown as "Взета"). Its goods were
+ * all there, so lines of an order from the group still marked otherwise count as in the shop.
+ */
+export async function setOrderCollected(id: number): Promise<void> {
+  await assertAdmin();
+  const [order] = await db.select({ delivery: orders.delivery }).from(orders).where(eq(orders.id, id)).limit(1);
+  if (!order || order.delivery !== "store") return;
+  await db
+    .update(orderItems)
+    .set({ arrivedAt: new Date() })
+    .where(and(eq(orderItems.orderId, id), isNull(orderItems.arrivedAt)));
+  await changeOrderStatus(id, "delivered", { allowedFrom: ["new", "confirmed", "shipped"], note: `Взета от магазина на ${formatTimestamp(new Date())}.` });
   refresh();
 }
 

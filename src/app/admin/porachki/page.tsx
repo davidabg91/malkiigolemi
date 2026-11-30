@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
-import { Search, X } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
+import { setOrderCollected } from "@/actions/admin";
 import type { Metadata } from "next";
 import { after } from "next/server";
 import Link from "next/link";
@@ -301,7 +302,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                       <p className="text-xs text-ink-soft">{o.city}</p>
                     </td>
                     <td className={td}>
-                      <StatusPill status={o.status} />
+                      <StatusPill status={o.status} delivery={o.delivery} />
                       {o.readyAt && (o.status === "new" || o.status === "confirmed") && <p className="mt-1 text-[11px] font-semibold text-[#0f3d26]">готова за взимане</p>}
                       {(() => {
                         // Where the goods of an open order from the group are.
@@ -322,6 +323,19 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                       })()}
                       {o.status === "cancelled" && o.note?.includes("Отказана от клиента") && (
                         <p className="mt-1 text-[11px] font-semibold text-red-700">от клиента</p>
+                      )}
+                      {/* Waiting in the shop: one click when the customer takes it. */}
+                      {o.delivery === "store" && ((o.readyAt && (o.status === "new" || o.status === "confirmed")) || o.status === "shipped") && (
+                        <form action={setOrderCollected.bind(null, o.id)} className="mt-1.5">
+                          <button
+                            type="submit"
+                            className="inline-flex h-8 items-center gap-1 rounded-full bg-forest px-3 text-xs font-semibold text-cream transition hover:opacity-90"
+                            title="Клиентът взе поръчката: статусът става „Взета“"
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden />
+                            Взета
+                          </button>
+                        </form>
                       )}
                     </td>
                     <td className={`${td} text-right font-semibold tabular-nums`}>{formatPrice(o.total)}</td>

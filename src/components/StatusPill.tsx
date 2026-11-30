@@ -1,4 +1,4 @@
-import { ORDER_STATUS_LABELS } from "@/lib/site";
+import { orderStatusLabel } from "@/lib/site";
 
 const STYLES: Record<string, string> = {
   new: "bg-sun/40 text-[#5a4300]",
@@ -8,11 +8,12 @@ const STYLES: Record<string, string> = {
   cancelled: "bg-tomato/15 text-tomato",
 };
 
-export function StatusPill({ status }: { status: string }) {
+/** An order's status; `delivery` "store" says it the way a pickup from the shop goes ("Взета" for "Доставена"). */
+export function StatusPill({ status, delivery }: { status: string; delivery?: string | null }) {
   return (
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${STYLES[status] ?? "bg-sand text-ink"}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />
-      {ORDER_STATUS_LABELS[status] ?? status}
+      {orderStatusLabel(status, delivery)}
     </span>
   );
 }

@@ -109,7 +109,7 @@ async function AdminDashboard() {
                         {findFlag(flags, { userId: o.userId, email: o.email, phone: o.phone }) && <FlagBadge className="ml-2 align-middle" />}
                       </td>
                       <td className={td}>
-                        <StatusPill status={o.status} />
+                        <StatusPill status={o.status} delivery={o.delivery} />
                       </td>
                       <td className={`${td} text-right font-semibold tabular-nums`}>{formatPrice(o.total)}</td>
                     </tr>
