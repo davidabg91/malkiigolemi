@@ -33,7 +33,8 @@ import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice, formatTimestamp } from "@/lib/format";
 import { DELIVERY_METHODS, orderStatusLabel, site } from "@/lib/site";
 import { ColorDot } from "@/components/product/ColorTag";
-import { choiceTitle } from "@/lib/product-colors";
+import { choiceTitle, lineName } from "@/lib/product-colors";
+import { ZoomPicture } from "@/components/admin/ZoomPicture";
 import { supplyCount, supplyOf } from "@/lib/fb-supply";
 import { SupplyBadge } from "@/components/SupplyBadge";
 
@@ -229,12 +230,24 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                     <tr key={i.id}>
                       <td className={td}>
                         <div className="flex items-center gap-3">
-                          <span
-                            className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl"
-                            style={{ background: v ? `color-mix(in srgb, ${v.color} 12%, #f5f5f4)` : "#f1ede2" }}
-                          >
-                            {v ? <ProductVisual product={v} size={112} className="h-[88%] w-[88%]" /> : <Package className="h-6 w-6 text-ink-soft" aria-hidden />}
-                          </span>
+                          {v ? (
+                            // A click opens the picture large.
+                            <ZoomPicture
+                              label={lineName(i.name, i.color)}
+                              large={<ProductVisual product={v} size={900} className="h-[min(70vh,40rem)] w-full max-w-full object-contain" />}
+                            >
+                              <span
+                                className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl"
+                                style={{ background: `color-mix(in srgb, ${v.color} 12%, #f5f5f4)` }}
+                              >
+                                <ProductVisual product={v} size={112} className="h-[88%] w-[88%]" />
+                              </span>
+                            </ZoomPicture>
+                          ) : (
+                            <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl" style={{ background: "#f1ede2" }}>
+                              <Package className="h-6 w-6 text-ink-soft" aria-hidden />
+                            </span>
+                          )}
                           <div className="min-w-0">
                             {v ? (
                               <Link href={`/admin/produkti/${v.id}`} className="font-medium hover:text-forest">
