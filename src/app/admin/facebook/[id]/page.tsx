@@ -7,6 +7,7 @@ import { Suspense } from "react";
 import { deleteFbPost, setClaimStatus, setFbPostClosed, setFbPostProduct } from "@/actions/facebook";
 import { AdminSkeleton, Panel } from "@/components/admin/bits";
 import { ClaimOrderForm, type ClaimPrefill } from "@/components/admin/ClaimOrderForm";
+import { FbHandProductForm } from "@/components/admin/FbHandProductForm";
 import { FlagBadge } from "@/components/admin/Flag";
 import { btn } from "@/components/ui";
 import { db } from "@/db";
@@ -130,7 +131,7 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
       : post.productId
         ? { label: "Наличност", value: "—", hint: "Продуктът е изтрит от сайта" }
         : needsProduct
-          ? { label: "Продукт", value: "—", hint: "Още не е избран" }
+          ? { label: "Цена", value: "—", hint: "Поръчките са със заглавието на поста, без цена" }
         : { label: "Ръчно въведен продукт", value: post.price != null ? formatPrice(post.price) : "—", hint: "Цена за брой · без наличност" },
   ];
 
@@ -188,7 +189,13 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
           </div>
           {c.status === "pending" && !needsProduct && (
             <div className="mt-4 border-t border-line pt-4">
-              <ClaimOrderForm claimId={c.id} qty={c.qty} prefill={match.prefill} colors={product ? colorChoices({ colors: product.colorOptions, colorStock: product.colorStock, colorPrices: product.colorPrices }) : []} />
+              <ClaimOrderForm
+                claimId={c.id}
+                qty={c.qty}
+                prefill={match.prefill}
+                colors={product ? colorChoices({ colors: product.colorOptions, colorStock: product.colorStock, colorPrices: product.colorPrices }) : post.options.map((name) => ({ name, stock: 0 }))}
+                stockless={!product}
+              />
             </div>
           )}
         </Panel>
@@ -246,11 +253,13 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
       )}
 
       {needsProduct && (
-        <form action={setFbPostProduct.bind(null, post.id)} className="mb-6 rounded-card border-2 border-sun bg-sun/15 p-5">
+        <div className="mb-6 rounded-card border-2 border-sun bg-sun/15 p-5">
           <p className="font-semibold">Кой продукт от сайта е в този пост?</p>
-          <p className="mt-1 text-sm text-ink-soft">В поста няма линк към продукт от сайта, затова не е разпознат сам. Избери го, за да правиш поръчки от заявките.</p>
+          <p className="mt-1 text-sm text-ink-soft">
+            В поста няма линк към продукт от сайта, затова не е разпознат сам. Дотогава поръчките се правят със заглавието на поста като име и без цена. Избери продукта от сайта или въведи име и цена ръчно: отворените поръчки от поста се обновяват.
+          </p>
           {post.text && <p className="mt-3 line-clamp-3 whitespace-pre-line rounded-2xl bg-paper px-4 py-3 text-sm text-ink-soft">{post.text}</p>}
-          <div className="mt-3 flex flex-wrap gap-3">
+          <form action={setFbPostProduct.bind(null, post.id)} className="mt-3 flex flex-wrap gap-3">
             <select name="productId" required defaultValue="" aria-label="Продукт" className="field min-w-0 flex-1 sm:max-w-md">
               <option value="" disabled>
                 Избери продукт…
@@ -264,8 +273,27 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
             <button type="submit" className={btn.primary}>
               Запази продукта
             </button>
+          </form>
+          <details className="mt-4 border-t border-sun/60 pt-4">
+            <summary className="cursor-pointer text-sm font-semibold text-forest hover:underline">Няма го в сайта? Смени името и въведи цена</summary>
+            <div className="mt-3 max-w-2xl rounded-2xl bg-paper p-4">
+              <FbHandProductForm postId={post.id} name={post.productName} price={null} options={post.options} />
+            </div>
+          </details>
+        </div>
+      )}
+
+      {!post.productId && post.price != null && (
+        <details className="mb-6 rounded-card bg-paper p-5 shadow-soft">
+          <summary className="cursor-pointer text-sm font-semibold">
+            Ръчно въведен продукт: {post.productName} · {formatPrice(post.price)}
+            {post.options.length > 0 && <span className="font-normal text-ink-soft"> · {post.options.join(", ")}</span>}
+            <span className="ml-2 font-normal text-forest hover:underline">промени</span>
+          </summary>
+          <div className="mt-4 max-w-2xl">
+            <FbHandProductForm postId={post.id} name={post.productName} price={post.price} options={post.options} />
           </div>
-        </form>
+        </details>
       )}
 
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

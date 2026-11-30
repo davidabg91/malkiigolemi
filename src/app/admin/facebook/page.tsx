@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, CircleSlash, ExternalLink, Hand, MessageCircle, RefreshCw, Timer, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleSlash, ExternalLink, Hand, MessageCircle, PencilLine, RefreshCw, Timer, XCircle } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -7,6 +7,7 @@ import { AdminSkeleton, PageTitle, Panel, td, th } from "@/components/admin/bits
 import { Columns, StatTile } from "@/components/admin/charts";
 import { FbAutoReplyForm } from "@/components/admin/FbAutoReplyForm";
 import { FbExtensionCard } from "@/components/admin/FbExtensionCard";
+import { FbHandProductForm } from "@/components/admin/FbHandProductForm";
 import { FbOrdersForm } from "@/components/admin/FbOrdersForm";
 import { FbOutboxMarker } from "@/components/admin/FbOutboxMarker";
 import { FbReviewItem } from "@/components/admin/FbReviewItem";
@@ -259,7 +260,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
           <div className="px-5 pt-5">
             <h2 className="font-display text-lg font-semibold">Постове</h2>
             <p className="mt-1 text-sm text-ink-soft">
-              Всеки пост, който скриптът е обходил, с продукта му и какво е станало с коментарите.
+              Всеки пост, който скриптът е обходил, с продукта му и какво е станало с коментарите. Пост без продукт от сайта прави поръчките сам със заглавието си като име на продукта; тук може да му смениш името и да въведеш цена.
               {data.periods.length > 0 && (
                 <>
                   {" "}
@@ -292,7 +293,15 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                             {p.productName}
                           </Link>
                           <p className="flex flex-wrap items-center gap-x-2 text-xs text-ink-soft">
-                            {!p.productId && p.price == null ? <span className="font-semibold text-tomato">няма избран продукт</span> : <span>{p.productId ? "продукт от сайта" : "ръчно въведен продукт"}</span>}
+                            {p.productId ? (
+                              <span>продукт от сайта</span>
+                            ) : (
+                              <span>
+                                без продукт от сайта ·{" "}
+                                {p.price == null ? <span className="font-semibold text-tomato">без цена</span> : formatPrice(p.price)}
+                                {p.options.length > 0 && ` · ${p.options.join(", ")}`}
+                              </span>
+                            )}
                             {p.closedAt && <span className="rounded bg-sand px-1.5 py-0.5 font-semibold">спрян</span>}
                             {p.url && (
                               <a href={p.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">
@@ -300,6 +309,26 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                               </a>
                             )}
                           </p>
+                          {!p.productId && (
+                            <details className="mt-2">
+                              <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1 text-xs font-semibold text-forest transition hover:border-ink [&::-webkit-details-marker]:hidden">
+                                <PencilLine className="h-3.5 w-3.5" aria-hidden />
+                                {p.price == null ? "Смени името, въведи цена" : "Промени име и цена"}
+                              </summary>
+                              <div className="mt-3 max-w-xl rounded-2xl bg-sand/70 p-4">
+                                <FbHandProductForm postId={p.id} name={p.productName} price={p.price} options={p.options} />
+                                {p.price == null && (
+                                  <p className="mt-3 border-t border-line pt-3 text-xs text-ink-soft">
+                                    Продуктът го има в сайта?{" "}
+                                    <Link href={`/admin/facebook/${p.id}`} className="font-semibold text-forest hover:underline">
+                                      Избери го от сайта
+                                    </Link>{" "}
+                                    и отворените поръчки от поста ще вземат наличност и цена от него.
+                                  </p>
+                                )}
+                              </div>
+                            </details>
+                          )}
                         </td>
                         <td className={`${td} text-right tabular-nums`}>{p.comments}</td>
                         <td className={`${td} text-right tabular-nums`}>

@@ -11,6 +11,7 @@ import { quoteShipping } from "./delivery-quote";
 import { formatPrice, formatTimestamp, unitPriceFor } from "./format";
 import { changeOrderStatus } from "./order-status";
 import { orderNumber } from "./orders";
+import { choiceWord } from "./product-colors";
 import { freeOffersOfProducts, pricedColumns } from "./pricing";
 import { notifyAdmins } from "./push";
 import { shippingFor, site, STORE } from "./site";
@@ -129,6 +130,10 @@ async function openOrderFor(tx: Tx, who: { key: string; userId: string | null })
   return rows.find((o) => (o.fbUserId && who.userId ? o.fbUserId === who.userId : o.fbName === who.key)) ?? null;
 }
 
+/** What a comment under the post chooses from: the shop product's colours or sizes, or the variants typed in with a hand-typed product. */
+export const choicesOf = (post: Pick<FbPost, "productId" | "options">, product: { colorOptions: string[] } | undefined): string[] =>
+  post.productId ? (product?.colorOptions ?? []) : (post.options ?? []);
+
 type PricedProduct = Awaited<ReturnType<typeof pricedProduct>>;
 const pricedProduct = async (id: number) =>
   (
@@ -195,17 +200,19 @@ async function addClaimToOrder(
     await tx.update(orders).set({ fbUserId: claim.fbUserId }).where(eq(orders.id, order.id));
   }
 
-  const price = product ? unitPriceFor(product, qty, color) : post.price!;
+  // A post without a product from the site sells under its own name (the post's title until the admin types
+  // another) and its own price, none until the admin types it.
+  const price = product ? unitPriceFor(product, qty, color) : (post.price ?? 0);
   const name = product ? `${product.name} ${product.unit}`.trim() : post.productName;
-  // The same product (and colour) at the same price is one line with a bigger number.
+  // The same product (and colour) at the same price is one line with a bigger number; without a product from
+  // the site, the same post is the same product.
   const [line] = await tx
     .select()
     .from(orderItems)
     .where(
       and(
         eq(orderItems.orderId, order.id),
-        product ? eq(orderItems.productId, product.id) : and(isNull(orderItems.productId), eq(orderItems.name, name)),
-        eq(orderItems.price, price),
+        product ? and(eq(orderItems.productId, product.id), eq(orderItems.price, price)) : and(isNull(orderItems.productId), eq(orderItems.fbPostId, post.id)),
         color ? eq(orderItems.color, color) : isNull(orderItems.color),
       ),
     )
@@ -225,6 +232,7 @@ async function addClaimToOrder(
       qty,
       color,
       deliveryTime: product ? deliveryNote(product) : null,
+      fbPostId: post.id,
     });
   }
   if (product && (await takeStock(tx, product, qty, color)) === null) {
@@ -239,10 +247,11 @@ async function addClaimToOrder(
 
 /**
  * Goes through a post's waiting claims in the order they were written and puts each into its person's order.
- * Only what needs no person to look at it: the post has its product (from the site, or typed by hand with a
- * price), the quantity was read with certainty, the comment names one of the product's colours or sizes when it
+ * Only what needs no person to look at it: the quantity was read with certainty, the comment names one of the product's colours or sizes when it
  * has them ("1 бр голяма"), and the stock covers it unless the shop adds past it (`overStock`). The rest stay
- * waiting for the admin. Returns how many claims became order lines, and whether stock was taken.
+ * waiting for the admin. A post without a product from the site sells under its own name: its title until the
+ * admin types another, and no price until the admin types one (see `refreshPostLines`).
+ * Returns how many claims became order lines, and whether stock was taken.
  */
 export async function autoOrderClaims(postId: number): Promise<{ ordered: number; stockChanged: boolean }> {
   const none = { ordered: 0, stockChanged: false };
@@ -251,8 +260,9 @@ export async function autoOrderClaims(postId: number): Promise<{ ordered: number
   const [post] = await db.select().from(fbPosts).where(eq(fbPosts.id, postId)).limit(1);
   if (!post || post.closedAt) return none;
   const product = post.productId ? await pricedProduct(post.productId) : undefined;
-  if (post.productId ? !product : post.price == null) return none;
-  const choices = product?.colorOptions ?? [];
+  // The post's product was deleted from the site: a person decides what these comments are now.
+  if (post.productId && !product) return none;
+  const choices = choicesOf(post, product);
 
   const waiting = await db
     .select()
@@ -278,6 +288,53 @@ export async function autoOrderClaims(postId: number): Promise<{ ordered: number
 }
 
 /**
+ * Brings the post's lines in open orders in step with the post, after the admin named its product: a product
+ * from the site picked for it (the lines become that product, priced by the site and taken from its stock), or
+ * a name and price typed in for it. Lines of orders already marked "Готова за взимане" are left alone: their
+ * customer has been told the sum. A product sold in colours is not put on lines that do not say which colour.
+ * Returns how many lines changed.
+ */
+export async function refreshPostLines(postId: number): Promise<{ lines: number; stockChanged: boolean }> {
+  const [post] = await db.select().from(fbPosts).where(eq(fbPosts.id, postId)).limit(1);
+  if (!post) return { lines: 0, stockChanged: false };
+  const product = post.productId ? await pricedProduct(post.productId) : undefined;
+  if (post.productId && (!product || product.colorOptions.length > 0)) return { lines: 0, stockChanged: false };
+
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ line: orderItems, order: orders })
+      .from(orderItems)
+      .innerJoin(orders, eq(orders.id, orderItems.orderId))
+      .where(and(eq(orderItems.fbPostId, postId), isNull(orderItems.productId), isNull(orders.readyAt)));
+    const touched = new Set<number>();
+    let changed = 0;
+    let stockChanged = false;
+    for (const { line, order } of rows) {
+      if (!isEditableOrder(order)) continue;
+      if (product) {
+        await tx
+          .update(orderItems)
+          .set({ productId: product.id, name: `${product.name} ${product.unit}`.trim(), sku: product.sku, price: unitPriceFor(product, line.qty, null), deliveryTime: deliveryNote(product) })
+          .where(eq(orderItems.id, line.id));
+        // Picked by the admin for goods already promised: as when adding by hand, stock goes down to what there is.
+        if ((await takeStock(tx, product, line.qty, null)) === null) await moveStock(tx, product.id, -line.qty, null);
+        stockChanged = true;
+      } else {
+        if (line.name === post.productName && line.price === (post.price ?? 0)) continue;
+        await tx
+          .update(orderItems)
+          .set({ name: post.productName, price: post.price ?? 0 })
+          .where(eq(orderItems.id, line.id));
+      }
+      touched.add(order.id);
+      changed++;
+    }
+    for (const id of touched) await recalc(tx, id);
+    return { lines: changed, stockChanged };
+  });
+}
+
+/**
  * An admin puts a comment into its person's order by hand: one the script was not sure about, or one it did not
  * take for an order at all. `color` is needed for a product sold in several colours.
  */
@@ -289,11 +346,12 @@ export async function addClaimByHand(claimId: number, qty: number, color: string
   const [post] = await db.select().from(fbPosts).where(eq(fbPosts.id, claim.postId)).limit(1);
   if (!post) return { ok: false, error: "Постът не е намерен." };
   const product = post.productId ? await pricedProduct(post.productId) : undefined;
-  if (post.productId ? !product : post.price == null) return { ok: false, error: "Първо избери продукта на поста." };
+  if (post.productId && !product) return { ok: false, error: "Продуктът на поста е изтрит от сайта. Избери друг на страницата на поста." };
+  const choices = choicesOf(post, product);
   let picked: string | null = null;
-  if (product && product.colorOptions.length > 0) {
-    picked = color && product.colorOptions.includes(color) ? color : null;
-    if (!picked) return { ok: false, error: "Избери цвят.", field: "color" };
+  if (choices.length > 0) {
+    picked = color && choices.includes(color) ? color : null;
+    if (!picked) return { ok: false, error: `Избери ${choiceWord(choices)}.`, field: "color" };
   }
   try {
     const orderId = await db.transaction((tx) => addClaimToOrder(tx, claim, post, product, { qty, color: picked, byHand: true, overStock: true }));
@@ -372,7 +430,9 @@ export async function splitOrder(orderId: number, picks: ItemPick[]): Promise<Or
           .update(orderItems)
           .set({ qty: line.qty - qty })
           .where(eq(orderItems.id, line.id));
-        await tx.insert(orderItems).values({ orderId: fresh.id, productId: line.productId, name: line.name, sku: line.sku, price: line.price, qty, color: line.color, deliveryTime: line.deliveryTime });
+        await tx
+          .insert(orderItems)
+          .values({ orderId: fresh.id, productId: line.productId, name: line.name, sku: line.sku, price: line.price, qty, color: line.color, deliveryTime: line.deliveryTime, fbPostId: line.fbPostId });
       }
     }
     await recalc(tx, orderId);

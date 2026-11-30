@@ -273,6 +273,11 @@ export const orderItems = sqliteTable(
     color: text("color"),
     /** The product's longer delivery time, as it was when ordered. */
     deliveryTime: text("delivery_time"),
+    /**
+     * The Facebook group post the line was ordered under: the order links to it, and a post without a product
+     * from the site keeps its open lines' name and price in step with what the admin types for it.
+     */
+    fbPostId: integer("fb_post_id").references(() => fbPosts.id, { onDelete: "set null" }),
   },
   (t) => [index("order_items_order_idx").on(t.orderId)],
 );
@@ -332,6 +337,11 @@ export const fbPosts = sqliteTable("fb_posts", {
   productName: text("product_name").notNull(),
   /** Price in cents for a product typed in by hand (productId is then null); such items take no stock. */
   price: integer("price"),
+  /**
+   * The variants of a product typed in by hand ("Цветно", "Универсален"), which a comment chooses from the way
+   * it chooses a shop product's colour or size; empty for one kind only.
+   */
+  options: text("options", { mode: "json" }).$type<string[]>().notNull().default([]),
   url: text("url"),
   /** Facebook's own number of the post, set when the browser extension reads it; one row per post. */
   fbId: text("fb_id").unique(),

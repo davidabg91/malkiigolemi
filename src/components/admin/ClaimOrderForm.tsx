@@ -8,7 +8,7 @@ import { CourierOfficePicker } from "@/components/checkout/CourierOfficePicker";
 import { btn } from "@/components/ui";
 import type { CourierId, CourierOffice } from "@/lib/couriers";
 import { formatPrice } from "@/lib/format";
-import type { ColorChoice } from "@/lib/product-colors";
+import { type ColorChoice, choiceTitle } from "@/lib/product-colors";
 import { DELIVERY_METHODS, STORE, type DeliveryId } from "@/lib/site";
 
 export type ClaimPrefill = {
@@ -32,8 +32,11 @@ const FROM_LABELS = {
 };
 
 /** Contact and delivery details for one Facebook claim, then "Създай поръчка". */
-/** `colors` is set for a post about a product sold in several colours: the order then has to name one. */
-export function ClaimOrderForm({ claimId, qty, prefill, colors = [] }: { claimId: number; qty: number; prefill: ClaimPrefill; colors?: ColorChoice[] }) {
+/**
+ * `colors` is set for a post about a product sold in several colours: the order then has to name one.
+ * `stockless` for the variants of a product typed in by hand, which have no stock to show.
+ */
+export function ClaimOrderForm({ claimId, qty, prefill, colors = [], stockless = false }: { claimId: number; qty: number; prefill: ClaimPrefill; colors?: ColorChoice[]; stockless?: boolean }) {
   const [state, action, pending] = useActionState(orderFromClaim.bind(null, claimId), undefined);
   const [delivery, setDelivery] = useState<DeliveryId>(prefill.delivery);
   const [courier, setCourier] = useState<CourierId>(prefill.courier || "speedy");
@@ -82,18 +85,24 @@ export function ClaimOrderForm({ claimId, qty, prefill, colors = [] }: { claimId
         {colors.length > 0 && (
           <div>
             <label className="mb-1.5 block text-sm font-medium" htmlFor={`claim-${claimId}-color`}>
-              Цвят <span className="text-tomato" aria-hidden>*</span>
+              {choiceTitle(colors.map((c) => c.name))} <span className="text-tomato" aria-hidden>*</span>
             </label>
             <select id={`claim-${claimId}-color`} name="color" required defaultValue="" className="field" aria-invalid={state?.fieldErrors?.color ? true : undefined}>
               <option value="" disabled>
                 Избери…
               </option>
-              {colors.map((c) => (
-                <option key={c.name} value={c.name} disabled={c.stock <= 0}>
-                  {c.name} — {c.stock > 0 ? `${c.stock} бр` : "изчерпан"}
-                  {c.price ? ` · ${formatPrice(c.price)}` : ""}
-                </option>
-              ))}
+              {colors.map((c) =>
+                stockless ? (
+                  <option key={c.name} value={c.name}>
+                    {c.name}
+                  </option>
+                ) : (
+                  <option key={c.name} value={c.name} disabled={c.stock <= 0}>
+                    {c.name} — {c.stock > 0 ? `${c.stock} бр` : "изчерпан"}
+                    {c.price ? ` · ${formatPrice(c.price)}` : ""}
+                  </option>
+                ),
+              )}
             </select>
             {state?.fieldErrors?.color && <p role="alert" className="mt-1.5 text-sm font-medium text-tomato">{state.fieldErrors.color}</p>}
           </div>

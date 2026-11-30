@@ -3,9 +3,9 @@ import { and, desc, eq, gte, inArray, isNotNull, lt, notInArray, or, sql, type A
 import { z } from "zod";
 import { db } from "@/db";
 import { fbClaims, fbMessages, fbPosts, fbRuns, orderItems, orders, products, settings, type FbClaim, type FbRun } from "@/db/schema";
-import { getFbOrderSettings } from "./fb-orders";
+import { choicesOf, getFbOrderSettings } from "./fb-orders";
 import { choiceIn, quantityOf } from "./fb-parse";
-import { choiceWord } from "./product-colors";
+import { choiceWord, colorChoices, lineName } from "./product-colors";
 
 /**
  * What Админ → От Facebook shows about the browser extension ("the script"): what it reported about itself and
@@ -210,6 +210,14 @@ export type ProductDemand = {
   stock: number | null;
 };
 
+/** The most asked-for products first, each product's colours or variants together under it. */
+function byProduct<T extends ProductDemand>(rows: T[]) {
+  const product = (d: T) => d.key.split("|")[0];
+  const total = new Map<string, number>();
+  for (const d of rows) total.set(product(d), (total.get(product(d)) ?? 0) + d.ordered + d.waiting);
+  return rows.sort((a, b) => (total.get(product(b)) ?? 0) - (total.get(product(a)) ?? 0) || product(a).localeCompare(product(b)) || b.ordered + b.waiting - (a.ordered + a.waiting));
+}
+
 export async function fbDashboard(period: FbPeriodId) {
   const days = FB_PERIODS.find((p) => p.id === period)?.days ?? null;
   const since = days == null ? null : startOfDay(days - 1);
@@ -248,6 +256,7 @@ export async function fbDashboard(period: FbPeriodId) {
         productName: fbPosts.productName,
         productId: fbPosts.productId,
         price: fbPosts.price,
+        options: fbPosts.options,
         url: fbPosts.url,
         fbId: fbPosts.fbId,
         closedAt: fbPosts.closedAt,
@@ -274,11 +283,12 @@ export async function fbDashboard(period: FbPeriodId) {
       .where(or(eq(fbClaims.status, "pending"), and(eq(fbClaims.status, "rejected"), eq(fbClaims.skipReason, "unclear"))))
       .orderBy(desc(fbClaims.id))
       .limit(80),
-    // What sits in open orders gathered from the group, per product.
+    // What sits in open orders gathered from the group, per product and its colour, size or variant.
     db
       .select({
         productId: orderItems.productId,
         name: orderItems.name,
+        color: orderItems.color,
         ordered: sql<number>`coalesce(sum(case when ${orders.readyAt} is null then ${orderItems.qty} else 0 end), 0)`,
         ready: sql<number>`coalesce(sum(case when ${orders.readyAt} is not null then ${orderItems.qty} else 0 end), 0)`,
         people: sql<number>`count(distinct case when ${orders.readyAt} is null then ${orders.id} end)`,
@@ -286,7 +296,7 @@ export async function fbDashboard(period: FbPeriodId) {
       .from(orderItems)
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
       .where(and(fbOrder, inArray(orders.status, ["new", "confirmed"])))
-      .groupBy(sql`coalesce(${orderItems.productId}, ${orderItems.name})`),
+      .groupBy(sql`coalesce(${orderItems.productId}, ${orderItems.name})`, orderItems.color),
     db
       .select({ productId: fbPosts.productId, name: fbPosts.productName, qty: sql<number>`coalesce(sum(${fbClaims.qty}), 0)` })
       .from(fbClaims)
@@ -322,16 +332,17 @@ export async function fbDashboard(period: FbPeriodId) {
   const productOf = new Map(reviewProducts.map((p) => [p.id, p]));
   const items: ReviewItem[] = review.map(({ claim, post }) => {
     const product = post.productId != null ? productOf.get(post.productId) : undefined;
-    const hasProduct = post.productId != null ? Boolean(product) : post.price != null;
+    // A post without a product from the site sells under its own name; only a product deleted since leaves it without one.
+    const hasProduct = post.productId != null ? Boolean(product) : true;
     const unclearClaim = claim.status === "rejected";
     const read = quantityOf(claim.comment);
-    const choices = product?.colorOptions ?? [];
+    const choices = choicesOf(post, product);
     // The colour or size the comment names, if it names exactly one.
     const picked = choices.length > 0 ? choiceIn(choices, claim.comment) : null;
     const why = unclearClaim
       ? "Скриптът не откри бройка в коментара и не го брои за поръчка."
       : !hasProduct
-        ? "Постът още няма избран продукт от сайта."
+        ? "Продуктът на поста е изтрит от сайта."
         : post.closedAt
           ? "Събирането от този пост е спряно."
           : choices.length > 0 && !picked
@@ -356,26 +367,34 @@ export async function fbDashboard(period: FbPeriodId) {
   });
 
   /* how much of each product people asked for */
-  const demand = new Map<string, ProductDemand>();
-  const row = (productId: number | null, name: string) => {
-    const key = productId != null ? `p${productId}` : `n${name}`;
+  const demand = new Map<string, ProductDemand & { color: string | null }>();
+  // One row per product and colour, size or variant: that is what gets ordered from the supplier.
+  const row = (productId: number | null, name: string, color: string | null) => {
+    const key = `${productId != null ? `p${productId}` : `n${name}`}|${color ?? ""}`;
     let d = demand.get(key);
-    if (!d) demand.set(key, (d = { key, productId, name, ordered: 0, people: 0, ready: 0, waiting: 0, stock: null }));
+    if (!d) demand.set(key, (d = { key, productId, name: lineName(name, color), color, ordered: 0, people: 0, ready: 0, waiting: 0, stock: null }));
     return d;
   };
   for (const r of demandRows) {
-    const d = row(r.productId, r.name);
+    const d = row(r.productId, r.name, r.color);
     d.ordered += Number(r.ordered);
     d.ready += Number(r.ready);
     d.people += Number(r.people);
   }
-  for (const r of waitingRows) row(r.productId, r.name).waiting += Number(r.qty);
-  const demandIds = [...demand.values()].map((d) => d.productId).filter((v): v is number => v != null);
+  // A comment not in an order yet has no colour chosen.
+  for (const r of waitingRows) row(r.productId, r.name, null).waiting += Number(r.qty);
+  const demandIds = [...new Set([...demand.values()].map((d) => d.productId).filter((v): v is number => v != null))];
   if (demandIds.length) {
-    const stocks = await db.select({ id: products.id, stock: products.stock, name: products.name, unit: products.unit }).from(products).where(inArray(products.id, demandIds));
-    for (const s of stocks) {
-      const d = demand.get(`p${s.id}`);
-      if (d) Object.assign(d, { stock: s.stock, name: `${s.name} ${s.unit}`.trim() });
+    const stocks = await db
+      .select({ id: products.id, stock: products.stock, name: products.name, unit: products.unit, colorOptions: products.colorOptions, colorStock: products.colorStock })
+      .from(products)
+      .where(inArray(products.id, demandIds));
+    const byId = new Map(stocks.map((s) => [s.id, s]));
+    for (const d of demand.values()) {
+      const s = d.productId != null ? byId.get(d.productId) : undefined;
+      if (!s) continue;
+      const colour = d.color ? colorChoices({ colors: s.colorOptions, colorStock: s.colorStock }).find((c) => c.name === d.color) : undefined;
+      Object.assign(d, { stock: d.color ? (colour?.stock ?? 0) : s.stock, name: lineName(`${s.name} ${s.unit}`.trim(), d.color) });
     }
   }
 
@@ -414,7 +433,7 @@ export async function fbDashboard(period: FbPeriodId) {
     },
     posts: posts.map((p) => ({ ...p, comments: Number(p.comments), ordered: Number(p.ordered), orderedQty: Number(p.orderedQty), pending: Number(p.pending), unclear: Number(p.unclear) })),
     review: items,
-    demand: [...demand.values()].sort((a, b) => b.ordered + b.waiting - (a.ordered + a.waiting)),
+    demand: byProduct([...demand.values()]),
     days: [...perDay.entries()].map(([day, v]) => ({ day, ...v })),
     openMessages: failedMessages,
     /** The days collecting covers; none when every post counts. */
