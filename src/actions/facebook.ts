@@ -16,13 +16,16 @@ import {
   markOrderReady,
   postHasPrice,
   postPrice,
+  readyWhenComplete,
   refreshPostLines,
   removeOrderItems,
   saveFbOrderSettings,
+  splitArrivedPart,
   splitOrder,
   takeStatedPrices,
   unmarkOrderReady,
 } from "@/lib/fb-orders";
+import { goodsInShop, orderFromSupplier, parseGoodsKey, receiveSupplierOrder, removeSupplierOrder } from "@/lib/fb-supply";
 import { saveFbReplySettings } from "@/lib/fb-reply";
 import { type FbPeriod, startOfSofiaDay } from "@/lib/fb-since";
 import { parseEuro, unitPriceFor } from "@/lib/format";
@@ -259,7 +262,82 @@ export async function saveFbHandProduct(postId: number, _prev: FbHandProductStat
   return { ok: true, ordered, updated: lines };
 }
 
-export type FbStatedPricesState = { ok?: boolean; posts?: number; lines?: number; ordered?: number } | undefined;
+export type FbSupplyState = { ok?: boolean; message?: string; error?: string } | undefined;
+
+const pieces = (n: number) => `${n} бр`;
+const ordersWord = (n: number) => `${n} ${n === 1 ? "поръчка" : "поръчки"}`;
+
+/** What became of the orders after goods came: how many are ready now and how many have only part of theirs. */
+async function afterArrival(result: { complete: number[]; partial: number }) {
+  const ready = await readyWhenComplete(result.complete);
+  const waitingCourier = result.complete.length - ready;
+  return [
+    ready ? `${ordersWord(ready)} ${ready === 1 ? "стана готова" : "станаха готови"} за взимане (съобщенията тръгват).` : "",
+    waitingCourier ? `${ordersWord(waitingCourier)} с доставка с куриер ${waitingCourier === 1 ? "има" : "имат"} всичко: изпрати ги.` : "",
+    result.partial ? `${ordersWord(result.partial)} ${result.partial === 1 ? "е" : "са"} пристигнали частично.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * Админ → От Facebook, "Колко да се поръча": "Поръчах" (this many were ordered from the supplier) or "В магазина са"
+ * (this many are on the shelf already) for one product and colour.
+ */
+export async function supplyGoods(_prev: FbSupplyState, formData: FormData): Promise<FbSupplyState> {
+  await assertAdmin();
+  const goods = parseGoodsKey(String(formData.get("goods") ?? ""));
+  const qty = Math.floor(Number(formData.get("qty") ?? 0));
+  if (!goods) return { error: "Продуктът не е намерен." };
+  if (!Number.isInteger(qty) || qty < 1 || qty > 9999) return { error: "Въведи брой." };
+  if (formData.get("do") === "inshop") {
+    const result = await goodsInShop(goods, qty);
+    refresh();
+    return { ok: true, message: `${pieces(result.pieces)} са отбелязани в магазина. ${await afterArrival(result)}`.trim() };
+  }
+  const result = await orderFromSupplier(goods, qty);
+  refresh();
+  return { ok: true, message: `Записано: поръчани ${pieces(qty)}.${result.spare ? ` ${pieces(result.spare)} над заявените остават за следващите коментари.` : ""}` };
+}
+
+/** "На път" → "Пристигна": how many of a supplier order really came. */
+export async function supplierOrderArrived(id: number, _prev: FbSupplyState, formData: FormData): Promise<FbSupplyState> {
+  await assertAdmin();
+  const received = Math.floor(Number(formData.get("received") ?? -1));
+  if (!Number.isInteger(received) || received < 0 || received > 9999) return { error: "Въведи колко бройки пристигнаха." };
+  const result = await receiveSupplierOrder(id, received);
+  if (!result) return { error: "Тази доставка вече е отбелязана." };
+  if (result.toStock) updateTag(CATALOG_TAG);
+  refresh();
+  return {
+    ok: true,
+    message: [
+      `Пристигнаха ${pieces(received)}.`,
+      await afterArrival(result),
+      result.backToWaiting ? `${pieces(result.backToWaiting)} не дойдоха и пак чакат поръчка.` : "",
+      result.toStock ? `${pieces(result.toStock)} в повече отидоха в наличността на сайта.` : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  };
+}
+
+/** "На път" → "Махни": a supplier order entered by mistake or that will not come; its pieces wait to be ordered again. */
+export async function supplierOrderRemoved(id: number): Promise<void> {
+  await assertAdmin();
+  await removeSupplierOrder(id);
+  refresh();
+}
+
+/** The order page's "Отдели пристигналото": the part in the shop becomes its own order, ready for pickup. */
+export async function separateArrived(orderId: number): Promise<void> {
+  await assertAdmin();
+  const result = await splitArrivedPart(orderId);
+  if (result.ok) redirect(`/admin/porachki/${result.orderId}`);
+  refresh();
+}
+
+export type FbStatedPricesState ={ ok?: boolean; posts?: number; lines?: number; ordered?: number } | undefined;
 
 /** Админ → От Facebook, "Постове": the prices written in the posts' saved text, taken at once instead of at the script's next run. */
 export async function takeFbStatedPrices(): Promise<FbStatedPricesState> {

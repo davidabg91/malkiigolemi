@@ -284,9 +284,35 @@ export const orderItems = sqliteTable(
      * from the site keeps its open lines' name and price in step with what the admin types for it.
      */
     fbPostId: integer("fb_post_id").references(() => fbPosts.id, { onDelete: "set null" }),
+    /**
+     * For an order from the Facebook group, where the goods of the line are: in the shop since `arrivedAt`;
+     * ordered from the supplier (`supplierOrderId`) and on their way; or neither, waiting to be ordered
+     * (lib/fb-supply.ts).
+     */
+    supplierOrderId: integer("supplier_order_id").references(() => supplierOrders.id, { onDelete: "set null" }),
+    arrivedAt: integer("arrived_at", { mode: "timestamp" }),
   },
-  (t) => [index("order_items_order_idx").on(t.orderId)],
+  (t) => [index("order_items_order_idx").on(t.orderId), index("order_items_supplier_idx").on(t.supplierOrderId)],
 );
+
+/**
+ * Goods the shop ordered from its supplier for the orders gathered in the Facebook group ("Поръчах" under
+ * Админ → От Facebook, "Колко да се поръча"): which product (a product of the site, or a group post without
+ * one) and colour, how many, and when they arrived ("Пристигна") and how many really came.
+ */
+export const supplierOrders = sqliteTable("supplier_orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  productId: integer("product_id").references(() => products.id, { onDelete: "set null" }),
+  fbPostId: integer("fb_post_id").references(() => fbPosts.id, { onDelete: "set null" }),
+  /** What the order lines call it, kept for when the product or post is gone. */
+  name: text("name").notNull(),
+  color: text("color"),
+  qty: integer("qty").notNull(),
+  received: integer("received"),
+  arrivedAt: integer("arrived_at", { mode: "timestamp" }),
+  createdAt: createdAt(),
+});
+export type SupplierOrder = typeof supplierOrders.$inferSelect;
 
 export const categoriesRelations = relations(categories, ({ one, many }) => ({
   parent: one(categories, {

@@ -9,6 +9,7 @@ import { FbAutoReplyForm } from "@/components/admin/FbAutoReplyForm";
 import { FbExtensionCard } from "@/components/admin/FbExtensionCard";
 import { FbHandProductForm } from "@/components/admin/FbHandProductForm";
 import { FbStatedPricesButton } from "@/components/admin/FbStatedPricesButton";
+import { FbArrivalForm, FbSupplyForm } from "@/components/admin/FbSupplyForms";
 import { FbOrdersForm } from "@/components/admin/FbOrdersForm";
 import { FbOutboxMarker } from "@/components/admin/FbOutboxMarker";
 import { FbReviewItem } from "@/components/admin/FbReviewItem";
@@ -18,6 +19,7 @@ import { ago, FB_PERIODS, fbDashboard, fbHealth, type FbPeriodId, runProblem } f
 import { fbMessageError, getFbOrderSettings, postFormValues, postHasPrice, postPriceText, priceWaitsInText } from "@/lib/fb-orders";
 import { FB_REPLY_LIMITS, getFbReplySettings } from "@/lib/fb-reply";
 import { formatDate, formatPrice } from "@/lib/format";
+import { lineName } from "@/lib/product-colors";
 import extension from "../../../../extension/manifest.json";
 
 export const metadata: Metadata = { title: "Поръчки от Facebook" };
@@ -84,7 +86,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
   const bySelf = customerComments > 0 ? Math.round((stats.orderedAuto / customerComments) * 100) : null;
   const pendingNow = data.review.filter((r) => !r.unclear).length;
   const unclearNow = data.review.length - pendingNow;
-  const demandTotal = data.demand.reduce((sum, d) => sum + d.ordered, 0);
+  const demandTotal = data.demand.reduce((sum, d) => sum + d.toOrder, 0);
   // Posts whose text states a price the script has not taken yet.
   const pricesWaiting = data.posts.filter(priceWaitsInText).length;
   // How many posts need the admin, by what: shown in colour in "Постове".
@@ -226,25 +228,28 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
         <Panel>
           <div className="px-5 pt-5">
             <h2 className="font-display text-lg font-semibold">Колко да се поръча</h2>
-            <p className="mt-1 text-sm text-ink-soft">Бройките по продукти в отворените поръчки от групата, които още чакат стоката. Общо {demandTotal} бр.</p>
+            <p className="mt-1 text-sm text-ink-soft">
+              Бройките от отворените поръчки от групата, които още не са поръчани от доставчика: общо {demandTotal} бр. Като поръчаш, натисни „Поръчах“ и броенето започва отначало.
+            </p>
           </div>
           {data.demand.length === 0 ? (
             <p className="px-5 py-10 text-center text-ink-soft">Още няма поръчки от групата.</p>
           ) : (
             <div className="mt-2 overflow-x-auto p-1">
-              <table className="w-full min-w-[34rem] text-[0.95rem]">
+              <table className="w-full min-w-[40rem] text-[0.95rem]">
                 <thead>
                   <tr>
                     <th className={th}>Продукт</th>
-                    <th className={`${th} text-right`}>Поръчани</th>
+                    <th className={`${th} text-right`}>За поръчка</th>
+                    <th className={`${th} text-right`}>На път</th>
+                    <th className={`${th} text-right`}>В магазина</th>
                     <th className={`${th} text-right`}>Чакат проверка</th>
-                    <th className={`${th} text-right`}>Готови</th>
                     <th className={`${th} text-right`}>В сайта</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
                   {data.demand.map((d) => (
-                    <tr key={d.key}>
+                    <tr key={d.key} className={d.toOrder > 0 ? "bg-sun/15" : ""}>
                       <td className={td}>
                         {d.productId != null ? (
                           <Link href={`/admin/produkti/${d.productId}`} className="font-medium hover:text-forest">
@@ -253,16 +258,30 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                         ) : (
                           <span className="font-medium">{d.name}</span>
                         )}
+                        <p className="text-xs">
+                          <Link href={`/admin/porachki?stoka=${encodeURIComponent(d.key)}`} className="text-ink-soft hover:text-forest hover:underline">
+                            поръчките с този продукт
+                          </Link>
+                        </p>
+                        {d.toOrder > 0 && (
+                          <div className="mt-2">
+                            <FbSupplyForm goods={d.key} toOrder={d.toOrder} />
+                          </div>
+                        )}
                       </td>
                       <td className={`${td} text-right tabular-nums`}>
-                        <span className="text-lg font-bold">{d.ordered}</span> бр
-                        <p className="text-xs text-ink-soft">{plural(d.people, "човек", "души")}</p>
+                        {d.toOrder > 0 ? (
+                          <>
+                            <span className="text-lg font-bold">{d.toOrder}</span> бр<p className="text-xs text-ink-soft">{plural(d.people, "поръчка", "поръчки")}</p>
+                          </>
+                        ) : (
+                          <span className="text-xs font-semibold text-forest">поръчано</span>
+                        )}
                       </td>
-                      <td className={`${td} text-right tabular-nums ${d.waiting > 0 ? "font-semibold" : "text-ink-soft"}`}>{d.waiting > 0 ? `${d.waiting} бр` : "—"}</td>
-                      <td className={`${td} text-right tabular-nums text-ink-soft`}>{d.ready > 0 ? `${d.ready} бр` : "—"}</td>
-                      <td className={`${td} text-right tabular-nums`}>
-                        {d.stock == null ? <span className="text-ink-soft">—</span> : <span className={d.stock < d.waiting ? "font-semibold text-tomato" : ""}>{d.stock} бр</span>}
-                      </td>
+                      <td className={`${td} text-right tabular-nums ${d.onTheWay > 0 ? "" : "text-ink-soft"}`}>{d.onTheWay > 0 ? `${d.onTheWay} бр` : "—"}</td>
+                      <td className={`${td} text-right tabular-nums ${d.inShop > 0 ? "font-semibold text-[#0f3d26]" : "text-ink-soft"}`}>{d.inShop > 0 ? `${d.inShop} бр` : "—"}</td>
+                      <td className={`${td} text-right tabular-nums ${d.review > 0 ? "font-semibold" : "text-ink-soft"}`}>{d.review > 0 ? `${d.review} бр` : "—"}</td>
+                      <td className={`${td} text-right tabular-nums`}>{d.stock == null ? <span className="text-ink-soft">—</span> : `${d.stock} бр`}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -270,8 +289,39 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
             </div>
           )}
           <p className="border-t border-line px-5 py-3 text-xs text-ink-soft">
-            „Поръчани“ вече са извадени от наличността в сайта. „Чакат проверка“ са бройки от коментари, които още не са в поръчка. „Готови“ са в поръчки, отбелязани „Готова за взимане“.
+            „За поръчка“ чакат да ги поръчаш от доставчика (по реда на коментарите). „На път“ са поръчани и чакат да пристигнат. „В магазина“ са за поръчки, които още не са взети. „Чакат проверка“ са
+            коментари, които още не са в поръчка. „В магазина са“ отбелязва, че бройките вече са тук, без да ги поръчваш.
           </p>
+        </Panel>
+
+        {/* Goods ordered from the supplier and on their way */}
+        <Panel>
+          <div className="px-5 pt-5">
+            <h2 className="font-display text-lg font-semibold">На път</h2>
+            <p className="mt-1 text-sm text-ink-soft">
+              Поръчаното от доставчика. Като пристигне, натисни „Пристигна“ с бройката, която реално е дошла: поръчките, на които вече е дошло всичко, стават „Готова за взимане“ и клиентите получават
+              съобщение. Ако е дошло по-малко, първи получават писалите първи, а останалите пак чакат поръчка.
+            </p>
+          </div>
+          {data.incoming.length === 0 ? (
+            <p className="px-5 py-8 text-center text-ink-soft">Няма поръчано, което чака да пристигне.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-line border-t border-line">
+              {data.incoming.map((s) => (
+                <li key={s.id} className="px-5 py-4">
+                  <p className="font-semibold">{lineName(s.name, s.color)}</p>
+                  <p className="mt-0.5 text-sm text-ink-soft">
+                    Поръчани {s.qty} бр на {formatDate(s.createdAt)} · за {plural(s.people, "поръчка", "поръчки")} ({s.pieces} бр)
+                    {s.qty > s.pieces && ` · ${s.qty - s.pieces} бр в повече`}
+                    {s.completes > 0 && ` · ще направи готови ${plural(s.completes, "поръчка", "поръчки")}`}
+                  </p>
+                  <div className="mt-2">
+                    <FbArrivalForm id={s.id} qty={s.qty} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </Panel>
       </div>
 

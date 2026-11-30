@@ -25,6 +25,8 @@ import { pushConfigured, vapidPublicKey } from "@/lib/push";
 import { syncShipmentsIfStale } from "@/lib/shipments";
 import { awaitsCardPayment, syncPayment } from "@/lib/stripe";
 import { lineName } from "@/lib/product-colors";
+import { supplyCount, supplyOf } from "@/lib/fb-supply";
+import { SupplyBadge } from "@/components/SupplyBadge";
 
 // Anybody with the link sees the order, without an account: the number in the address is the key to it.
 export const metadata: Metadata = { title: "Вашата поръчка", robots: { index: false } };
@@ -61,6 +63,10 @@ async function Confirmation({ params, searchParams }: Props) {
           : cancelled
             ? "е отказана."
             : null;
+  // An order from the group still waiting for its goods: what of it has come to the shop.
+  const showSupply = fromGroup && !cancelled && (order.status === "new" || order.status === "confirmed") && !order.trackingNumber;
+  const supply = showSupply ? supplyCount(order.items) : null;
+  const partlyHere = Boolean(supply && !order.readyAt && supply.arrived > 0 && supply.arrived < supply.total);
   // Ask the courier where the parcel is, for the next look at this page.
   if (order.trackingNumber && !cancelled && order.status !== "delivered") after(() => syncShipmentsIfStale());
   // The customer of an order from the group chooses here: from the shop, or sent by courier.
@@ -192,6 +198,16 @@ async function Confirmation({ params, searchParams }: Props) {
         </div>
       )}
 
+      {partlyHere && supply && (
+        <div className="mt-6 rounded-tile bg-[#cdebd3] p-6 text-[#0f3d26] sm:p-8">
+          <h2 className="font-display text-lg font-semibold">Част от продуктите пристигнаха</h2>
+          <p className="mt-1">
+            {supply.arrived} от {supply.total} бр вече са в магазина (отбелязани са по-долу).{" "}
+            {pickup ? "Ако искате, минете да ги вземете сега, а останалите ще Ви чакат. Иначе ще Ви пишем, когато пристигне всичко." : "Ще изпратим поръчката, когато пристигне всичко."}
+          </p>
+        </div>
+      )}
+
       <div className="mt-6 rounded-tile bg-paper p-6 shadow-soft sm:p-8">
         <h2 className="font-display text-lg font-semibold">Детайли</h2>
         <ul className="mt-4 divide-y divide-line">
@@ -199,7 +215,12 @@ async function Confirmation({ params, searchParams }: Props) {
             <li key={i.id} className="flex justify-between gap-4 py-3 text-[0.95rem]">
               <span>
                 {lineName(i.name, i.color)} <span className="text-ink-soft">× {i.qty}</span>
-                {i.deliveryTime && <span className="block text-sm text-ink-soft">Срок за доставка: {i.deliveryTime}</span>}
+                {i.deliveryTime && !showSupply && <span className="block text-sm text-ink-soft">Срок за доставка: {i.deliveryTime}</span>}
+                {showSupply && (
+                  <span className="mt-1 block">
+                    <SupplyBadge state={supplyOf(i)} forCustomer />
+                  </span>
+                )}
               </span>
               <span className="font-medium tabular-nums">{formatPrice(i.price * i.qty)}</span>
             </li>
