@@ -8,13 +8,14 @@ import { Columns, StatTile } from "@/components/admin/charts";
 import { FbAutoReplyForm } from "@/components/admin/FbAutoReplyForm";
 import { FbExtensionCard } from "@/components/admin/FbExtensionCard";
 import { FbHandProductForm } from "@/components/admin/FbHandProductForm";
+import { FbStatedPricesButton } from "@/components/admin/FbStatedPricesButton";
 import { FbOrdersForm } from "@/components/admin/FbOrdersForm";
 import { FbOutboxMarker } from "@/components/admin/FbOutboxMarker";
 import { FbReviewItem } from "@/components/admin/FbReviewItem";
 import { requireAdmin } from "@/lib/auth";
 import { fbExtensionToken } from "@/lib/fb-ingest";
 import { ago, FB_PERIODS, fbDashboard, fbHealth, type FbPeriodId, runProblem } from "@/lib/fb-monitor";
-import { fbMessageError, getFbOrderSettings, postFormValues, postHasPrice, postPriceText } from "@/lib/fb-orders";
+import { fbMessageError, getFbOrderSettings, postFormValues, postHasPrice, postPriceText, priceWaitsInText } from "@/lib/fb-orders";
 import { FB_REPLY_LIMITS, getFbReplySettings } from "@/lib/fb-reply";
 import { formatDate, formatPrice } from "@/lib/format";
 import extension from "../../../../extension/manifest.json";
@@ -72,6 +73,8 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
   const pendingNow = data.review.filter((r) => !r.unclear).length;
   const unclearNow = data.review.length - pendingNow;
   const demandTotal = data.demand.reduce((sum, d) => sum + d.ordered, 0);
+  // Posts whose text states a price the script has not taken yet.
+  const pricesWaiting = data.posts.filter(priceWaitsInText).length;
 
   return (
     <>
@@ -268,6 +271,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                 </>
               )}
             </p>
+            {pricesWaiting > 0 && <FbStatedPricesButton waiting={pricesWaiting} />}
           </div>
           {data.posts.length === 0 ? (
             <p className="px-5 py-10 text-center text-ink-soft">Скриптът още не е прочел нито един пост.</p>

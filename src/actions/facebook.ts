@@ -10,7 +10,19 @@ import { assertAdmin } from "@/lib/auth";
 import { savedOffice } from "@/lib/courier-offices";
 import { isCourierId } from "@/lib/couriers";
 import { fbContactKey } from "@/lib/fb-contacts";
-import { addClaimByHand, autoOrderClaims, markOrderReady, postHasPrice, postPrice, refreshPostLines, removeOrderItems, saveFbOrderSettings, splitOrder, unmarkOrderReady } from "@/lib/fb-orders";
+import {
+  addClaimByHand,
+  autoOrderClaims,
+  markOrderReady,
+  postHasPrice,
+  postPrice,
+  refreshPostLines,
+  removeOrderItems,
+  saveFbOrderSettings,
+  splitOrder,
+  takeStatedPrices,
+  unmarkOrderReady,
+} from "@/lib/fb-orders";
 import { saveFbReplySettings } from "@/lib/fb-reply";
 import { type FbPeriod, startOfSofiaDay } from "@/lib/fb-since";
 import { parseEuro, unitPriceFor } from "@/lib/format";
@@ -245,6 +257,16 @@ export async function saveFbHandProduct(postId: number, _prev: FbHandProductStat
   const { ordered } = await autoOrderClaims(postId);
   refresh();
   return { ok: true, ordered, updated: lines };
+}
+
+export type FbStatedPricesState = { ok?: boolean; posts?: number; lines?: number; ordered?: number } | undefined;
+
+/** Админ → От Facebook, "Постове": the prices written in the posts' saved text, taken at once instead of at the script's next run. */
+export async function takeFbStatedPrices(): Promise<FbStatedPricesState> {
+  await assertAdmin();
+  const done = await takeStatedPrices();
+  refresh();
+  return { ok: true, ...done };
 }
 
 /** Админ → От Facebook: whether claims go into orders by themselves, and the wording of the pickup message. */
