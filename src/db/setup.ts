@@ -9,6 +9,7 @@ config({ path: ".env.local" });
 
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { ensureAdmin, isCatalogEmpty, seedCatalog } from "./catalog";
+import { fillOrderSearchKeys } from "./order-search";
 
 async function main() {
   // Imported after dotenv so the client sees DATABASE_URL.
@@ -16,6 +17,9 @@ async function main() {
 
   await migrate(db, { migrationsFolder: "./drizzle" });
   console.log("db:setup — migrations applied");
+
+  const keyed = await fillOrderSearchKeys(db);
+  if (keyed) console.log(`db:setup — search keys for ${keyed} orders`);
 
   if (await isCatalogEmpty(db)) {
     const n = await seedCatalog(db);

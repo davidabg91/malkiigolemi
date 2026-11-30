@@ -252,6 +252,12 @@ export const orders = sqliteTable(
     fbUserId: text("fb_user_id"),
     /** When the admin marked the goods as waiting in the shop ("Готова за взимане"). Such an order takes no more items. */
     readyAt: integer("ready_at", { mode: "timestamp" }),
+    /**
+     * Name, Facebook name and city spelled one way for the admin search, whatever alphabet they came in
+     * (lib/name-key.ts). Left empty on insert; a trigger empties it again when one of them changes, and
+     * fillOrderSearchKeys (db/order-search.ts) fills it before each search.
+     */
+    searchKey: text("search_key"),
     createdAt: createdAt(),
   },
   (t) => [index("orders_user_idx").on(t.userId), index("orders_fb_name_idx").on(t.fbName), index("orders_intent_idx").on(t.stripePaymentIntent)],
