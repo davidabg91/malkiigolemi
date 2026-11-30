@@ -1,10 +1,10 @@
 import { desc, eq, inArray } from "drizzle-orm";
-import { AlertCircle, ArrowLeft, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, Package, PackageCheck, Phone, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, Package, PackageCheck, Phone, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { setOrderStatus } from "@/actions/admin";
+import { setOrderCollected, setOrderStatus } from "@/actions/admin";
 import { separateArrived, setOrderReady } from "@/actions/facebook";
 import { FbOutboxMarker } from "@/components/admin/FbOutboxMarker";
 import { OrderSplitForm } from "@/components/admin/OrderSplitForm";
@@ -31,7 +31,7 @@ import { defaultWaybill, waybillBlocker } from "@/lib/shipments";
 import { stripePaymentUrl } from "@/lib/stripe";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice, formatTimestamp } from "@/lib/format";
-import { DELIVERY_METHODS, ORDER_STATUS_LABELS, site } from "@/lib/site";
+import { DELIVERY_METHODS, orderStatusLabel, site } from "@/lib/site";
 import { ColorDot } from "@/components/product/ColorTag";
 import { choiceTitle } from "@/lib/product-colors";
 import { supplyCount, supplyOf } from "@/lib/fb-supply";
@@ -62,8 +62,10 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
   if (!order) notFound();
   const flag = findFlag(await getFlagIndex(), { userId: order.userId, email: order.email, phone: order.phone });
   const [withdrawal] = await db.select().from(withdrawals).where(eq(withdrawals.orderId, order.id)).orderBy(desc(withdrawals.createdAt)).limit(1);
-  // Store pickup: "Готова за взимане", and the message it sends to a customer from the Facebook group.
-  const pickup = order.delivery === "store" && (order.readyAt != null || order.status === "new" || order.status === "confirmed");
+  // Store pickup: "Готова за взимане" (and the message it sends to a customer from the Facebook group), then "Клиентът я взе".
+  const pickup = order.delivery === "store" && order.status !== "cancelled";
+  const collected = order.status === "delivered";
+  const waitingInShop = !collected && (order.readyAt != null || order.status === "shipped");
   const [[message], waiting, pickupSettings] = await Promise.all([
     db.select().from(fbMessages).where(eq(fbMessages.orderId, order.id)).orderBy(desc(fbMessages.id)).limit(1),
     pendingFbMessages(1),
@@ -171,7 +173,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
 
       <header className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{order.number}</h1>
-        <StatusPill status={order.status} />
+        <StatusPill status={order.status} delivery={order.delivery} />
         {order.readyAt && order.status !== "cancelled" && order.status !== "delivered" && (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#cdebd3] px-3 py-1 text-sm font-semibold text-[#0f3d26]">
             <PackageCheck className="h-4 w-4" aria-hidden />
@@ -332,12 +334,30 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                 <Store className="h-5 w-5 text-forest" aria-hidden />
                 Взимане от магазина
               </h2>
-              {order.readyAt ? (
+              {collected ? (
+                <p role="status" className="mt-3 flex items-center gap-2 rounded-2xl bg-[#cdebd3] px-4 py-3 text-sm font-semibold text-[#0f3d26]">
+                  <Check className="h-5 w-5" aria-hidden />
+                  Клиентът я взе. Поръчката е приключена.
+                </p>
+              ) : waitingInShop ? (
                 <>
                   <p className="mt-3 text-sm">
-                    Отбелязана като готова на <span className="font-semibold">{formatDate(order.readyAt)}</span>. Следващите коментари на клиента отварят нова поръчка.
+                    {order.readyAt ? (
+                      <>
+                        Отбелязана като готова на <span className="font-semibold">{formatDate(order.readyAt)}</span>. Следващите коментари на клиента отварят нова поръчка.
+                      </>
+                    ) : (
+                      "Чака клиента в магазина."
+                    )}
                   </p>
-                  {message ? (
+                  <form action={setOrderCollected.bind(null, order.id)} className="mt-4">
+                    <button type="submit" className={`${btn.primary} w-full`}>
+                      <Check className="h-5 w-5" aria-hidden />
+                      Клиентът я взе
+                    </button>
+                  </form>
+                  <p className="mt-1.5 text-center text-xs text-ink-soft">Натисни, когато клиентът вземе поръчката и плати. Статусът става „Взета“.</p>
+                  {!fromGroup ? null : message ? (
                     <p
                       role="status"
                       className={`mt-3 rounded-2xl px-4 py-3 text-sm ${message.status === "sent" ? "bg-[#cdebd3] text-[#0f3d26]" : message.status === "failed" ? "bg-tomato/10 text-tomato" : "bg-sun/30"}`}
@@ -355,29 +375,33 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                       {order.fbUserId ? "Няма изпратено съобщение." : "Профилът на клиента във Facebook не е известен, затова съобщение не се изпраща само. Обади се или му пиши на ръка."}
                     </p>
                   )}
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {order.fbUserId && message?.status !== "pending" && (
-                      <form action={setOrderReady.bind(null, order.id, true)}>
-                        <button type="submit" className={btn.ghost}>
-                          <Send className="h-5 w-5" aria-hidden />
-                          {message?.status === "sent" ? "Изпрати пак" : "Изпрати съобщение"}
+                  {order.readyAt && (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {order.fbUserId && message?.status !== "pending" && (
+                        <form action={setOrderReady.bind(null, order.id, true)}>
+                          <button type="submit" className={btn.ghost}>
+                            <Send className="h-5 w-5" aria-hidden />
+                            {message?.status === "sent" ? "Изпрати пак" : "Изпрати съобщение"}
+                          </button>
+                        </form>
+                      )}
+                      <form action={setOrderReady.bind(null, order.id, false)}>
+                        <button type="submit" className="inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-ink-soft transition hover:bg-sand hover:text-ink">
+                          <Undo2 className="h-4 w-4" aria-hidden />
+                          Още не е готова
                         </button>
                       </form>
-                    )}
-                    <form action={setOrderReady.bind(null, order.id, false)}>
-                      <button type="submit" className="inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-ink-soft transition hover:bg-sand hover:text-ink">
-                        <Undo2 className="h-4 w-4" aria-hidden />
-                        Още не е готова
-                      </button>
-                    </form>
-                  </div>
+                    </div>
+                  )}
                 </>
               ) : (
                 <>
                   <p className="mt-3 text-sm text-ink-soft">
-                    {order.fbUserId
-                      ? `Когато стоката е в магазина, натисни бутона. Разширението ще напише на ${order.name} в чата във Facebook кои продукти го чакат.`
-                      : "Когато стоката е в магазина, натисни бутона. Профилът на клиента във Facebook не е известен, затова съобщение няма да се изпрати само."}
+                    {!fromGroup
+                      ? "Когато поръчката е събрана в магазина, натисни бутона."
+                      : order.fbUserId
+                        ? `Когато стоката е в магазина, натисни бутона. Разширението ще напише на ${order.name} в чата във Facebook кои продукти го чакат.`
+                        : "Когато стоката е в магазина, натисни бутона. Профилът на клиента във Facebook не е известен, затова съобщение няма да се изпрати само."}
                   </p>
                   <form action={setOrderReady.bind(null, order.id, true)} className="mt-4">
                     <button type="submit" className={`${btn.primary} w-full`}>
@@ -385,6 +409,21 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                       Готова за взимане
                     </button>
                   </form>
+                  {/* The customer is here already: everything is in the shop, so it can be closed without the message. */}
+                  {!supply || supply.arrived === supply.total ? (
+                    <form action={setOrderCollected.bind(null, order.id)} className="mt-2">
+                      <button type="submit" className={`${btn.ghost} w-full`}>
+                        <Check className="h-5 w-5" aria-hidden />
+                        Клиентът я взе сега
+                      </button>
+                    </form>
+                  ) : (
+                    supply.arrived > 0 && (
+                      <p className="mt-3 rounded-2xl bg-sand px-4 py-3 text-sm text-ink-soft">
+                        Клиентът е тук за пристигналото? Натисни „Отдели пристигналото“ горе, а в новата поръчка — „Клиентът я взе“.
+                      </p>
+                    )
+                  )}
                   {order.fbUserId && (
                     <details className="mt-3">
                       <summary className="cursor-pointer text-sm font-semibold text-ink-soft hover:text-ink">Какво ще получи клиентът</summary>
@@ -405,7 +444,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
               <select id="status" name="status" defaultValue={order.status} className="field flex-1">
                 {ORDER_STATUSES.map((s) => (
                   <option key={s} value={s}>
-                    {ORDER_STATUS_LABELS[s]}
+                    {orderStatusLabel(s, order.delivery)}
                   </option>
                 ))}
               </select>

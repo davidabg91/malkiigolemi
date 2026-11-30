@@ -54,7 +54,7 @@ export function BulkStatusBar() {
           <select id="bulk-status" name="status" required defaultValue="shipped" className="h-10 rounded-full border-0 bg-cream px-4 text-sm font-medium text-ink">
             {STATUSES.map((s) => (
               <option key={s} value={s}>
-                Отбележи като „{ORDER_STATUS_LABELS[s]}“
+                Отбележи като „{ORDER_STATUS_LABELS[s]}“{s === "delivered" ? " / Взета" : s === "shipped" ? " / Чака в магазина" : ""}
               </option>
             ))}
           </select>

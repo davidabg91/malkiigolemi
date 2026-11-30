@@ -119,6 +119,13 @@ export const ORDER_STATUS_LABELS: Record<string, string> = {
   cancelled: "Отказана",
 };
 
+/** The status as it reads for an order taken from the shop: nothing is sent or delivered, it waits in the shop and is taken. */
+export function orderStatusLabel(status: string, delivery?: string | null) {
+  if (delivery === "store" && status === "shipped") return "Чака в магазина";
+  if (delivery === "store" && status === "delivered") return "Взета";
+  return ORDER_STATUS_LABELS[status] ?? status;
+}
+
 /** Flag stripes for the "by origin" tabs; `vertical` for flags striped side by side. */
 export const ORIGIN_FLAGS: Record<string, { stripes: string[]; vertical?: boolean }> = {
   IT: { stripes: ["#1B8A4B", "#FFFFFF", "#D63A1F"], vertical: true },

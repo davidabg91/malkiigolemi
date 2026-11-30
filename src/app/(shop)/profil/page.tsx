@@ -91,7 +91,7 @@ async function Orders() {
                   <p className="font-semibold text-ink text-base">{o.number}</p>
                   <p className="text-sm text-ink-soft">{formatDate(o.createdAt)}</p>
                 </div>
-                <StatusPill status={o.status} />
+                <StatusPill status={o.status} delivery={o.delivery} />
               </div>
 
               {/* Tracking / Progress */}
