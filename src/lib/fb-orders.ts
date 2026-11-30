@@ -164,6 +164,35 @@ export function postFormValues(post: Pick<FbPost, "price" | "options" | "optionP
   return !postHasPrice(post) && own.options.length === 0 ? (statedInPost(post.text) ?? own) : own;
 }
 
+/** A post without a product from the site whose text states a price the post has not taken yet (nothing typed in by the admin). */
+export const priceWaitsInText = (post: Pick<FbPost, "productId" | "price" | "options" | "optionPrices" | "text">) =>
+  !post.productId && !postHasPrice(post) && (post.options ?? []).length === 0 && statedInPost(post.text) !== null;
+
+/**
+ * Gives every post without a product from the site the price (or variants with prices) its saved text states,
+ * where the admin typed nothing, as the script does when it reads the post again; then its open orders take
+ * them and the clear comments still waiting go in.
+ */
+export async function takeStatedPrices(): Promise<{ posts: number; lines: number; ordered: number }> {
+  const candidates = await db.select().from(fbPosts).where(isNull(fbPosts.productId));
+  const done = { posts: 0, lines: 0, ordered: 0 };
+  for (const post of candidates) {
+    if (!priceWaitsInText(post)) continue;
+    const stated = statedInPost(post.text)!;
+    // Only while it is still without a price, so a price typed meanwhile is not overwritten.
+    const taken = await db
+      .update(fbPosts)
+      .set(stated)
+      .where(and(eq(fbPosts.id, post.id), isNull(fbPosts.productId), isNull(fbPosts.price)))
+      .returning({ id: fbPosts.id });
+    if (taken.length === 0) continue;
+    done.posts++;
+    done.lines += (await refreshPostLines(post.id)).lines;
+    done.ordered += (await autoOrderClaims(post.id)).ordered;
+  }
+  return done;
+}
+
 type PricedProduct = Awaited<ReturnType<typeof pricedProduct>>;
 const pricedProduct = async (id: number) =>
   (
