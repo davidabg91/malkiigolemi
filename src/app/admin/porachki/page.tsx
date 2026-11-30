@@ -12,7 +12,7 @@ import { StatusPill } from "@/components/StatusPill";
 import { btn } from "@/components/ui";
 import { db } from "@/db";
 import { fillOrderSearchKeys } from "@/db/order-search";
-import { ORDER_STATUSES, orderItems, orders, type OrderStatus } from "@/db/schema";
+import { type Order, ORDER_STATUSES, orderItems, orders, type OrderStatus } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice } from "@/lib/format";
@@ -112,6 +112,78 @@ const waited = (ms: number) => {
   const days = Math.floor(hours / 24);
   return days === 1 ? "1 ден" : `${days} дни`;
 };
+
+type ListLine = { name: string; color: string | null; qty: number; arrivedAt: Date | null; supplierOrderId: number | null };
+const DOT = { arrived: "bg-[#2f8a4c]", ordered: "bg-[#3b6fd1]", waiting: "bg-[#b9b2a3]" } as const;
+const DOT_TITLE = { arrived: "в магазина", ordered: "поръчано, на път", waiting: "чака поръчка" } as const;
+
+/** The products of an order in the list: up to four, then how many more; for an order from the group, a dot says where each is. */
+function OrderProducts({ lines, fromGroup }: { lines: ListLine[]; fromGroup: boolean }) {
+  return (
+    <>
+      <ul className="space-y-0.5">
+        {lines.slice(0, 4).map((l, i) => (
+          <li key={i} className="flex items-start gap-1.5">
+            {fromGroup && <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${DOT[supplyOf(l)]}`} title={DOT_TITLE[supplyOf(l)]} aria-hidden />}
+            <span className="min-w-0 flex-1">
+              <span className="line-clamp-2 md:line-clamp-1">{lineName(l.name, l.color)}</span>
+            </span>
+            <span className="shrink-0 tabular-nums text-ink-soft">× {l.qty}</span>
+          </li>
+        ))}
+      </ul>
+      {lines.length > 4 && <p className="mt-0.5 text-xs text-ink-soft">и още {lines.length - 4}</p>}
+    </>
+  );
+}
+
+/** An order's status in the list, with where the goods of an order from the group are and, when it waits in the shop, "Взета". */
+function OrderStatusBits({ order: o, supply: n }: { order: Order; supply: ReturnType<typeof supplyCount> | undefined }) {
+  const open = o.status === "new" || o.status === "confirmed";
+  const supplyText =
+    !n || o.readyAt || n.total === 0 || !open || o.trackingNumber
+      ? null
+      : n.arrived === n.total
+        ? "всичко е в магазина"
+        : n.arrived > 0
+          ? `в магазина ${n.arrived} от ${n.total} бр`
+          : n.waiting === 0
+            ? "поръчано, на път"
+            : n.ordered > 0
+              ? `${n.waiting} бр чакат поръчка`
+              : "чака поръчка";
+  const tone = n && n.arrived === n.total ? "text-[#0f3d26]" : n && n.arrived > 0 ? "text-[#7a4b00]" : "text-ink-soft";
+  return (
+    <div>
+      <StatusPill status={o.status} delivery={o.delivery} />
+      {o.readyAt && open && <p className="mt-1 text-[11px] font-semibold text-[#0f3d26]">готова за взимане</p>}
+      {supplyText && <p className={`mt-1 text-[11px] font-semibold ${tone}`}>{supplyText}</p>}
+      {o.status === "cancelled" && o.note?.includes("Отказана от клиента") && <p className="mt-1 text-[11px] font-semibold text-red-700">от клиента</p>}
+      {/* Waiting in the shop: one click when the customer takes it. */}
+      {o.delivery === "store" && ((o.readyAt && open) || o.status === "shipped") && (
+        <form action={setOrderCollected.bind(null, o.id)} className="mt-1.5">
+          <button
+            type="submit"
+            className="inline-flex h-9 items-center gap-1 rounded-full bg-forest px-3.5 text-xs font-semibold text-cream transition hover:opacity-90 md:h-8 md:px-3"
+            title="Клиентът взе поръчката: статусът става „Взета“"
+          >
+            <Check className="h-3.5 w-3.5" aria-hidden />
+            Взета
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** How long an order has waited in the shop, coloured by how long. */
+function WaitingPill({ since, now, level }: { since: number; now: number; level: (typeof WAIT_LEVELS)[number] }) {
+  return (
+    <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${level.pill}`} title={`Чака от ${formatDate(new Date(since))}`}>
+      чака от {waited(now - since)}
+    </span>
+  );
+}
 
 async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, "searchParams">) {
   await requireAdmin();
@@ -334,9 +406,9 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                   : "Няма поръчки с този статус."}
           </p>
         ) : (
-          <div className="overflow-x-auto p-1">
+          <>
             {gotovi && (
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2 pt-3 text-xs text-ink-soft">
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-2 pt-3 text-xs text-ink-soft">
                 Чакат клиента от:
                 {WAIT_LEVELS.map((l, i) => (
                   <span key={l.hours} className={`rounded-full px-2 py-0.5 font-semibold ${l.pill}`}>
@@ -345,6 +417,58 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                 ))}
               </p>
             )}
+
+            {/* On a phone: one card per order, everything readable without scrolling sideways. */}
+            <label className="flex cursor-pointer items-center gap-3 border-b border-line px-4 py-3 text-sm text-ink-soft md:hidden">
+              <SelectAllOrders />
+              Избери всички
+            </label>
+            <ul className="divide-y divide-line md:hidden">
+              {list.map((o) => {
+                const since = readySince(o);
+                const level = since != null ? waitLevel(now - since) : null;
+                return (
+                  <li key={o.id} className={`px-4 py-4 ${level?.row ?? ""}`}>
+                    <div className="flex items-start gap-3">
+                      <input type="checkbox" form={BULK_FORM} name="ids" value={o.id} aria-label={`Избери ${o.number}`} className="mt-0.5 h-5 w-5 shrink-0 accent-[#33484b]" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <Link href={`/admin/porachki/${o.id}`} className="font-semibold hover:text-forest">
+                              {o.number}
+                            </Link>
+                            <p className="text-xs text-ink-soft">
+                              {formatDate(o.createdAt)}
+                              {o.source === "facebook" && <span className="ml-1.5 rounded bg-[#e2ecfb] px-1.5 py-0.5 text-[0.65rem] font-bold text-[#1b3f7a]">Facebook</span>}
+                            </p>
+                          </div>
+                          <p className="shrink-0 font-semibold tabular-nums">{formatPrice(o.total)}</p>
+                        </div>
+                        <p className="mt-1.5 break-words">
+                          {o.name}
+                          {findFlag(flags, { userId: o.userId, email: o.email, phone: o.phone }) && <FlagBadge className="ml-2 align-middle" />}
+                          {o.phone && <span className="text-xs text-ink-soft"> · {o.phone}</span>}
+                        </p>
+                        <div className="mt-2 text-sm">
+                          <OrderProducts lines={linesOf.get(o.id) ?? []} fromGroup={o.source === "facebook"} />
+                        </div>
+                        <p className="mt-2 text-xs text-ink-soft">
+                          {DELIVERY_METHODS.find((d) => d.id === o.delivery)?.label ?? o.delivery}
+                          {o.city && ` · ${o.city}`}
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <OrderStatusBits order={o} supply={supplyOfOrder.get(o.id)} />
+                          {since != null && level && <WaitingPill since={since} now={now} level={level} />}
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* On a computer: the table. */}
+            <div className="hidden overflow-x-auto p-1 md:block">
             <table className="w-full min-w-[58rem] text-[0.95rem]">
               <thead>
                 <tr>
@@ -385,82 +509,24 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                       <p className="text-xs text-ink-soft">{o.phone}</p>
                     </td>
                     <td className={`${td} max-w-[18rem] text-sm`}>
-                      <ul className="space-y-0.5">
-                        {lines.slice(0, 4).map((l, i) => (
-                          <li key={i} className="flex items-start gap-1.5">
-                            {o.source === "facebook" && (
-                              <span
-                                className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${supplyOf(l) === "arrived" ? "bg-[#2f8a4c]" : supplyOf(l) === "ordered" ? "bg-[#3b6fd1]" : "bg-[#b9b2a3]"}`}
-                                title={supplyOf(l) === "arrived" ? "в магазина" : supplyOf(l) === "ordered" ? "поръчано, на път" : "чака поръчка"}
-                                aria-hidden
-                              />
-                            )}
-                            <span className="min-w-0">
-                              <span className="line-clamp-1">{lineName(l.name, l.color)}</span>
-                            </span>
-                            <span className="shrink-0 tabular-nums text-ink-soft">× {l.qty}</span>
-                          </li>
-                        ))}
-                      </ul>
-                      {lines.length > 4 && <p className="mt-0.5 text-xs text-ink-soft">и още {lines.length - 4}</p>}
+                      <OrderProducts lines={lines} fromGroup={o.source === "facebook"} />
                     </td>
                     <td className={td}>
                       {DELIVERY_METHODS.find((d) => d.id === o.delivery)?.label ?? o.delivery}
                       <p className="text-xs text-ink-soft">{o.city}</p>
                     </td>
                     <td className={td}>
-                      <StatusPill status={o.status} delivery={o.delivery} />
-                      {o.readyAt && (o.status === "new" || o.status === "confirmed") && <p className="mt-1 text-[11px] font-semibold text-[#0f3d26]">готова за взимане</p>}
-                      {(() => {
-                        // Where the goods of an open order from the group are.
-                        const n = supplyOfOrder.get(o.id);
-                        if (!n || o.readyAt || n.total === 0 || (o.status !== "new" && o.status !== "confirmed") || o.trackingNumber) return null;
-                        const text =
-                          n.arrived === n.total
-                            ? "всичко е в магазина"
-                            : n.arrived > 0
-                              ? `в магазина ${n.arrived} от ${n.total} бр`
-                              : n.waiting === 0
-                                ? "поръчано, на път"
-                                : n.ordered > 0
-                                  ? `${n.waiting} бр чакат поръчка`
-                                  : "чака поръчка";
-                        const tone = n.arrived === n.total ? "text-[#0f3d26]" : n.arrived > 0 ? "text-[#7a4b00]" : "text-ink-soft";
-                        return <p className={`mt-1 text-[11px] font-semibold ${tone}`}>{text}</p>;
-                      })()}
-                      {o.status === "cancelled" && o.note?.includes("Отказана от клиента") && (
-                        <p className="mt-1 text-[11px] font-semibold text-red-700">от клиента</p>
-                      )}
-                      {/* Waiting in the shop: one click when the customer takes it. */}
-                      {o.delivery === "store" && ((o.readyAt && (o.status === "new" || o.status === "confirmed")) || o.status === "shipped") && (
-                        <form action={setOrderCollected.bind(null, o.id)} className="mt-1.5">
-                          <button
-                            type="submit"
-                            className="inline-flex h-8 items-center gap-1 rounded-full bg-forest px-3 text-xs font-semibold text-cream transition hover:opacity-90"
-                            title="Клиентът взе поръчката: статусът става „Взета“"
-                          >
-                            <Check className="h-3.5 w-3.5" aria-hidden />
-                            Взета
-                          </button>
-                        </form>
-                      )}
+                      <OrderStatusBits order={o} supply={supplyOfOrder.get(o.id)} />
                     </td>
-                    <td className={td}>
-                      {since != null && level ? (
-                        <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${level.pill}`} title={`Чака от ${formatDate(new Date(since))}`}>
-                          от {waited(now - since)}
-                        </span>
-                      ) : (
-                        <span className="text-ink-soft">—</span>
-                      )}
-                    </td>
+                    <td className={td}>{since != null && level ? <WaitingPill since={since} now={now} level={level} /> : <span className="text-ink-soft">—</span>}</td>
                     <td className={`${td} text-right font-semibold tabular-nums`}>{formatPrice(o.total)}</td>
                   </tr>
                   );
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </Panel>
     </>

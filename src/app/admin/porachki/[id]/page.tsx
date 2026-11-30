@@ -214,12 +214,12 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
       <div className="grid items-start gap-6 xl:grid-cols-[1.6fr_1fr]">
         <Panel>
           <div className="overflow-x-auto p-1">
-            <table className="w-full min-w-[30rem] text-[0.95rem]">
+            <table className="w-full text-[0.95rem] sm:min-w-[30rem]">
               <thead>
                 <tr>
                   <th className={th}>Продукт</th>
-                  <th className={`${th} text-right`}>Цена</th>
-                  <th className={`${th} text-right`}>Бр</th>
+                  <th className={`${th} hidden text-right sm:table-cell`}>Цена</th>
+                  <th className={`${th} hidden text-right sm:table-cell`}>Бр</th>
                   <th className={`${th} text-right`}>Общо</th>
                 </tr>
               </thead>
@@ -266,6 +266,10 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                             )}
                             {i.deliveryTime && <p className="mt-1 text-xs font-semibold text-tomato">Срок за доставка: {i.deliveryTime}</p>}
                             <p className="text-xs text-ink-soft">Арт. № {i.sku}</p>
+                            {/* On a phone the price and pieces go under the name instead of their own columns. */}
+                            <p className="mt-0.5 text-sm tabular-nums sm:hidden">
+                              {formatPrice(i.price)} × {i.qty} бр
+                            </p>
                             {i.fbPostId != null && postOf.get(i.fbPostId) && (
                               <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs">
                                 <Link href={`/admin/facebook/${i.fbPostId}`} className="font-semibold text-forest hover:underline">
@@ -289,8 +293,8 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                           </div>
                         </div>
                       </td>
-                      <td className={`${td} text-right tabular-nums`}>{formatPrice(i.price)}</td>
-                      <td className={`${td} text-right tabular-nums`}>{i.qty}</td>
+                      <td className={`${td} hidden text-right tabular-nums sm:table-cell`}>{formatPrice(i.price)}</td>
+                      <td className={`${td} hidden text-right tabular-nums sm:table-cell`}>{i.qty}</td>
                       <td className={`${td} text-right font-semibold tabular-nums`}>{formatPrice(i.price * i.qty)}</td>
                     </tr>
                   );
