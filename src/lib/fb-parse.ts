@@ -70,6 +70,27 @@ export function quantityOf(comment: string): { qty: number; sure: boolean } {
   return { qty: 0, sure: false };
 }
 
+/** An amount in euro: "14,99 €", "5€", "14.99 евро", "€ 10". */
+const EURO = /(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:€|евро|eur\b|euro\b)|€\s*(\d{1,5}(?:[.,]\d{1,2})?)/gi;
+/** Words before an amount that is not the price of a piece: the old price, a delivery threshold. */
+const NOT_THE_PRICE = /(вместо|преди|стара\s+цена|редовна\s+цена|над|доставка|куриер|отстъпка|спестяваш)\s*[:\-–]?\s*$/i;
+
+/**
+ * The price per piece a group post states ("Цена: 14,99 €", "ЦЕНА: 14,99 € / БРОЙ", "14,99 € / 1 бр."), in euro
+ * cents. Null when it states none, or several different ones (a post with two sizes at 5 € and 7 €): a person
+ * types that in.
+ */
+export function priceInPost(text: string | null | undefined): number | null {
+  if (!text) return null;
+  const found = new Set<number>();
+  for (const m of text.matchAll(EURO)) {
+    if (NOT_THE_PRICE.test(text.slice(Math.max(0, (m.index ?? 0) - 25), m.index))) continue;
+    const cents = Math.round(Number((m[1] ?? m[2]).replace(",", ".")) * 100);
+    if (cents > 0) found.add(cents);
+  }
+  return found.size === 1 ? [...found][0] : null;
+}
+
 const lower = (s: string) => s.toLocaleLowerCase("bg");
 /** Letters and digits only, lower-cased: "120 / 160", "120 на 160", "120x160" and "120/160" are the same. */
 const bareText = (s: string) =>

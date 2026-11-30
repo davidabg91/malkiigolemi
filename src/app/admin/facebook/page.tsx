@@ -15,6 +15,7 @@ import { requireAdmin } from "@/lib/auth";
 import { fbExtensionToken } from "@/lib/fb-ingest";
 import { ago, FB_PERIODS, fbDashboard, fbHealth, type FbPeriodId, runProblem } from "@/lib/fb-monitor";
 import { fbMessageError, getFbOrderSettings } from "@/lib/fb-orders";
+import { priceInPost } from "@/lib/fb-parse";
 import { FB_REPLY_LIMITS, getFbReplySettings } from "@/lib/fb-reply";
 import { formatDate, formatPrice } from "@/lib/format";
 import extension from "../../../../extension/manifest.json";
@@ -260,7 +261,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
           <div className="px-5 pt-5">
             <h2 className="font-display text-lg font-semibold">Постове</h2>
             <p className="mt-1 text-sm text-ink-soft">
-              Всеки пост, който скриптът е обходил, с продукта му и какво е станало с коментарите. Пост без продукт от сайта прави поръчките сам със заглавието си като име на продукта; тук може да му смениш името и да въведеш цена.
+              Всеки пост, който скриптът е обходил, с продукта му и какво е станало с коментарите. Пост без продукт от сайта прави поръчките сам със заглавието си като име на продукта и с цената, написана в него; тук може да смениш името и цената.
               {data.periods.length > 0 && (
                 <>
                   {" "}
@@ -316,7 +317,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                                 {p.price == null ? "Смени името, въведи цена" : "Промени име и цена"}
                               </summary>
                               <div className="mt-3 max-w-xl rounded-2xl bg-sand/70 p-4">
-                                <FbHandProductForm postId={p.id} name={p.productName} price={p.price} options={p.options} />
+                                <FbHandProductForm postId={p.id} name={p.productName} price={p.price ?? priceInPost(p.text)} options={p.options} />
                                 {p.price == null && (
                                   <p className="mt-3 border-t border-line pt-3 text-xs text-ink-soft">
                                     Продуктът го има в сайта?{" "}
