@@ -10,16 +10,16 @@ import { assertAdmin } from "@/lib/auth";
 import { savedOffice } from "@/lib/courier-offices";
 import { isCourierId } from "@/lib/couriers";
 import { fbContactKey } from "@/lib/fb-contacts";
-import { addClaimByHand, autoOrderClaims, markOrderReady, removeOrderItems, saveFbOrderSettings, splitOrder, unmarkOrderReady } from "@/lib/fb-orders";
+import { addClaimByHand, autoOrderClaims, markOrderReady, refreshPostLines, removeOrderItems, saveFbOrderSettings, splitOrder, unmarkOrderReady } from "@/lib/fb-orders";
 import { saveFbReplySettings } from "@/lib/fb-reply";
 import { type FbPeriod, startOfSofiaDay } from "@/lib/fb-since";
-import { unitPriceFor } from "@/lib/format";
+import { parseEuro, unitPriceFor } from "@/lib/format";
 import { orderNumber } from "@/lib/orders";
 import { freeDeliveryColumns, pricedColumns } from "@/lib/pricing";
 import { freeOffers } from "@/lib/free-delivery";
 import { CATALOG_TAG } from "@/lib/queries";
 import { DELIVERY_METHODS, shippingFor, STORE } from "@/lib/site";
-import { colorChoices, matchColor } from "@/lib/product-colors";
+import { cleanColors, colorChoices, matchColor } from "@/lib/product-colors";
 import { deliveryNote } from "@/lib/availability";
 import { takeStock } from "@/lib/stock";
 
@@ -81,6 +81,10 @@ export async function orderFromClaim(claimId: number, _prev: FbFormState, formDa
     if (!color) return { error: "Провери отбелязаните полета.", fieldErrors: { color: "Избери цвят." } };
     const left = colorChoices({ colors: product.colorOptions, colorStock: product.colorStock }).find((c) => c.name === color)?.stock ?? 0;
     if (left < d.qty) return { error: `От цвят „${color}“ остават ${left} бр.`, fieldErrors: { color: left === 0 ? "Изчерпан." : `Остават ${left} бр.` } };
+  } else if (!product && post.options.length > 0) {
+    // A product typed in by hand with variants: no stock to count, but the order has to say which one.
+    color = matchColor(post.options, d.color);
+    if (!color) return { error: "Провери отбелязаните полета.", fieldErrors: { color: "Избери вариант." } };
   }
 
   const pickup = d.delivery === "store";
@@ -137,6 +141,7 @@ export async function orderFromClaim(claimId: number, _prev: FbFormState, formDa
         qty: d.qty,
         color,
         deliveryTime: product ? deliveryNote(product) : null,
+        fbPostId: post.id,
       });
       if (product && (await takeStock(tx, product, d.qty, color)) === null) throw new Error("OUT_OF_STOCK");
       await tx.update(fbClaims).set({ orderId: order.id }).where(eq(fbClaims.id, claim.id));
@@ -200,11 +205,44 @@ export async function setFbPostProduct(postId: number, formData: FormData): Prom
   if (!product) return;
   await db
     .update(fbPosts)
-    .set({ productId: product.id, productName: `${product.name} ${product.unit}`.trim(), price: null })
+    .set({ productId: product.id, productName: `${product.name} ${product.unit}`.trim(), price: null, options: [] })
     .where(eq(fbPosts.id, postId));
-  // The claims that were waiting only for the product now go into their people's orders.
-  if ((await autoOrderClaims(postId)).stockChanged) updateTag(CATALOG_TAG);
+  // What open orders took under the post's title becomes this product; then the claims that were waiting
+  // only for the product go into their people's orders.
+  const lines = await refreshPostLines(postId);
+  const auto = await autoOrderClaims(postId);
+  if (lines.stockChanged || auto.stockChanged) updateTag(CATALOG_TAG);
   refresh();
+}
+
+export type FbHandProductState = { ok?: boolean; ordered?: number; updated?: number; error?: string; fieldErrors?: Record<string, string> } | undefined;
+
+/**
+ * Админ → От Facebook, "Постове": the product of a post without one from the site, typed in by hand. Until
+ * then such a post sells under its title and without a price. Name, price per piece (may stay empty for now)
+ * and, when the post offers several kinds, the variants a comment chooses from. The post's lines in open
+ * orders take the new name and price, and the clear comments under the post go into their people's orders.
+ */
+export async function saveFbHandProduct(postId: number, _prev: FbHandProductState, formData: FormData): Promise<FbHandProductState> {
+  await assertAdmin();
+  const name = String(formData.get("name") ?? "").replace(/\s+/g, " ").trim();
+  const rawPrice = String(formData.get("price") ?? "").trim();
+  const price = rawPrice ? parseEuro(rawPrice) : null;
+  const options = cleanColors(String(formData.get("options") ?? "").split(/[,;\n]+/));
+  const fieldErrors: Record<string, string> = {};
+  if (name.length < 2 || name.length > 120) fieldErrors.name = "Напиши името на продукта (до 120 знака).";
+  if (rawPrice && (price === null || price <= 0)) fieldErrors.price = "Напиши цената за брой, напр. 12,50, или остави полето празно.";
+  if (options.length === 1) fieldErrors.options = "Един вариант не е избор: остави полето празно или напиши поне два.";
+  if (Object.keys(fieldErrors).length > 0) return { error: "Провери отбелязаните полета.", fieldErrors };
+
+  const [post] = await db.select({ id: fbPosts.id, productId: fbPosts.productId }).from(fbPosts).where(eq(fbPosts.id, postId)).limit(1);
+  if (!post) return { error: "Постът не е намерен." };
+  if (post.productId) return { error: "Постът вече е свързан с продукт от сайта." };
+  await db.update(fbPosts).set({ productName: name, price, options }).where(eq(fbPosts.id, postId));
+  const { lines } = await refreshPostLines(postId);
+  const { ordered } = await autoOrderClaims(postId);
+  refresh();
+  return { ok: true, ordered, updated: lines };
 }
 
 /** Админ → От Facebook: whether claims go into orders by themselves, and the wording of the pickup message. */

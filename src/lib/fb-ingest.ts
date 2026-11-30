@@ -5,7 +5,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { fbClaims, fbPosts, products } from "@/db/schema";
 import { fbContactKey } from "./fb-contacts";
-import { autoOrderClaims, getFbOrderSettings } from "./fb-orders";
+import { autoOrderClaims, getFbOrderSettings, refreshPostLines } from "./fb-orders";
 import { choiceIn, quantityOf } from "./fb-parse";
 import { commentAgeHours, FB_REPLY_LIMITS, getFbReplySettings } from "./fb-reply";
 import { inPeriods, periodBounds, placeInPeriods, type Span, stampToSpan } from "./fb-since";
@@ -122,8 +122,9 @@ async function replyPlan(postId: number, input: FbIngest): Promise<FbReplyPlan |
     // Each colour has its own stock: without adding past it, that is for a person to check.
     if (choices.length > 0 && !overStock) return null;
     if (!overStock) left = product.stock;
-  } else if (post.price == null) {
-    return null;
+  } else {
+    // Sold under the post's own name: no stock, but maybe variants to choose from.
+    choices = post.options;
   }
 
   const seen = new Map(input.comments.filter((c) => c.id).map((c) => [c.id as string, c]));
@@ -336,6 +337,8 @@ export async function ingestFbPost(input: FbIngest): Promise<FbIngestResult> {
         ...(product && !post.productId && post.price == null ? { productId: product.id, productName: `${product.name} ${product.unit}`.trim() } : {}),
       })
       .where(eq(fbPosts.id, post.id));
+    // Taken under the post's title so far: those open lines become the product now found.
+    if (product && !post.productId && post.price == null) await refreshPostLines(post.id);
   }
 
   if (fresh.length > 0) {

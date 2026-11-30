@@ -1,5 +1,5 @@
 import { desc, eq, inArray } from "drizzle-orm";
-import { AlertCircle, ArrowLeft, Link as LinkIcon, Mail, MapPin, MessageCircle, Package, PackageCheck, Phone, Printer, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, Package, PackageCheck, Phone, Printer, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -19,7 +19,7 @@ import { ShareButton } from "@/components/ShareButton";
 import { StatusPill } from "@/components/StatusPill";
 import { btn } from "@/components/ui";
 import { db } from "@/db";
-import { brands, fbMessages, ORDER_STATUSES, orders, products, withdrawals } from "@/db/schema";
+import { brands, fbMessages, fbPosts, ORDER_STATUSES, orders, products, withdrawals } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { boxnowConfig, boxnowTrackingUrl } from "@/lib/boxnow";
 import { getBoxNowSettings, missingBoxNowFields } from "@/lib/boxnow-settings";
@@ -78,6 +78,11 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
         .where(inArray(products.id, productIds))
     : [];
   const visualOf = new Map(visuals.map((v) => [v.id, v]));
+  // The Facebook group posts the lines were ordered under.
+  const postIds = [...new Set(order.items.map((i) => i.fbPostId).filter((v): v is number => v != null))];
+  const postOf = new Map(
+    (postIds.length ? await db.select({ id: fbPosts.id, productName: fbPosts.productName, url: fbPosts.url }).from(fbPosts).where(inArray(fbPosts.id, postIds)) : []).map((p) => [p.id, p]),
+  );
 
   // Econt waybill: either the one already made, or the suggested one for the form.
   const isEcont = order.courier === "econt" && order.delivery !== "store";
@@ -212,6 +217,21 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                             )}
                             {i.deliveryTime && <p className="mt-1 text-xs font-semibold text-tomato">Срок за доставка: {i.deliveryTime}</p>}
                             <p className="text-xs text-ink-soft">Арт. № {i.sku}</p>
+                            {i.fbPostId != null && postOf.get(i.fbPostId) && (
+                              <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs">
+                                <Link href={`/admin/facebook/${i.fbPostId}`} className="font-semibold text-forest hover:underline">
+                                  Пост: {postOf.get(i.fbPostId)!.productName}
+                                </Link>
+                                {postOf.get(i.fbPostId)!.url && (
+                                  <a href={postOf.get(i.fbPostId)!.url!} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-ink-soft hover:underline">
+                                    във Facebook <ExternalLink className="h-3 w-3" aria-hidden />
+                                  </a>
+                                )}
+                              </p>
+                            )}
+                            {i.productId == null && i.fbPostId != null && i.price === 0 && (
+                              <p className="mt-1 text-xs font-semibold text-tomato">Цената не е въведена: въведи я в „Постове“ под От Facebook.</p>
+                            )}
                           </div>
                         </div>
                       </td>
