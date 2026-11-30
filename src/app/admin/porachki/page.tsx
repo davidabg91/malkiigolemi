@@ -10,52 +10,43 @@ import { FlagBadge } from "@/components/admin/Flag";
 import { StatusPill } from "@/components/StatusPill";
 import { btn } from "@/components/ui";
 import { db } from "@/db";
+import { fillOrderSearchKeys } from "@/db/order-search";
 import { ORDER_STATUSES, orders, type OrderStatus } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice } from "@/lib/format";
 import { DELIVERY_METHODS, ORDER_STATUS_LABELS } from "@/lib/site";
 import { syncShipmentsIfStale } from "@/lib/shipments";
+import { nameQueryParts } from "@/lib/name-key";
 import { searchVariants } from "@/lib/translit";
 
 export const metadata: Metadata = { title: "Поръчки" };
 
 /**
  * Orders matching a free-text search: number, name, email, city or phone.
- * Bidirectionally transliterates between Cyrillic and Latin (e.g. "венета" matches "veneta" and vice-versa)
- * and generates case variants to support SQLite's case matching on Cyrillic text.
+ * Every word must be found somewhere. Names and the city are compared by their search key (lib/name-key.ts),
+ * so „Дейвид“, „deivid“ and „Deyvid“ find each other; the number and e-mail by the word as typed or transliterated
+ * (case variants too, as SQLite only ignores case for a–z).
  */
 function searchWhere(q: string): SQL | undefined {
   const text = q.trim().replace(/[%_]/g, "");
   if (!text) return undefined;
 
-  const forms = searchVariants(text);
-  const conds: SQL[] = forms.flatMap((f) => [
-    like(orders.number, `%${f}%`),
-    like(orders.name, `%${f}%`),
-    like(orders.email, `%${f}%`),
-    like(orders.city, `%${f}%`),
-  ]);
-
   const words = text.split(/\s+/).filter(Boolean);
-  if (words.length > 1) {
-    const wordGroups: (SQL | undefined)[] = words.map((w) => {
-      const wForms = searchVariants(w);
-      const wConds = wForms.flatMap((f) => [
-        like(orders.number, `%${f}%`),
-        like(orders.name, `%${f}%`),
-        like(orders.email, `%${f}%`),
-        like(orders.city, `%${f}%`),
-      ]);
-      return or(...wConds);
-    });
-    const validGroups = wordGroups.filter(Boolean) as SQL[];
-    if (validGroups.length > 0) {
-      conds.push(and(...validGroups)!);
-    }
-  }
+  const conds: SQL[] = [
+    and(
+      ...words.map((w) => {
+        const parts = nameQueryParts(w);
+        return or(
+          parts.length ? and(...parts.map((readings) => or(...readings.map((r) => like(orders.searchKey, `%${r}%`))))) : undefined,
+          ...searchVariants(w).flatMap((f) => [like(orders.number, `%${f}%`), like(orders.email, `%${f}%`)]),
+        );
+      }),
+    )!,
+  ];
 
   // Also match linked registered user profile (name or email) in case recipient name differed
+  const forms = searchVariants(text);
   const userForms = forms.slice(0, 12);
   const userChecks = userForms.flatMap((f) => [
     sql`users.name like ${`%${f}%`}`,
@@ -85,6 +76,8 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
   const status = ORDER_STATUSES.find((s) => s === sp.status) as OrderStatus | undefined;
   const q = (typeof sp.q === "string" ? sp.q : "").trim().slice(0, 80);
   const search = searchWhere(q);
+  // Orders new or renamed since the last search get their search key first.
+  if (search) await fillOrderSearchKeys(db);
 
   const [list, counts, flags] = await Promise.all([
     db
