@@ -40,7 +40,7 @@ export async function FbSharePanel({ productId }: { productId: number }) {
       )}
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-        <FbShareForm productId={productId} text={shareText(product)} canPost={product.active} />
+        <FbShareForm productId={productId} name={product.name} text={shareText(product)} canPost={product.active} />
         <div className="min-w-0">
           <h3 className="text-sm font-semibold">Досега</h3>
           {shares.length > 0 ? (
