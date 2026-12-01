@@ -3,7 +3,8 @@
  * Админ → От Facebook carries the key the extension needs
  * (an element with id "fb-extension-key"); this hands it to the extension and tells the page it is connected.
  * A page that knows of messages waiting for Facebook customers carries an element with id "fb-extension-outbox";
- * seeing it, the extension sends them now instead of at its next check.
+ * seeing it, the extension sends them now instead of at its next check. "fb-extension-share" does the same for
+ * products waiting to go up as posts in the group.
  */
 (() => {
   const tell = (message, done) => {
@@ -30,7 +31,17 @@
       outbox.dataset.told = "1";
       tell({ type: "outbox" });
     }
+    // Products wait to go up in the group ("fb-extension-share" on the page, "-now" right after a button press):
+    // told once for every new stamp.
+    for (const id of ["fb-extension-share", "fb-extension-share-now"]) {
+      const share = document.getElementById(id);
+      if (share && share.dataset.stamp && share.dataset.stamp !== toldShare[id]) {
+        toldShare[id] = share.dataset.stamp;
+        tell({ type: "share" });
+      }
+    }
   }
+  const toldShare = {};
   // The admin panel changes pages without reloading, so watch for the elements to appear.
   new MutationObserver(look).observe(document.documentElement, { childList: true, subtree: true });
   look();

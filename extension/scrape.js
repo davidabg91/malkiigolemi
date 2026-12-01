@@ -19,6 +19,11 @@
  *     (the address facebook.com/messages/t/<number> does not: for some people it shows no field to write in)
  *   - the chat's field is a [role="textbox"] labelled "Пишете на <име>"; a paste event puts text with its lines in it
  *     (typed text loses them), and then a button labelled "Натиснете Enter, за да изпратите" appears
+ *   - the group's page has a "Напишете нещо..." button; it opens a [role="dialog"] "Създаване на публикация" with a
+ *     [role="textbox"] (Lexical, labelled "Създаване на публична публикация..."), an <input type="file" multiple>
+ *     for photos, and a "Публикуване" button (aria-disabled until there is something to post). A paste keeps the
+ *     lines; a File set on the input (DataTransfer + "change") shows up as an <img src="blob:…"> in the box.
+ *     Closing the box keeps what was in it until the page reloads (checked 2026-12-01, nothing was published)
  *   - while the page is hidden (another tab in front, the window covered or minimised) scrolling loads nothing more:
  *     the group's feed stopped growing the moment its tab went to the background
  */
@@ -49,6 +54,9 @@
   const COMMENT_ARTICLE = '[aria-label^="Коментар"], [aria-label^="Отговор"], [aria-label^="Comment"], [aria-label^="Reply"]';
   const COMMENT_FIELD = /^(коментир|отговор|напишете|comment|reply|write)/i;
   const MESSAGE = '[data-ad-rendering-role="story_message"], [data-ad-preview="message"], [data-ad-comet-preview="message"]';
+  // The group's box for a new post: "Напишете нещо..." opens it; its send button is labelled "Публикуване".
+  const COMPOSER_OPEN = /^(напишете нещо|write something)/i;
+  const POST_BUTTON = /^(публикуване|post)$/i;
 
   /**
    * Facebook loads no more posts or comments into a page that is not on the screen, so before every step that
@@ -425,6 +433,124 @@
     return "sent";
   }
 
+  /**
+   * Puts up a new post in the group whose page is open, the way a person does: "Напишете нещо...", the text, the
+   * photo, "Публикуване". `photo` is { name, type, data (base64) }. `beforePost` is asked right before the button is
+   * pressed and must say yes (the site then knows the post is going up, so it never hands it out twice).
+   * Returns { outcome: "posted", postUrl } (postUrl when the new post was found in the feed), or the reason it stopped:
+   * "no-composer" (no box for a new post: not the group's page, or this profile cannot post there), "no-box",
+   * "draft" (somebody already started a post there: left alone), "no-type", "no-focus", "no-photo",
+   * "no-post-button", "offline" (the site could not be told), "not-posted".
+   */
+  async function publish(words, photo, beforePost) {
+    await gate();
+    if (!/^\/groups\//.test(location.pathname)) return { outcome: "no-composer" };
+    const main = () => document.querySelector('[role="main"]') ?? document;
+    const opener = await waitFor(() => buttons(main()).find((b) => COMPOSER_OPEN.test(text(b))), 20000);
+    if (!opener) return { outcome: "no-composer" };
+
+    const fieldIn = (d) => d.querySelector('[role="textbox"][contenteditable="true"]');
+    const postButtonIn = (d) => buttons(d).find((b) => POST_BUTTON.test((b.getAttribute("aria-label") ?? "").trim()));
+    const composer = () => [...document.querySelectorAll('[role="dialog"]')].find((d) => fieldIn(d) && postButtonIn(d)) ?? null;
+    const field = () => {
+      const d = composer();
+      return d ? fieldIn(d) : null;
+    };
+    // The photos in the box are shown from blob: addresses (the writer's picture and the icons are not).
+    const pictures = () => [...(composer()?.querySelectorAll('img[src^="blob:"]') ?? [])];
+
+    opener.click();
+    if (!(await waitFor(field, 15000))) return { outcome: "no-box" };
+    await sleep(800);
+    if (text(field()) || pictures().length > 0) return { outcome: "draft" };
+
+    // Letters and digits only: Facebook may turn ":)" into a picture or a link into a link, the words stay the same.
+    const bare = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+    const whole = (b) => bare(text(b)) === bare(words);
+    if (!(await typeInto(field, words, whole))) {
+      globalThis.mgScrape.note = `focus ${Number(document.hasFocus())}, visible ${Number(document.visibilityState === "visible")}, field ${field() ? (text(field()) ? `holds ${text(field()).length} of ${words.length}` : "empty") : "gone"}`;
+      return { outcome: document.hasFocus() ? "no-type" : "no-focus" };
+    }
+
+    if (photo) {
+      const before = pictures().length;
+      const ways = [
+        // From the page's own world (page.js), the way it was seen to work on the group.
+        (input) => {
+          const token = Math.random().toString(36).slice(2, 12);
+          input.setAttribute("data-mg-attach", token);
+          window.dispatchEvent(new CustomEvent("mg-fb-attach", { detail: JSON.stringify({ token, name: photo.name, type: photo.type, data: photo.data }) }));
+        },
+        // The same from here.
+        (input) => {
+          const binary = atob(photo.data);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          const files = new DataTransfer();
+          files.items.add(new File([bytes], photo.name, { type: photo.type }));
+          input.files = files.files;
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        },
+      ];
+      let added = false;
+      for (const way of ways) {
+        const input = composer()?.querySelector('input[type="file"]');
+        if (!input) break;
+        way(input);
+        if (await waitFor(() => pictures().length > before, 20000, 400)) {
+          added = true;
+          break;
+        }
+      }
+      if (!added) return { outcome: "no-photo" };
+      // The photo goes up while the box is open; the words must still be there, once.
+      await sleep(1500);
+      if (pictures().length !== before + 1) return { outcome: "no-photo" };
+      if (!field() || !whole(field())) return { outcome: "no-type" };
+    }
+
+    // "Публикуване" turns on once the photo has gone up.
+    const ready = await waitFor(() => {
+      const d = composer();
+      const b = d && postButtonIn(d);
+      return b && b.getAttribute("aria-disabled") !== "true" ? b : null;
+    }, 90000, 500);
+    if (!ready) return { outcome: "no-post-button" };
+    if (!(await beforePost())) return { outcome: "offline" };
+    // Nothing but the post may be in the box at the moment it goes.
+    if (!field() || !whole(field())) return { outcome: "no-type" };
+    const box = composer();
+    postButtonIn(box)?.click();
+
+    // Up when the box closes. It may stay open a while as the post goes out.
+    const closed = await waitFor(() => !box.isConnected || !composer(), 90000, 500);
+    if (!closed) return { outcome: "not-posted" };
+    return { outcome: "posted", postUrl: await findNewPost(words) };
+  }
+
+  /** The address of a post just put up: the one in the group's feed that starts with the same first line. */
+  async function findNewPost(words) {
+    const bare = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+    const head = bare(words.split("\n").find((l) => l.trim()) ?? "");
+    if (head.length < 4) return null;
+    const found = await waitFor(() => {
+      const feed = document.querySelector('[role="feed"]');
+      if (!feed) return null;
+      for (const message of feed.querySelectorAll(MESSAGE)) {
+        if (!bare(text(message)).startsWith(head)) continue;
+        // The post around the words: the nearest part of the page that holds a link to a post of the group.
+        for (let el = message.parentElement, i = 0; el && el !== feed && i < 30; el = el.parentElement, i++) {
+          const link = [...el.querySelectorAll('a[href*="/posts/"], a[href*="/permalink/"]')].find((a) => !/comment_id=/.test(a.href));
+          if (!link) continue;
+          const m = new URL(link.href, location.href).pathname.match(POST_URL);
+          if (m) return `https://www.facebook.com/groups/${m[1]}/posts/${m[2]}/`;
+        }
+      }
+      return null;
+    }, 20000, 1000);
+    return found ?? null;
+  }
+
   /** Scrolls the group's feed a few screens and returns the posts it met, newest activity first. */
   async function scanFeed(onProgress, limit = 30) {
     await gate();
@@ -450,5 +576,5 @@
     return [...found.values()].slice(0, limit);
   }
 
-  globalThis.mgScrape = { collect, reply, message, scanFeed, postRoot, postInAddress };
+  globalThis.mgScrape = { collect, reply, message, publish, scanFeed, postRoot, postInAddress };
 })();

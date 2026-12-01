@@ -1,4 +1,5 @@
 import { AlertTriangle, CheckCircle2, CircleSlash, ExternalLink, Hand, MessageCircle, PencilLine, RefreshCw, Timer, XCircle } from "lucide-react";
+import { FacebookIcon } from "@/components/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -12,6 +13,10 @@ import { FbStatedPricesButton } from "@/components/admin/FbStatedPricesButton";
 import { FbArrivalForm, FbSupplyForm } from "@/components/admin/FbSupplyForms";
 import { FbOrdersForm } from "@/components/admin/FbOrdersForm";
 import { FbOutboxMarker } from "@/components/admin/FbOutboxMarker";
+import { FbShareList } from "@/components/admin/FbShareList";
+import { FbShareMarker } from "@/components/admin/FbShareMarker";
+import { FbShareSettingsForm } from "@/components/admin/FbShareSettingsForm";
+import { FB_SHARE_LIMITS, getFbShareSettings, recentFbShares } from "@/lib/fb-share";
 import { FbReviewItem } from "@/components/admin/FbReviewItem";
 import { requireAdmin } from "@/lib/auth";
 import { fbExtensionToken } from "@/lib/fb-ingest";
@@ -134,7 +139,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
   await requireAdmin();
   const asked = String((await searchParams).period ?? "");
   const period: FbPeriodId = FB_PERIODS.some((p) => p.id === asked) ? (asked as FbPeriodId) : "7";
-  const [data, reply, orderSettings] = await Promise.all([fbDashboard(period), getFbReplySettings(), getFbOrderSettings()]);
+  const [data, reply, orderSettings, shareSettings, shares] = await Promise.all([fbDashboard(period), getFbReplySettings(), getFbOrderSettings(), getFbShareSettings(), recentFbShares()]);
   const { now, state, lastRun, stats } = data;
   const failedMessages = data.openMessages.filter((m) => m.message.status === "failed").length;
   const waitingMessages = data.openMessages.filter((m) => m.message.status === "pending").length;
@@ -180,6 +185,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
         }
       />
       <FbOutboxMarker pending={waitingMessages} />
+      <FbShareMarker stamp={shares.find((r) => r.share.status === "pending")?.share.id ?? null} />
 
       {/* Is the script all right? */}
       <section className={`mb-6 rounded-card p-5 shadow-soft sm:p-6 ${style.box}`} aria-label="Състояние на скрипта">
@@ -601,6 +607,18 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
               </ul>
             </Panel>
           )}
+
+          {shares.length > 0 && (
+            <Panel>
+              <h2 className="flex items-center gap-2 px-5 pt-5 font-display text-lg font-semibold">
+                <FacebookIcon className="h-5 w-5 text-forest" />
+                Постове на продукти в групата
+              </h2>
+              <div className="mt-2 border-t border-line px-5">
+                <FbShareList rows={shares} />
+              </div>
+            </Panel>
+          )}
         </div>
       </div>
 
@@ -608,6 +626,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
       <div className="space-y-6">
         <FbExtensionCard token={fbExtensionToken()} latest={extension.version} />
         <FbOrdersForm auto={orderSettings.auto} overStock={orderSettings.overStock} message={orderSettings.message} periods={orderSettings.periods} />
+        <FbShareSettingsForm auto={shareSettings.auto} gapMinutes={FB_SHARE_LIMITS.gapMinutes} maxWaitHours={FB_SHARE_LIMITS.maxWaitHours} />
         <FbAutoReplyForm enabled={reply.enabled} text={reply.text} pauseSeconds={FB_REPLY_LIMITS.pauseMs / 1000} perRun={FB_REPLY_LIMITS.perRun} maxAgeHours={FB_REPLY_LIMITS.maxAgeHours} />
       </div>
     </>

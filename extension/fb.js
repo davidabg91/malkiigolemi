@@ -23,7 +23,7 @@
     unauthorized: "Сайтът не прие ключа. Отвори Админ → От Facebook в сайта, за да се свърже отново.",
     "no-post": "Не виждам отворен пост. Отвори поста (кликни върху датата му) и опитай пак.",
     offline: "Няма връзка със сайта. Провери интернета и опитай пак.",
-    busy: "В момента разширението пише на клиенти. Опитай пак след минута.",
+    busy: "В момента разширението пише на клиенти или публикува в групата. Опитай пак след минута.",
   };
   const explain = (error) => ERRORS[error] ?? `Нещо не се получи (${error}).`;
   /** Why the automatic answers stopped. */
@@ -359,6 +359,73 @@
     setTimeout(() => send({ type: "outboxClose" }), 4000);
   }
 
+  /* ---------- a product as a post in the group (only in the window the extension opened for it) ---------- */
+
+  const SHARE_OUTCOMES = {
+    "no-composer": "в групата не се отвори полето за нов пост",
+    "no-box": "полето за нов пост не се отвори",
+    draft: "в полето за нов пост вече има започнат текст",
+    "no-type": "текстът не влезе в полето",
+    "no-focus": "текстът не влезе, докато прозорецът беше скрит",
+    "no-photo": "снимката не се качи",
+    "photo-failed": "сайтът не даде снимката",
+    "no-post-button": "бутонът „Публикуване“ не стана активен",
+    offline: "няма връзка със сайта",
+    "not-posted": "Facebook не публикува поста",
+    unsure: "страницата се презареди насред публикуването",
+    timeout: "отне твърде дълго",
+  };
+
+  /**
+   * This page is the group, opened to put a product up as a post (the admin pressed „Публикувай в групата“ in the
+   * site, or the product was created with it ticked). Writes the post with its photo, reports, and closes the window.
+   */
+  async function postShare(job) {
+    walking = true;
+    auto = true;
+    place();
+    let pressed = false;
+    const halt = async () => {
+      stopped = true;
+      await send({ type: "shareDone", id: job.id, outcome: "stopped" });
+      await send({ type: "shareClose", keep: true });
+      showBar("Спряно", pressed ? "Постът може вече да е публикуван: провери групата." : "Постът не е публикуван.", { button: "Затвори", onButton: () => (bar.hidden = true) });
+    };
+    showBar("Публикувам в групата", `${job.name}. Прозорецът се затваря сам.`, { onButton: halt });
+
+    let result;
+    // A page that reloaded in the middle may have put it up already: never write the same post twice.
+    const mark = `mg-fb-share-${job.id}`;
+    if (sessionStorage.getItem(mark)) result = { outcome: "unsure" };
+    else {
+      sessionStorage.setItem(mark, "1");
+      const reply = await send({ type: "sharePhoto" });
+      if (!reply.ok) result = { outcome: reply.error === "offline" ? "offline" : "photo-failed" };
+      else {
+        const beforePost = async () => {
+          if (stopped) return false;
+          const told = await send({ type: "sharePosting", id: job.id });
+          pressed = told.ok;
+          return told.ok;
+        };
+        try {
+          result = await Promise.race([globalThis.mgScrape.publish(job.text, reply.photo, beforePost), giveUpAfter(240000)]);
+        } catch (e) {
+          result = { outcome: e?.message === "timeout" ? "timeout" : "no-type" };
+        }
+      }
+    }
+    if (stopped) return;
+    const posted = result.outcome === "posted";
+    await send({ type: "shareDone", id: job.id, outcome: result.outcome, postUrl: result.postUrl ?? null, detail: posted ? "" : (globalThis.mgScrape.note ?? "") });
+    if (stopped) return;
+    showBar(posted ? "Публикувано" : "Не се публикува", posted ? `„${job.name}“ е в групата.` : `${SHARE_OUTCOMES[result.outcome] ?? result.outcome}. Виж продукта в сайта.`, {
+      button: "Затвори",
+      onButton: () => (bar.hidden = true),
+    });
+    setTimeout(() => send({ type: "shareClose" }), posted ? 5000 : 10000);
+  }
+
   /* ---------- start ---------- */
 
   // Facebook changes pages without reloading, so keep checking where we are.
@@ -368,5 +435,6 @@
   send({ type: "hello" }).then((reply) => {
     if (reply.ok && reply.crawl) walk(reply.crawl);
     else if (reply.ok && reply.message) deliver(reply.message, reply.position);
+    else if (reply.ok && reply.share) postShare(reply.share);
   });
 })();
