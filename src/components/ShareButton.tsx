@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { FacebookIcon } from "@/components/ui";
 
 /** Puts text on the clipboard, also in browsers (and in-app browsers) without the clipboard API. */
-async function copyText(text: string) {
+export async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);
     return true;

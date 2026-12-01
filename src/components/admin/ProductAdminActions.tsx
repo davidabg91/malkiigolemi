@@ -1,15 +1,13 @@
 "use client";
 
 import { AlertTriangle, Edit3, Eye, EyeOff, Loader2, Trash2, X } from "lucide-react";
-import { FacebookIcon } from "@/components/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { deleteProduct, toggleProduct } from "@/actions/admin";
-import { shareProductNow } from "@/actions/fb-share";
-import { nudgeFbExtension } from "./FbShareMarker";
+import { GroupPostButton } from "./GroupPostButton";
 
 interface ProductAdminActionsProps {
   product: {
@@ -26,7 +24,6 @@ export function ProductAdminActions({ product }: ProductAdminActionsProps) {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isPendingToggle, startTransitionToggle] = useTransition();
   const [isPendingDelete, startTransitionDelete] = useTransition();
-  const [isPendingShare, startTransitionShare] = useTransition();
 
   // Follow the server's value when it changes (e.g. after a refresh).
   const [syncedActive, setSyncedActive] = useState(product.active);
@@ -77,19 +74,6 @@ export function ProductAdminActions({ product }: ProductAdminActionsProps) {
     });
   };
 
-  // A post in the Facebook group with the product's photo, description, price and link; the browser extension puts it up.
-  const handleShare = () => {
-    if (!confirm(`Да публикувам ли „${product.name}“ в групата във Facebook? Текстът е от описанието и цената. Можеш да го промениш в „Редактирай артикула“.`)) return;
-    startTransitionShare(async () => {
-      const result = await shareProductNow(product.id);
-      if (result?.error) toast.error(result.error);
-      else {
-        toast.success("Добавено. Разширението ще го публикува в групата до няколко минути.");
-        nudgeFbExtension(Date.now());
-      }
-    });
-  };
-
   const editUrl = `/admin/produkti/${product.id}?returnUrl=${encodeURIComponent(`/produkt/${product.slug}`)}`;
 
   return (
@@ -134,18 +118,8 @@ export function ProductAdminActions({ product }: ProductAdminActionsProps) {
           <span>{isActive ? "Скрий обявата" : "Покажи обявата"}</span>
         </button>
 
-        {isActive && (
-          <button
-            type="button"
-            onClick={handleShare}
-            disabled={isPendingShare}
-            className="inline-flex items-center gap-1.5 rounded-full border border-forest/30 bg-paper px-3 py-1.5 text-xs font-semibold text-forest shadow-soft transition hover:bg-forest hover:text-white disabled:opacity-50"
-            title="Публикувай продукта в групата във Facebook"
-          >
-            {isPendingShare ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FacebookIcon className="h-3.5 w-3.5" />}
-            <span>В групата</span>
-          </button>
-        )}
+        {/* A post in the Facebook group: from this phone, or through the browser extension. */}
+        {isActive && <GroupPostButton id={product.id} name={product.name} />}
 
         {/* Red X Delete Button */}
         <button

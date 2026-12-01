@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { assertAdmin } from "@/lib/auth";
-import { cancelFbShare, FB_SHARE_MAX_TEXT, queueFbShare, retryFbShare, saveFbShareSettings } from "@/lib/fb-share";
+import { cancelFbShare, FB_SHARE_MAX_TEXT, queueFbShare, retryFbShare, saveFbShareSettings, shareProduct, shareText } from "@/lib/fb-share";
 
 export type FbShareFormState = { ok?: boolean; error?: string } | undefined;
 
@@ -24,6 +24,14 @@ export async function shareProductNow(productId: number): Promise<FbShareFormSta
   if ("error" in result) return { error: result.error };
   refresh();
   return { ok: true };
+}
+
+/** The post's text as the site writes it from the product, for a post made from the admin's phone. */
+export async function productPostText(productId: number): Promise<{ text: string } | { error: string }> {
+  await assertAdmin();
+  const product = await shareProduct(productId);
+  if (!product) return { error: "Продуктът не е намерен." };
+  return { text: shareText(product) };
 }
 
 export async function cancelProductShare(id: number): Promise<void> {
