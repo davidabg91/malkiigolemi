@@ -9,6 +9,7 @@ import { brands, categories, categoryRedirects, chatMessages, ORDER_STATUSES, or
 import { formatTimestamp } from "@/lib/format";
 import { assertAdmin } from "@/lib/auth";
 import { removeImage, saveImage, tidyStoredPhoto } from "@/lib/images";
+import { queueFbShare } from "@/lib/fb-share";
 import { PACKS } from "@/lib/listing";
 import { CATALOG_TAG } from "@/lib/queries";
 import { ORIGIN_LABELS, TONES } from "@/lib/site";
@@ -242,7 +243,9 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
     if (current && current.stock <= 0 && values.stock > 0 && values.active) await notifyRestocked([id]);
   } else {
     const slug = `${slugify(`${d.name} ${brandName ?? ""}`)}-${slugify(d.sku) || Date.now()}`;
-    await db.insert(products).values({ ...values, slug });
+    const [created] = await db.insert(products).values({ ...values, slug }).returning({ id: products.id });
+    // „Публикувай в групата във Facebook“ on the new-product form: the browser extension puts it up (lib/fb-share.ts).
+    if (values.active && formData.get("fbShare") === "on") await queueFbShare(created.id, null, true);
   }
 
   const returnUrl = String(formData.get("returnUrl") ?? "");

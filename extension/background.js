@@ -15,6 +15,9 @@
  *   outbox { tabId, windowId, list, index, sent, failed, done }   a round of messages to customers ("Готова за
  *            взимане" in the site's admin): list holds { id, userId, name, text, profileUrl } from the site
  *   unreported [{ id, outcome }]   messages whose outcome the site has not been told yet (it was unreachable)
+ *   share  { tabId, windowId, job, startedAt, done }   a product being put up as a post in the group: job holds
+ *            { id, name, text, photo, fileName } from the site
+ *   shareUnreported [{ id, outcome, postUrl, detail }]   how posts ended, not told to the site yet
  */
 
 const MAX_POSTS = 40;
@@ -26,6 +29,10 @@ const AUTO_DEFAULT = { enabled: false, min: 20, max: 40, from: 8, to: 23, awake:
 const AUTO_MAX_RUN_MS = 25 * 60000;
 /** The window an automatic run works in. Wide enough for Facebook to lay the group out the way scrape.js knows it. */
 const AUTO_WINDOW = { width: 1040, height: 780 };
+
+const SHARE_WATCHDOG = "share-watchdog";
+/** A post that is still not up after this long is given up (its window is closed). */
+const SHARE_MAX_RUN_MS = 12 * 60000;
 
 const OUTBOX_ALARM = "outbox-check";
 const OUTBOX_WATCHDOG = "outbox-watchdog";
@@ -229,7 +236,7 @@ async function autoRun() {
   await schedule();
   if (!inHours(auto, new Date())) return;
   const crawl = await store.get("crawl");
-  if ((await runningTab(crawl)) || (await outboxTab(await store.get("outbox")))) return;
+  if ((await runningTab(crawl)) || (await outboxTab(await store.get("outbox"))) || (await shareTab(await store.get("share")))) return;
   if (crawl && crawl.stage !== "done") await finish(crawl, true);
   try {
     await startAuto();
@@ -268,7 +275,7 @@ async function reportMessages(extra = []) {
  */
 async function startOutbox() {
   if (!(await store.get("conn"))) return;
-  if ((await runningTab(await store.get("crawl"))) || (await outboxTab(await store.get("outbox")))) return;
+  if (await busy()) return;
   // A message that went out but could not be reported must not be written a second time.
   const unreported = new Set((await reportMessages()).map((r) => r.id));
   let list;
@@ -296,9 +303,101 @@ async function watchOutbox() {
   if (!(await chrome.alarms.get(OUTBOX_ALARM))) await chrome.alarms.create(OUTBOX_ALARM, { delayInMinutes: 1, periodInMinutes: OUTBOX_EVERY_MINUTES });
 }
 
+/* ---------- posts of products in the group („Публикувай в групата“ in the site's admin) ---------- */
+
+/** The tab of a post being put up, or null. */
+async function shareTab(share) {
+  if (!share || share.done) return null;
+  return chrome.tabs.get(share.tabId).catch(() => null);
+}
+
+/** Something already runs in a window of the extension's own: collecting, messages or a post. One at a time. */
+async function busy() {
+  const [crawl, outbox, share] = await Promise.all([store.get("crawl"), store.get("outbox"), store.get("share")]);
+  return Boolean((await runningTab(crawl)) || (await outboxTab(outbox)) || (await shareTab(share)));
+}
+
+/** Tells the site how posts ended; the ones it could not be told about are kept and told next time. */
+async function reportShares(extra = []) {
+  const waiting = [...((await store.get("shareUnreported")) ?? []), ...extra];
+  const left = [];
+  for (const r of waiting) {
+    try {
+      await api("/api/fb/shares", { method: "POST", body: JSON.stringify(r) });
+    } catch {
+      left.push(r);
+    }
+  }
+  await store.set("shareUnreported", left.slice(-50));
+  return left;
+}
+
+/**
+ * Asks the site for the next product to put up and, when there is one and nothing else is going on, opens the group
+ * in a window of its own. fb.js writes the post there. The site hands out one post at a time, minutes apart.
+ */
+async function startShare() {
+  if (!(await store.get("conn"))) return;
+  if (await busy()) return;
+  const unreported = new Set((await reportShares()).map((r) => r.id));
+  let answer;
+  try {
+    answer = await api("/api/fb/shares");
+  } catch {
+    return;
+  }
+  const job = answer.share;
+  if (!job || unreported.has(job.id)) return;
+  const win = await openWindow(answer.group);
+  const startedAt = Date.now();
+  await store.set("share", { tabId: win.tabs[0].id, windowId: win.id, job, startedAt, done: false });
+  await chrome.alarms.create(SHARE_WATCHDOG, { when: startedAt + SHARE_MAX_RUN_MS });
+}
+
+async function endShare(share, close) {
+  share.done = true;
+  await store.set("share", share);
+  await chrome.alarms.clear(SHARE_WATCHDOG);
+  if (close && share.windowId != null) await chrome.windows.remove(share.windowId).catch(() => {});
+}
+
+/** The photo of the post, read from the site here (the page on Facebook cannot reach it) and handed over as data. */
+async function photoOf(job) {
+  const conn = await store.get("conn");
+  if (!conn) throw new Error("not-connected");
+  let response;
+  try {
+    response = await fetch(conn.api + job.photo, { headers: { Authorization: `Bearer ${conn.token}`, Accept: "image/jpeg,image/png,image/*" } });
+  } catch {
+    throw new Error("offline");
+  }
+  if (!response.ok) throw new Error("photo-failed");
+  const type = (response.headers.get("Content-Type") ?? "image/jpeg").split(";")[0].trim();
+  if (!/^image\/(jpeg|png|webp|gif)$/.test(type)) throw new Error("photo-failed");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const name = type === "image/png" ? job.fileName.replace(/\.jpg$/, ".png") : job.fileName;
+  return { name, type, data: btoa(binary) };
+}
+
+/** Work that may wait: messages to customers first, then posts. */
+async function startWork() {
+  await startOutbox();
+  await startShare();
+}
+
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === AUTO_ALARM) return autoRun();
-  if (alarm.name === OUTBOX_ALARM) return startOutbox();
+  if (alarm.name === OUTBOX_ALARM) return startWork();
+  if (alarm.name === SHARE_WATCHDOG) {
+    const share = await store.get("share");
+    if (share && !share.done) {
+      await endShare(share, true);
+      await reportShares([{ id: share.job.id, outcome: "timeout" }]);
+    }
+    return;
+  }
   if (alarm.name === OUTBOX_WATCHDOG) {
     const outbox = await store.get("outbox");
     if (outbox && !outbox.done) await endOutbox(outbox, true);
@@ -319,6 +418,12 @@ chrome.runtime.onStartup.addListener(async () => {
   if (crawl && crawl.stage !== "done") await finish(crawl, true);
   const outbox = await store.get("outbox");
   if (outbox && !outbox.done) await endOutbox(outbox, false);
+  // A post cut short by closing the browser: the site decides whether it may be up already.
+  const share = await store.get("share");
+  if (share && !share.done) {
+    await endShare(share, false);
+    await reportShares([{ id: share.job.id, outcome: "stopped" }]);
+  }
   await watchOutbox();
   await restore(true);
 });
@@ -378,15 +483,63 @@ const handlers = {
 
   /** fb.js on every Facebook page load: is this the tab that walks through the posts? */
   async hello(_message, sender) {
-    const [crawl, outbox] = await Promise.all([store.get("crawl"), store.get("outbox")]);
+    const [crawl, outbox, share] = await Promise.all([store.get("crawl"), store.get("outbox"), store.get("share")]);
     const mine = crawl && sender.tab && crawl.tabId === sender.tab.id;
     // Or the window that writes to customers: this page is the person the next message is for.
     const writing = outbox && !outbox.done && sender.tab && outbox.tabId === sender.tab.id;
+    // Or the window that puts a product up in the group.
+    const posting = share && !share.done && sender.tab && share.tabId === sender.tab.id;
     return {
       crawl: mine ? await view(crawl) : null,
       message: writing ? outbox.list[outbox.index] : null,
       position: writing ? { index: outbox.index, total: outbox.list.length } : null,
+      share: posting ? share.job : null,
     };
+  },
+
+  /** site.js saw products waiting to go up in the group (the admin just pressed „Публикувай в групата“). */
+  async share() {
+    await startShare();
+    return {};
+  },
+
+  /** fb.js in the window of a post: the photo to attach. */
+  async sharePhoto(_message, sender) {
+    const share = await store.get("share");
+    if (!share || share.done || !sender.tab || share.tabId !== sender.tab.id) throw new Error("no-share");
+    return { photo: await photoOf(share.job) };
+  },
+
+  /**
+   * fb.js is about to press „Публикуване“. The site must know first (it then never hands the post out again, so a
+   * reload or a crash cannot put it up twice); when it cannot be told, nothing is published.
+   */
+  async sharePosting({ id }, sender) {
+    const share = await store.get("share");
+    if (!share || share.done || !sender.tab || share.tabId !== sender.tab.id || share.job.id !== id) throw new Error("no-share");
+    await api("/api/fb/shares", { method: "POST", body: JSON.stringify({ id, outcome: "posting" }) });
+    return {};
+  },
+
+  /** fb.js put the post up (or could not): tell the site. The window closes after it showed the result. */
+  async shareDone({ id, outcome, postUrl, detail }, sender) {
+    const share = await store.get("share");
+    if (!share || !sender.tab || share.tabId !== sender.tab.id || share.job.id !== id) return {};
+    const report = { id, outcome };
+    if (postUrl) report.postUrl = String(postUrl).slice(0, 300);
+    if (detail) report.detail = String(detail).slice(0, 120);
+    await reportShares([report]);
+    await endShare(share, false);
+    return {};
+  },
+
+  /** The window of a post showed its result, or "Спри" was pressed in it. */
+  async shareClose({ keep }, sender) {
+    const share = await store.get("share");
+    if (!share || !sender.tab || share.tabId !== sender.tab.id) return {};
+    await endShare(share, !keep);
+    if (!keep) await startOutbox();
+    return {};
   },
 
   /** site.js saw that messages wait (the admin just pressed "Готова за взимане"), or the popup asked. */
@@ -416,6 +569,7 @@ const handlers = {
     const outbox = await store.get("outbox");
     if (!outbox || !sender.tab || outbox.tabId !== sender.tab.id) return {};
     await endOutbox(outbox, !keep);
+    if (!keep) await startShare();
     return {};
   },
 
@@ -446,7 +600,7 @@ const handlers = {
       await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
       return {};
     }
-    if (await outboxTab(await store.get("outbox"))) throw new Error("busy");
+    if ((await outboxTab(await store.get("outbox"))) || (await shareTab(await store.get("share")))) throw new Error("busy");
     const list = await api("/api/fb/posts");
     const fresh = await chrome.tabs.create({ url: list.group, active: true });
     await store.set("crawl", { tabId: fresh.id, stage: "scan", group: list.group, open: list.open, closed: list.closed, queue: [], index: 0, results: [], startedAt: Date.now() });
@@ -540,18 +694,19 @@ const handlers = {
    * the page checks that nothing but its own text is in the field before it sends.
    */
   async focusMe(_message, sender) {
-    const [crawl, outbox] = await Promise.all([store.get("crawl"), store.get("outbox")]);
+    const [crawl, outbox, share] = await Promise.all([store.get("crawl"), store.get("outbox"), store.get("share")]);
     const mine = (job) => job && sender.tab && job.tabId === sender.tab.id;
-    if (!mine(crawl) && !mine(outbox)) return {};
+    if (!mine(crawl) && !mine(outbox) && !mine(share)) return {};
     await chrome.tabs.update(sender.tab.id, { active: true }).catch(() => {});
     await chrome.windows.update(sender.tab.windowId, { focused: true, state: "normal" }).catch(() => {});
     return {};
   },
 
   async hidden(_message, sender) {
-    const [crawl, outbox] = await Promise.all([store.get("crawl"), store.get("outbox")]);
+    const [crawl, outbox, share] = await Promise.all([store.get("crawl"), store.get("outbox"), store.get("share")]);
     const own = (job) => job && sender.tab && job.tabId === sender.tab.id && job.windowId != null;
-    const windowId = own(crawl) && crawl.auto && crawl.stage !== "done" ? crawl.windowId : own(outbox) && !outbox.done ? outbox.windowId : null;
+    const windowId =
+      own(crawl) && crawl.auto && crawl.stage !== "done" ? crawl.windowId : own(outbox) && !outbox.done ? outbox.windowId : own(share) && !share.done ? share.windowId : null;
     if (windowId == null) return {};
     const state = await chrome.idle.queryState(15);
     if (state === "idle") await chrome.windows.update(windowId, { focused: true, state: "normal" }).catch(() => {});
@@ -564,8 +719,8 @@ const handlers = {
     if (!crawl?.auto || !sender.tab || crawl.tabId !== sender.tab.id) return {};
     if (crawl.stage !== "done") await finish(crawl, true);
     await closeAutoWindow(crawl);
-    // Orders marked ready in the meantime: their messages go out now.
-    await startOutbox();
+    // Orders marked ready in the meantime: their messages go out now, then posts waiting for the group.
+    await startWork();
     return {};
   },
 
@@ -596,4 +751,9 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   }
   const outbox = await store.get("outbox");
   if (outbox && outbox.tabId === tabId && !outbox.done) await endOutbox(outbox, false);
+  const share = await store.get("share");
+  if (share && share.tabId === tabId && !share.done) {
+    await endShare(share, false);
+    await reportShares([{ id: share.job.id, outcome: "stopped" }]);
+  }
 });

@@ -2,6 +2,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
+import { productPhotoBytes } from "./images";
 
 /** Share-image size used by Facebook, Viber, WhatsApp, Messenger and X. */
 export const OG_SIZE = { width: 1200, height: 630 };
@@ -34,8 +35,6 @@ export const OG_FONTS = [
   { name: "Unbounded", data: unboundedBold, weight: 700 as const, style: "normal" as const },
 ];
 
-const BLOB_URL = /^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\//;
-const UPLOAD = /^\/uploads\/([a-f0-9]{24}\.(?:jpg|png|webp|avif))$/;
 
 /**
  * A product photo as a PNG data URI the renderer can draw (it reads neither WebP nor AVIF).
@@ -43,16 +42,8 @@ const UPLOAD = /^\/uploads\/([a-f0-9]{24}\.(?:jpg|png|webp|avif))$/;
  */
 export async function productPhoto(src: string, box: number): Promise<string | null> {
   try {
-    let bytes: Buffer;
-    const upload = UPLOAD.exec(src);
-    if (upload) bytes = await readFile(join(process.cwd(), "data", "uploads", upload[1]));
-    else if (BLOB_URL.test(src)) {
-      const res = await fetch(src);
-      if (!res.ok) return null;
-      bytes = Buffer.from(await res.arrayBuffer());
-    } else if (/^\/[\w.-]+\.(png|jpe?g|webp|avif)$/i.test(src)) bytes = await readFile(join(process.cwd(), "public", src.slice(1)));
-    else return null;
-
+    const bytes = await productPhotoBytes(src);
+    if (!bytes) return null;
     const png = await sharp(bytes).resize(box, box, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
     return `data:image/png;base64,${png.toString("base64")}`;
   } catch {

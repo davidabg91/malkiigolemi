@@ -8,7 +8,7 @@ import { BULK_PRODUCTS_FORM, BulkProductsBar, SelectAllProducts } from "@/compon
 import { DeleteButton, ToggleActive } from "@/components/admin/RowActions";
 import { ProductVisual } from "@/components/product/PackShot";
 import { StockPill } from "@/components/product/StockPill";
-import { btn } from "@/components/ui";
+import { btn, FacebookIcon } from "@/components/ui";
 import { db } from "@/db";
 import { brands, categories, products } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
@@ -176,6 +176,11 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
                         <Link href={`/admin/produkti/${p.id}`} className="grid h-9 w-9 place-items-center rounded-full text-ink-soft transition hover:bg-sand hover:text-ink" aria-label={`Редактирай: ${p.name}`} title="Редактирай">
                           <Pencil className="h-4 w-4" />
                         </Link>
+                        {p.active && (
+                          <Link href={`/admin/produkti/${p.id}#facebook`} className="grid h-9 w-9 place-items-center rounded-full text-ink-soft transition hover:bg-sand hover:text-ink" aria-label={`Пост в групата във Facebook: ${p.name}`} title="Пост в групата във Facebook">
+                            <FacebookIcon className="h-4 w-4" />
+                          </Link>
+                        )}
                         <ToggleActive id={p.id} active={p.active} name={p.name} />
                         <DeleteButton id={p.id} name={p.name} kind="product" />
                       </div>

@@ -5,21 +5,24 @@ import { notFound } from "next/navigation";
 import { db } from "@/db";
 import { brands, categories, products } from "@/db/schema";
 import { ShareButton } from "@/components/ShareButton";
-import { btn } from "@/components/ui";
+import { FacebookIcon, btn } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { getActiveCouriersConfig } from "@/lib/couriers-server";
 import { FREE_DELIVERY_COURIERS } from "@/lib/free-delivery";
+import { getFbShareSettings } from "@/lib/fb-share";
 import { absoluteUrl, productTitle } from "@/lib/seo";
+import { FbSharePanel } from "./FbSharePanel";
 import { ProductForm } from "./ProductForm";
 
 /** Shared by the "new" and "edit" admin pages. */
 export async function ProductEditor({ id, returnUrl }: { id?: number; returnUrl?: string }) {
   await requireAdmin();
-  const [allCategories, allBrands, product, activeCouriers] = await Promise.all([
+  const [allCategories, allBrands, product, activeCouriers, share] = await Promise.all([
     db.select().from(categories).orderBy(asc(categories.sort), asc(categories.id)),
     db.select().from(brands).orderBy(asc(brands.name)),
     id ? db.select().from(products).where(eq(products.id, id)).limit(1) : Promise.resolve([]),
     getActiveCouriersConfig(),
+    getFbShareSettings(),
   ]);
   if (id && !product[0]) notFound();
 
@@ -52,6 +55,10 @@ export async function ProductEditor({ id, returnUrl }: { id?: number; returnUrl?
               <ExternalLink className="h-4 w-4" aria-hidden />
               Виж обявата
             </Link>
+            <a href="#facebook" className={btn.sm}>
+              <FacebookIcon className="h-4 w-4" />
+              Пост в групата
+            </a>
             {/* A hidden listing opens only for an admin, so there is nothing to send to a customer. */}
             {product[0].active && (
               <ShareButton
@@ -72,7 +79,9 @@ export async function ProductEditor({ id, returnUrl }: { id?: number; returnUrl?
         // The couriers switched on in Админ → Куриери: a product can ship free with one of them.
         couriers={FREE_DELIVERY_COURIERS.filter((c) => activeCouriers[c])}
         returnUrl={returnUrl}
+        shareDefault={share.auto}
       />
+      {product[0] && <FbSharePanel productId={product[0].id} />}
     </>
   );
 }

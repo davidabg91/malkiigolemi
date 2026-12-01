@@ -505,6 +505,41 @@ export const fbRuns = sqliteTable(
 );
 
 /**
+ * pending: waits for the browser extension; posting: the extension pressed "Публикуване" and has not said how it
+ * ended (never handed out again, so a post cannot go up twice); posted; failed (why in `error`); cancelled by the admin.
+ */
+export const FB_SHARE_STATUSES = ["pending", "posting", "posted", "failed", "cancelled"] as const;
+export type FbShareStatus = (typeof FB_SHARE_STATUSES)[number];
+
+/**
+ * A product to go up as a post in the Facebook group: its name, description, price and link (`text`, as the admin
+ * left it) with its photo. The browser extension writes the post in the admin's own browser (Meta gives apps no way
+ * to post in groups) and reports back. See lib/fb-share.ts.
+ */
+export const fbShares = sqliteTable(
+  "fb_shares",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    /** Queued by itself when the product was created, rather than by the admin's button. */
+    auto: integer("auto", { mode: "boolean" }).notNull().default(false),
+    status: text("status", { enum: FB_SHARE_STATUSES }).notNull().default("pending"),
+    /** Why it did not go up, in the extension's short words ("no-composer", "no-photo", …), maybe with details. */
+    error: text("error"),
+    /** The post in the group, when the extension found it after publishing. */
+    postUrl: text("post_url"),
+    startedAt: integer("started_at", { mode: "timestamp" }),
+    postedAt: integer("posted_at", { mode: "timestamp" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("fb_shares_status_idx").on(t.status), index("fb_shares_product_idx").on(t.productId)],
+);
+export type FbShare = typeof fbShares.$inferSelect;
+
+/**
  * A timed discount. It is live while enabled and startsAt <= now < endsAt, so it switches itself on and off.
  * It covers the products listed in promotionProducts, or a whole category (with its subcategories) when categoryId is set.
  */

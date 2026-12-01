@@ -24,7 +24,7 @@ export function FbExtensionCard({ token, latest }: { token: string; latest: stri
   const outdated = installed !== "" && installed !== latest;
 
   return (
-    <section className="rounded-card bg-paper p-5 shadow-soft sm:p-6">
+    <section id="razshirenie" className="scroll-mt-24 rounded-card bg-paper p-5 shadow-soft sm:p-6">
       <span id={KEY_ID} data-key={token} hidden suppressHydrationWarning />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
@@ -80,6 +80,9 @@ export function FbExtensionCard({ token, latest }: { token: string; latest: stri
             </li>
             <li>Заявките излизат в списъка с постове на тази страница. Коментар, който вече е прочетен, не се добавя втори път.</li>
             <li>Ако в поста има линк към продукта в сайта, продуктът се разпознава сам. Иначе се избира от страницата на поста.</li>
+            <li>
+              „Публикувай в групата“ при продукт: разширението отваря групата в малък прозорец, пише поста със снимката, цената и линка и натиска „Публикуване“. Трябва версия 1.7.0 или по-нова.
+            </li>
           </ul>
         </details>
       </div>

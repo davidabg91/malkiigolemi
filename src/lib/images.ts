@@ -112,6 +112,44 @@ export async function tidyStoredPhoto(url: string): Promise<string> {
   }
 }
 
+/**
+ * The bytes of a product photo the shop keeps: an admin upload, a Vercel Blob file or a file in /public.
+ * Anything else (an outside address, a typo) gives null.
+ */
+export async function productPhotoBytes(src: string): Promise<Buffer | null> {
+  try {
+    const local = src.match(LOCAL_URL)?.[1];
+    if (local) return await readFile(path.join(LOCAL_DIR, local));
+    if (BLOB_URL.test(src)) {
+      const res = await fetch(src);
+      return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
+    }
+    if (/^\/[\w.-]+\.(png|jpe?g|webp|avif)$/i.test(src)) return await readFile(path.join(process.cwd(), "public", src.slice(1)));
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A product photo as a JPEG for places that may not take WebP or a see-through PNG (a post in the Facebook group):
+ * at most `side` pixels on its longer side, a cut-out laid on white.
+ */
+export async function productPhotoJpeg(src: string, side = 1600): Promise<Buffer | null> {
+  const bytes = await productPhotoBytes(src);
+  if (!bytes) return null;
+  try {
+    return await sharp(bytes)
+      .rotate()
+      .resize({ width: side, height: side, fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 88, mozjpeg: true })
+      .toBuffer();
+  } catch {
+    return null;
+  }
+}
+
 /** Deletes a photo previously returned by saveImage. Anything else (external URLs, typos) is left alone. */
 export async function removeImage(url: string | null) {
   if (!url) return;

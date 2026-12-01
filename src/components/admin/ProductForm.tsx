@@ -40,6 +40,8 @@ type Props = {
   /** The couriers switched on in Админ → Куриери, which a product can ship free with. */
   couriers: CourierId[];
   returnUrl?: string;
+  /** A new product: whether „Публикувай в групата във Facebook“ starts ticked (Админ → От Facebook). */
+  shareDefault?: boolean;
 };
 
 /**
@@ -51,7 +53,7 @@ export function ProductForm({ version, ...props }: Props & { version: string }) 
   return <ProductFields key={key} {...props} fresh={fresh} />;
 }
 
-function ProductFields({ product, brands, categories, couriers, returnUrl, fresh }: Props & { fresh: FreshForm }) {
+function ProductFields({ product, brands, categories, couriers, returnUrl, shareDefault = false, fresh }: Props & { fresh: FreshForm }) {
   // Per-form id prefix: the new and edit pages can both stay mounted (hidden) after navigating.
   const uid = useId();
   const [state, action, pending] = useActionState(async (prev: AdminFormState, formData: FormData) => {
@@ -333,6 +335,8 @@ function ProductFields({ product, brands, categories, couriers, returnUrl, fresh
           {check("active", "Показвай в магазина", "Изключи, за да скриеш временно.", product?.active ?? true)}
           {check("isNew", "Нов продукт", "Етикет „Ново“ и страница „Нови“.", product?.isNew ?? false)}
           {check("isFeatured", "Препоръчан", "По-напред в списъците и началната страница.", product?.isFeatured ?? false)}
+          {!product &&
+            check("fbShare", "Публикувай в групата във Facebook", "Разширението пуска пост със снимката, описанието, цената и линка, ако продуктът е показан в магазина.", shareDefault)}
         </Group>
       </div>
 
