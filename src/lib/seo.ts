@@ -23,7 +23,7 @@ export function absoluteUrl(path: string) {
 
 /** The product's photo as an absolute address, or its share card when it has no photo of its own. */
 export function productImageUrl(p: { slug: string; image: string | null }) {
-  return p.image ? absoluteUrl(p.image) : absoluteUrl(`/produkt/${p.slug}/opengraph-image`);
+  return p.image ? absoluteUrl(p.image) : absoluteUrl(`/produkt/${p.slug}/karta.png`);
 }
 
 /** "Име Марка 500 г": what people type into a search box. */
