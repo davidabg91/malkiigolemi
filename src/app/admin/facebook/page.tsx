@@ -571,9 +571,10 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                         </span>
                       </p>
                       <p className="mt-0.5 text-ink-soft">
-                        {plural(r.visited, "пост", "поста")}
+                        {r.seen > 0 ? `Видя ${plural(r.seen, "пост", "поста")} в групата, отвори ${r.visited}` : plural(r.visited, "пост", "поста")}
                         {r.failed > 0 && <span className="font-semibold text-tomato"> ({r.failed} {r.failed === 1 ? "не се отвори" : "не се отвориха"})</span>} · {plural(r.added, "нова заявка", "нови заявки")} · {r.ordered} в поръчки
                         {r.replied > 0 && ` · ${plural(r.replied, "отговор", "отговора")}`}
+                        {r.unchanged > 0 && ` · ${r.unchanged} без нови коментари`}
                         {r.skippedOld > 0 && ` · ${plural(r.skippedOld, "пост извън датите подминат", "поста извън датите подминати")}`}
                       </p>
                       {problem && <p className="mt-0.5 font-medium text-tomato">{problem}</p>}

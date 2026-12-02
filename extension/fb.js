@@ -29,6 +29,11 @@
   /** Why the automatic answers stopped. */
   const explainReply = (problem) =>
     problem === "no-button" ? "Отговорите спряха: с този профил не може да се отговаря под коментарите." : "Отговорите спряха: Facebook не прие отговора. Опитай пак по-късно.";
+  /** Why the walk down the group did not get as far back as it should have. */
+  const explainScan = (problem) =>
+    problem === "no-sort"
+      ? "Групата не се подреди по „Нови публикации“, затова може да не съм стигнал до всички постове от периода. Пусни събирането пак."
+      : "Не стигнах до най-старите постове от периода (Facebook спря да зарежда групата). Пусни събирането пак.";
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   /** Set by "Спри": whatever is being read or answered at that moment is dropped and the tab stays where it is. */
@@ -241,9 +246,11 @@
     const s = crawl.summary;
     const title = crawl.stopped ? "Събирането е спряно" : "Готово";
     const found = s.added > 0 ? `${plural(s.added, "нова заявка", "нови заявки")} от ${plural(s.withNew, "пост", "поста")}${s.ordered > 0 ? `, ${s.ordered} добавени в поръчки` : ""}.` : "Няма нови заявки.";
-    const rest = ` Прегледани ${plural(s.visited, "пост", "поста")}${s.failed > 0 ? `, ${s.failed} ${s.failed === 1 ? "не се отвори" : "не се отвориха"}` : ""}${s.old > 0 ? `, ${plural(s.old, "стар пост пропуснат", "стари поста пропуснати")}` : ""}.`;
+    const seen = s.seen > 0 ? ` В групата видях ${plural(s.seen, "пост", "поста")}${s.unchanged > 0 ? ` (${s.unchanged} без нови коментари)` : ""}.` : "";
+    const rest = ` Отворени ${plural(s.visited, "пост", "поста")}${s.failed > 0 ? `, ${s.failed} ${s.failed === 1 ? "не се отвори" : "не се отвориха"}` : ""}${s.old > 0 ? `, ${plural(s.old, "пост извън датите пропуснат", "поста извън датите пропуснати")}` : ""}.`;
+    const short = s.scanProblem ? ` ${explainScan(s.scanProblem)}` : "";
     const answered = `${s.replied > 0 ? ` Отговорено под ${plural(s.replied, "коментар", "коментара")}.` : ""}${s.replyProblem ? ` ${explainReply(s.replyProblem)}` : ""}`;
-    showBar(title, found + rest + answered, { link: crawl.adminUrl, button: "Затвори", onButton: () => (bar.hidden = true) });
+    showBar(title, found + seen + rest + short + answered, { link: crawl.adminUrl, button: "Затвори", onButton: () => (bar.hidden = true) });
   }
 
   async function stop() {
@@ -276,9 +283,21 @@
     const keep = auto ? "Прозорецът се затваря сам." : "Остави този раздел отворен и на преден план.";
 
     if (crawl.stage === "scan") {
-      showBar(heading, "Гледам кои постове в групата имат коментари…", { onButton: stop });
-      const posts = await globalThis.mgScrape.scanFeed(({ count }) => (barText.textContent = `Гледам кои постове в групата имат коментари… ${count}`));
-      return advance(await send({ type: "scanned", posts }));
+      const looking = "Минавам през постовете в групата, от най-новите назад";
+      showBar(heading, `${looking}…`, { onButton: stop });
+      let beat = Date.now();
+      const scan = await globalThis.mgScrape.scanFeed(({ count, stamp }) => {
+        barText.textContent = `${looking}: ${count}${stamp ? `, стигнах до „${stamp}“` : ""}. ${keep}`;
+        // The extension takes a run that says nothing for a long while as stuck.
+        if (Date.now() - beat > 60000) {
+          beat = Date.now();
+          send({ type: "scanning", count });
+        }
+        // "Спри" ends the walk too.
+        return !stopped;
+      }, crawl.scanTo);
+      if (stopped) return;
+      return advance(await send({ type: "scanned", ...scan }));
     }
 
     const here = globalThis.mgScrape.postInAddress();

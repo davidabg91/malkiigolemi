@@ -1,5 +1,5 @@
 import { revalidateTag } from "next/cache";
-import { fbIngestSchema, ingestFbPost, isFbExtensionRequest } from "@/lib/fb-ingest";
+import { fbIngestSchema, ingestFbPost, isFbExtensionRequest, noteFbRead } from "@/lib/fb-ingest";
 import { CATALOG_TAG } from "@/lib/queries";
 
 /**
@@ -18,6 +18,8 @@ export async function POST(request: Request) {
   if (!parsed.success) return Response.json({ ok: false, error: "bad request", issues: parsed.error.issues.slice(0, 5) }, { status: 400 });
   try {
     const result = await ingestFbPost(parsed.data);
+    // Read in full by a run through the group: the next run opens it again only when its comments change.
+    if (parsed.data.fbComments !== undefined && !result.old) await noteFbRead(parsed.data.fbId, parsed.data.fbComments, parsed.data.comments.length);
     // Claims that went straight into an order took stock: the shop's pages show the new numbers.
     if (result.stockChanged) revalidateTag(CATALOG_TAG, "max");
     return Response.json({ ok: true, ...result, adminPath: result.postId ? `/admin/facebook/${result.postId}` : "/admin/facebook" });
