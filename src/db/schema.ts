@@ -494,6 +494,9 @@ export const fbRuns = sqliteTable(
     replied: integer("replied").notNull().default(0),
     /** Posts met in the group but left alone because they are from before the day collecting starts. */
     skippedOld: integer("skipped_old").notNull().default(0),
+    /** Posts the walk down the group's feed met, and how many of them were not opened: no new comments since the last reading. */
+    seen: integer("seen").notNull().default(0),
+    unchanged: integer("unchanged").notNull().default(0),
     /** Ended early: "Спри", the tab was closed, or the run got stuck. */
     stopped: integer("stopped", { mode: "boolean" }).notNull().default(false),
     /** What went wrong, in the extension's short words ("stuck", "offline", "no-button", …). */
@@ -503,6 +506,17 @@ export const fbRuns = sqliteTable(
   },
   (t) => [index("fb_runs_finished_idx").on(t.finishedAt)],
 );
+
+/**
+ * How many comments Facebook showed under a post of the group when the extension last read it in full, for every
+ * post it read (also the ones without a row in fb_posts). A post whose count in the group's feed is still the same
+ * has nothing new and is not opened again; one never read, or with another count, is.
+ */
+export const fbReads = sqliteTable("fb_reads", {
+  fbId: text("fb_id").primaryKey(),
+  comments: integer("comments").notNull(),
+  readAt: integer("read_at", { mode: "timestamp" }).notNull(),
+});
 
 /**
  * pending: waits for the browser extension; posting: the extension pressed "Публикуване" and has not said how it

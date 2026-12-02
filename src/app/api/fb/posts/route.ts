@@ -1,7 +1,7 @@
 import { and, gte, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { fbPosts } from "@/db/schema";
-import { FB_COLLECT_DAYS, isFbExtensionRequest } from "@/lib/fb-ingest";
+import { FB_COLLECT_DAYS, fbScanDepth, isFbExtensionRequest } from "@/lib/fb-ingest";
 import { getFbOrderSettings } from "@/lib/fb-orders";
 import { inPeriods, periodBounds } from "@/lib/fb-since";
 import { site } from "@/lib/site";
@@ -24,8 +24,10 @@ export async function GET(request: Request) {
   ]);
   const isOld = (p: (typeof followed)[number]) => !inPeriods((p.postedAt ?? p.createdAt).getTime(), bounds);
   const open = followed.filter((p) => !isOld(p)).map((p) => ({ fbId: p.fbId, url: p.url }));
+  // How far down the group's feed the walk must go (milliseconds): see fbScanDepth.
+  const scanTo = await fbScanDepth(new URL(request.url).searchParams.get("run") === "auto");
   return Response.json(
-    { ok: true, group: site.facebookUrl, open, closed: [...closed.map((p) => p.fbId), ...followed.filter(isOld).map((p) => p.fbId)] },
+    { ok: true, group: site.facebookUrl, open, closed: [...closed.map((p) => p.fbId), ...followed.filter(isOld).map((p) => p.fbId)], scanTo },
     { headers: { "Cache-Control": "private, no-store" } },
   );
 }

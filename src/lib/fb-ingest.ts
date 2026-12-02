@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, asc, eq, inArray, isNotNull, isNull, like } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { fbClaims, fbPosts, products } from "@/db/schema";
+import { fbClaims, fbPosts, fbReads, products } from "@/db/schema";
 import { fbContactKey } from "./fb-contacts";
 import { autoOrderClaims, getFbOrderSettings, postHasPrice, refreshPostLines } from "./fb-orders";
 import { choiceIn, quantityOf, statedInPost } from "./fb-parse";
@@ -53,6 +53,11 @@ export const fbIngestSchema = z.object({
    * button. Extensions from before this was sent leave it out; they are treated like a run through the group.
    */
   crawl: z.boolean().optional(),
+  /**
+   * How many comments the group's feed showed under the post just before it was opened (a run through the group
+   * sends it from version 1.8.0 on; null when the feed did not say exactly). See noteFbRead.
+   */
+  fbComments: z.number().int().min(-1).max(1000000).nullable().optional(),
   /** Links found in the post, already unwrapped from Facebook's redirect. */
   links: z.array(z.string().max(600)).max(30).default([]),
   comments: z
@@ -218,24 +223,54 @@ function postedSpan(input: FbIngest, now = Date.now()): Span | null {
 /** A moment the site already keeps for a post. */
 const kept = (at: Date): Span => ({ earliest: at.getTime(), latest: at.getTime() });
 
-type FoundPost = { fbId: string; url: string; stamp?: string };
+type FoundPost = { fbId: string; url: string; stamp?: string; comments?: number | null };
+
+/** What the extension sends as a post's number of comments when the admin turned commenting off under it. */
+export const FB_COMMENTS_OFF = -1;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * What "collect from all posts" should open: the posts the extension met in the group plus the ones the site is
- * still collecting from, without the stopped ones and without the ones published outside the days collecting covers.
- * A post is judged once, by the date it showed the first time; `old` counts the ones left out for their date.
+ * How far back the extension walks down the group's feed (newest posts first) before it may stop: to the first
+ * day of the earliest period, so no post of a period is left unseen. A run started by itself only goes back as far
+ * as posts are followed (FB_COLLECT_DAYS), because it comes every half hour or so; one started by hand goes all the
+ * way. Without periods every post counts, and both go back FB_COLLECT_DAYS.
  */
-export async function fbQueue(found: FoundPost[]): Promise<{ queue: { fbId: string; url: string }[]; old: number }> {
+export async function fbScanDepth(auto: boolean, now = Date.now()) {
+  const bounds = periodBounds((await getFbOrderSettings()).periods);
+  const followed = now - FB_COLLECT_DAYS * DAY_MS;
+  if (bounds.length === 0) return followed;
+  const first = Math.min(...bounds.map((b) => b.start));
+  return auto ? Math.max(first, followed) : first;
+}
+
+/**
+ * What "collect from all posts" should open: the posts the extension met in the group, without the stopped ones,
+ * the ones published outside the days collecting covers, and the ones with nothing new to read (as many comments
+ * as when they were last read in full, see fbReads). A post is judged by the date it showed the first time; `old`
+ * counts the ones left out for their date, `unchanged` the ones left out for having no new comments.
+ * When the walk down the feed did not get as far as it should (`complete` false, or an extension from before it
+ * walked the whole feed), the posts the site still follows are added as well, in case they were further down.
+ */
+export async function fbQueue(found: FoundPost[], complete = false): Promise<{ queue: { fbId: string; url: string; comments: number | null }[]; old: number; unchanged: number }> {
   const now = Date.now();
   const bounds = periodBounds((await getFbOrderSettings()).periods);
   const known = await db.select().from(fbPosts).where(isNotNull(fbPosts.fbId));
   const byId = new Map(known.map((p) => [p.fbId as string, p]));
-  const collectFrom = now - FB_COLLECT_DAYS * 24 * 60 * 60 * 1000;
-  const queue = new Map<string, { fbId: string; url: string }>();
+  const ids = [...new Set(found.map((f) => f.fbId))];
+  const reads = new Map<string, number>();
+  for (let i = 0; i < ids.length; i += 400) {
+    for (const r of await db.select().from(fbReads).where(inArray(fbReads.fbId, ids.slice(i, i + 400)))) reads.set(r.fbId, r.comments);
+  }
+  const collectFrom = now - FB_COLLECT_DAYS * DAY_MS;
+  const queue = new Map<string, { fbId: string; url: string; comments: number | null }>();
+  const seen = new Set<string>();
   let old = 0;
+  let unchanged = 0;
 
   for (const f of found) {
-    if (queue.has(f.fbId)) continue;
+    if (seen.has(f.fbId)) continue;
+    seen.add(f.fbId);
     const row = byId.get(f.fbId);
     if (row?.closedAt) continue;
     // A post the site knows keeps the date it was given first; one read before dates were kept counts from when the site met it.
@@ -246,15 +281,39 @@ export async function fbQueue(found: FoundPost[]): Promise<{ queue: { fbId: stri
       old++;
       continue;
     }
-    queue.set(f.fbId, { fbId: f.fbId, url: f.url });
+    const comments = f.comments ?? null;
+    // Read in full before, and Facebook counts the same comments under it now.
+    if (comments !== null && reads.get(f.fbId) === comments) {
+      unchanged++;
+      continue;
+    }
+    queue.set(f.fbId, { fbId: f.fbId, url: f.url, comments });
   }
-  // Posts the site still follows that the first screens of the group did not show this time.
-  for (const row of known) {
-    if (!row.fbId || !row.url || row.closedAt || queue.has(row.fbId) || row.createdAt.getTime() < collectFrom) continue;
-    if (!inPeriods((row.postedAt ?? row.createdAt).getTime(), bounds)) continue;
-    queue.set(row.fbId, { fbId: row.fbId, url: row.url });
+  if (!complete) {
+    for (const row of known) {
+      if (!row.fbId || !row.url || row.closedAt || seen.has(row.fbId) || row.createdAt.getTime() < collectFrom) continue;
+      if (!inPeriods((row.postedAt ?? row.createdAt).getTime(), bounds)) continue;
+      queue.set(row.fbId, { fbId: row.fbId, url: row.url, comments: null });
+    }
   }
-  return { queue: [...queue.values()], old };
+  return { queue: [...queue.values()], old, unchanged };
+}
+
+/**
+ * A post was read in full: remember how many comments Facebook showed under it in the feed just before, so the
+ * next walk opens it again only when that number changes. Not when the reading found more comments than that
+ * number (the number was off, or comments came in meanwhile): then it is opened again next time.
+ * FB_COMMENTS_OFF (-1) is a post the admin turned commenting off under: nothing new can come while it stays so.
+ */
+export async function noteFbRead(fbId: string, comments: number | null | undefined, read: number) {
+  if (comments == null || (comments !== FB_COMMENTS_OFF && read > comments)) {
+    await db.delete(fbReads).where(eq(fbReads.fbId, fbId));
+    return;
+  }
+  await db
+    .insert(fbReads)
+    .values({ fbId, comments, readAt: new Date() })
+    .onConflictDoUpdate({ target: fbReads.fbId, set: { comments, readAt: new Date() } });
 }
 
 export async function ingestFbPost(input: FbIngest): Promise<FbIngestResult> {

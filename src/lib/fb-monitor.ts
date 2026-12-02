@@ -32,13 +32,16 @@ export const fbReportSchema = z.object({
       kind: z.enum(["auto", "manual", "post"]),
       startedAt: z.number(),
       finishedAt: z.number(),
-      visited: z.number().int().min(0).max(1000),
-      failed: z.number().int().min(0).max(1000),
+      visited: z.number().int().min(0).max(100000),
+      failed: z.number().int().min(0).max(100000),
       added: z.number().int().min(0).max(100000),
       ordered: z.number().int().min(0).max(100000),
       replied: z.number().int().min(0).max(100000),
       /** Posts left alone because they are from before the day collecting starts. */
-      skippedOld: z.number().int().min(0).max(1000).default(0),
+      skippedOld: z.number().int().min(0).max(100000).default(0),
+      /** Posts the walk down the group met, and the ones of them without new comments (version 1.8.0 on). */
+      seen: z.number().int().min(0).max(100000).default(0),
+      unchanged: z.number().int().min(0).max(100000).default(0),
       stopped: z.boolean(),
       problem: z.string().max(60).nullable(),
     })
@@ -81,6 +84,8 @@ export async function saveFbReport(report: FbReport) {
       ordered: r.ordered,
       replied: r.replied,
       skippedOld: r.skippedOld,
+      seen: r.seen,
+      unchanged: r.unchanged,
       stopped: r.stopped,
       problem: r.problem,
       version: report.state?.version ?? null,
@@ -106,6 +111,9 @@ const RUN_PROBLEMS: Record<string, string> = {
   unauthorized: "Сайтът не прие ключа на разширението. Отвори тази страница в Chrome с разширението, за да се свърже отново.",
   "no-button": "Отговорите под коментарите спряха: с този профил не може да се отговаря в групата.",
   "not-sent": "Отговорите под коментарите спряха: Facebook не прие отговора. Може временно да е ограничил профила.",
+  "scan-short": "Последното събиране не стигна до най-старите постове от периода: Facebook спря да зарежда групата. Пусни го пак, за да не остане пропуснат пост.",
+  "no-sort": "При последното събиране групата не се подреди по „Нови публикации“, затова може да не е видяло всички постове от периода. Пусни го пак.",
+  "no-feed": "При последното събиране страницата на групата не се отвори. Провери дали в този Chrome си влязъл във Facebook.",
 };
 export const runProblem = (problem: string | null) => (problem ? (RUN_PROBLEMS[problem] ?? `Последното събиране спря с грешка (${problem}).`) : null);
 

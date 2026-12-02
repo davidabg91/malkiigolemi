@@ -26,6 +26,16 @@
  *     Closing the box keeps what was in it until the page reloads (checked 2026-12-01, nothing was published)
  *   - while the page is hidden (another tab in front, the window covered or minimised) scrolling loads nothing more:
  *     the group's feed stopped growing the moment its tab went to the background
+ *   - the group's feed ([role="feed"]) starts with a sort button ("сортиране на канала с групи по" + the current
+ *     order); its menu holds [role="menuitemradio"] "Най-уместните", "Скорошна дейност", "Нови публикации" with
+ *     aria-checked. The default is "Скорошна дейност": posts with the newest comments first, so a post nobody wrote
+ *     under lately sinks far down. ?sorting_setting=CHRONOLOGICAL opens the group with "Нови публикации" (checked
+ *     2026-12-02): every post in the order it was published, newest first
+ *   - the feed fills in only the posts near the screen (about a screen above and two below); the others stay as
+ *     empty boxes of the same height, so the feed is read a little at a time while scrolling
+ *   - under every post in the feed a button is labelled "Коментирайте публикацията на <име>, 41 коментара" (no number:
+ *     none yet; on some posts "Коментар за публикацията на <име>, 1 коментар"); a post the admin closed has no such
+ *     button but the line "Администратор изключи коментирането за тази публикация."
  */
 (() => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -551,29 +561,186 @@
     return found ?? null;
   }
 
-  /** Scrolls the group's feed a few screens and returns the posts it met, newest activity first. */
-  async function scanFeed(onProgress, limit = 30) {
+  /* ---------- walking the group's feed ---------- */
+
+  const HOUR = 3600000;
+  const UNIT_HOURS = { с: 0, сек: 0, s: 0, м: 1 / 60, мин: 1 / 60, m: 1 / 60, ч: 1, h: 1, д: 24, d: 24, седм: 168, w: 168, г: 8760, y: 8760 };
+  const MONTHS = {
+    януари: 0, февруари: 1, март: 2, април: 3, май: 4, юни: 5, юли: 6, август: 7, септември: 8, октомври: 9, ноември: 10, декември: 11,
+    яну: 0, фев: 1, мар: 2, апр: 3, авг: 7, сеп: 8, септ: 8, окт: 9, ное: 10, ноем: 10, дек: 11,
+    january: 0, february: 1, march: 2, april: 3, may: 4, june: 5, july: 6, august: 7, september: 8, october: 9, november: 10, december: 11,
+    jan: 0, feb: 1, mar: 2, apr: 3, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11,
+  };
+
+  /**
+   * The latest moment a post can have been published, from the date Facebook shows next to it ("16 ч", "3 д",
+   * "Вчера в 10:30", "14 ноември", "14 ноември 2025 г."); null when the text is not understood. The site reads the
+   * same dates for itself (lib/fb-since.ts); here they only tell when the walk down the feed has gone far enough.
+   */
+  function stampLatest(stamp, now = Date.now()) {
+    const s = (stamp ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+    if (!s) return null;
+    if (/^(току-що|сега|just now|now)$/.test(s)) return now;
+    const ago = s.match(/^(\d{1,3}) ?([a-zа-я]+)\.?$/);
+    if (ago) return ago[2] in UNIT_HOURS ? now - Number(ago[1]) * UNIT_HOURS[ago[2]] * HOUR : null;
+    if (/^(вчера|yesterday)/.test(s)) return now;
+    const dayFirst = s.match(/^(\d{1,2})\.? ([a-zа-я]+)\.?,?(?: (\d{4}))?/);
+    const monthFirst = s.match(/^([a-zа-я]+)\.? (\d{1,2})(?:,? (\d{4}))?/);
+    const day = dayFirst ? Number(dayFirst[1]) : monthFirst ? Number(monthFirst[2]) : null;
+    const month = MONTHS[dayFirst ? dayFirst[2] : monthFirst ? monthFirst[1] : ""];
+    if (day == null || month == null || day < 1 || day > 31) return null;
+    const typed = dayFirst?.[3] ?? monthFirst?.[3];
+    let year = typed ? Number(typed) : new Date(now).getFullYear();
+    // Without a year it is the latest such day that is not in the future.
+    if (!typed && new Date(year, month, day).getTime() > now) year -= 1;
+    // The last moment of that day on this computer (in Bulgaria, like the shop).
+    return Math.min(new Date(year, month, day + 1).getTime() - 1, now);
+  }
+
+  // The button at the top of the feed says how it is sorted ("сортиране на канала с групи по" + "Нови публикации");
+  // its menu offers "Най-уместните", "Скорошна дейност" and "Нови публикации" as [role="menuitemradio"].
+  const NEWEST = /(нови публикации|new posts)/i;
+  // Under every post in the feed: a button labelled "Коментирайте публикацията на <име>, 6 коментара", on some
+  // posts "Коментар за публикацията на <име>, 1 коментар" (a comment itself is "Коментар от <име>").
+  const COMMENT_ON = /^(коментирайте публикацията|коментар за публикацията|comment on|leave a comment)/i;
+
+  // Not any menu button in the feed: every post has one too ("Действия за тази публикация").
+  const sortButton = (feed) => [...feed.querySelectorAll('[role="button"][aria-haspopup]')].find((b) => /(сортиране|sort)/i.test(text(b)));
+  const sortedNewest = (feed) => NEWEST.test(text(sortButton(feed)));
+
+  /**
+   * Makes the feed list the newest posts first. The address the extension opens asks for it
+   * (?sorting_setting=CHRONOLOGICAL); when Facebook ignored that, the sort button's menu is used. False when neither
+   * worked: then the posts come in the order of their last comment, and an older post may never be reached.
+   */
+  async function newestFirst() {
+    const feed = () => document.querySelector('[role="feed"]');
+    if (feed() && sortedNewest(feed())) return true;
+    const button = feed() && sortButton(feed());
+    if (!button) return false;
+    button.click();
+    const item = await waitFor(() => [...document.querySelectorAll('[role="menuitemradio"]')].find((i) => NEWEST.test(text(i))), 5000);
+    if (!item) {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      return false;
+    }
+    if (item.getAttribute("aria-checked") !== "true") item.click();
+    else document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    // The feed is built again in the new order.
+    return Boolean(await waitFor(() => feed() && sortedNewest(feed()) && feed().querySelector('a[href*="/posts/"], a[href*="/permalink/"]'), 15000, 500));
+  }
+
+  // A post the admin closed has no comment button but a line "Администратор изключи коментирането за тази публикация."
+  const COMMENTS_OFF = /(изключи(ха)? коментирането|коментирането е изключено|turned off commenting)/i;
+
+  /**
+   * How many comments the post in this box of the feed has, as its comment button says ("…, 6 коментара"; no number
+   * is none); -1 when the admin turned commenting off (nothing new can come under it); null when it does not say exactly.
+   */
+  function commentCount(box) {
+    for (const el of box.querySelectorAll("[aria-label]")) {
+      const label = el.getAttribute("aria-label") ?? "";
+      if (!COMMENT_ON.test(label)) continue;
+      // "1,2 хил. коментара" is not an exact number.
+      if (/\d[.,]\d|хил|\bk\b/i.test(label)) return null;
+      const m = label.match(/(\d+)\s*(коментар|comment)/i);
+      return m ? Number(m[1]) : 0;
+    }
+    return COMMENTS_OFF.test(text(box)) ? -1 : null;
+  }
+
+  /** The post in one box of the feed while it is filled in: its number, its address, its date and its comments. */
+  function feedPost(box) {
+    let post = null;
+    for (const a of box.querySelectorAll('a[href*="/posts/"], a[href*="/permalink/"]')) {
+      const url = new URL(a.href, location.href);
+      const m = url.pathname.match(POST_URL);
+      if (!m || url.searchParams.has("comment_id") || a.closest('[role="article"][aria-label]')?.matches(COMMENT_ARTICLE)) continue;
+      // The post's own date is the first link to it ("16 ч", "3 д", "14 ноември"); a shared post's links come later.
+      const stamp = STAMP.test(text(a)) ? text(a).slice(0, 80) : "";
+      if (!post) post = { fbId: m[2], url: `https://www.facebook.com/groups/${m[1]}/posts/${m[2]}/`, stamp };
+      else if (!post.stamp && stamp && m[2] === post.fbId) post.stamp = stamp;
+      if (post.stamp) break;
+    }
+    if (post) post.comments = commentCount(box);
+    return post;
+  }
+
+  /** How far one walk down the feed may go at most: a run that hits it says the walk is not complete. */
+  const SCAN_MAX_MS = 40 * 60000;
+  const SCAN_MAX_POSTS = 3000;
+  /** Posts in a row published before the day the walk must reach: then it has gone far enough. */
+  const SCAN_OLDER_IN_A_ROW = 4;
+  /** Steps in a row in which nothing more loaded at the bottom of the feed: the group ends there, or Facebook stopped. */
+  const SCAN_STALL_STEPS = 40;
+
+  /**
+   * Walks down the group's feed, newest posts first, until it meets posts published before `until` (milliseconds;
+   * a day earlier, for safety) and returns every post it met: its number, address, date and comments.
+   * Facebook fills in only the posts near the screen (the rest stay empty boxes), so the feed is read a little less
+   * than a screen at a time. `complete` is false when the walk stopped before it got that far (the feed would not
+   * sort, Facebook stopped loading, or the limits above): then posts further down may be missing.
+   */
+  async function scanFeed(onProgress, until = null) {
     await gate();
-    const feed = await waitFor(() => document.querySelector('[role="feed"]'), 15000);
-    if (!feed) return [];
+    if (!(await waitFor(() => document.querySelector('[role="feed"]'), 20000))) return { posts: [], complete: false, problem: "no-feed" };
+    const sorted = await newestFirst();
+    const reach = until == null ? null : until - 24 * HOUR;
     const found = new Map();
-    for (let i = 0; i < 12 && found.size < limit; i++) {
+    const started = Date.now();
+    let older = 0;
+    let still = 0;
+    let lastStamp = "";
+    let end = null;
+    while (!end) {
       await gate();
-      for (const a of feed.querySelectorAll('a[href*="/posts/"], a[href*="/permalink/"]')) {
-        const url = new URL(a.href, location.href);
-        const m = url.pathname.match(POST_URL);
-        if (!m) continue;
-        if (!found.has(m[2])) found.set(m[2], { fbId: m[2], url: `https://www.facebook.com/groups/${m[1]}/posts/${m[2]}/`, stamp: "" });
-        // The post's own date is the link to it that is not a comment's ("16 ч", "3 д", "14 ноември").
-        const post = found.get(m[2]);
-        if (!post.stamp && !url.searchParams.has("comment_id") && !a.closest('[role="article"][aria-label]')?.matches(COMMENT_ARTICLE) && STAMP.test(text(a))) post.stamp = text(a).slice(0, 80);
+      const feed = document.querySelector('[role="feed"]');
+      if (!feed) {
+        end = "no-feed";
+        break;
       }
-      onProgress?.({ count: found.size });
-      window.scrollBy(0, window.innerHeight * 2.5);
-      await sleep(1300);
+      // Boxes in the order of the feed: newest first.
+      for (const box of feed.children) {
+        const post = feedPost(box);
+        if (!post) continue;
+        const had = found.get(post.fbId);
+        if (had) {
+          // Met first while it was still filling in: what it shows now.
+          if (had.comments == null) had.comments = post.comments;
+          continue;
+        }
+        found.set(post.fbId, post);
+        if (post.stamp) lastStamp = post.stamp;
+        const latest = stampLatest(post.stamp);
+        if (latest == null) continue;
+        older = reach != null && latest < reach ? older + 1 : 0;
+      }
+      // The page may call the walk off ("Спри") by answering false.
+      if (onProgress?.({ count: found.size, stamp: lastStamp }) === false) end = "stopped";
+      else if (reach != null && older >= SCAN_OLDER_IN_A_ROW) end = "reached";
+      else if (found.size >= SCAN_MAX_POSTS || Date.now() - started > SCAN_MAX_MS) end = "limit";
+      if (end) break;
+
+      const before = document.documentElement.scrollHeight;
+      const atBottom = window.scrollY + window.innerHeight >= before - 50;
+      window.scrollBy(0, Math.round(window.innerHeight * 0.8));
+      await sleep(900);
+      if (atBottom && document.documentElement.scrollHeight <= before) {
+        still += 1;
+        // Facebook loads more when the end of the feed comes into view: back up a little and come down again.
+        if (still % 5 === 0) {
+          window.scrollBy(0, -window.innerHeight);
+          await sleep(600);
+          window.scrollTo(0, document.documentElement.scrollHeight);
+        }
+        if (still >= SCAN_STALL_STEPS) end = "stalled";
+      } else {
+        still = 0;
+      }
     }
     window.scrollTo(0, 0);
-    return [...found.values()].slice(0, limit);
+    const complete = sorted && end === "reached";
+    return { posts: [...found.values()], complete, problem: complete ? null : !sorted ? "no-sort" : end === "limit" || end === "stalled" ? "scan-short" : end };
   }
 
   globalThis.mgScrape = { collect, reply, message, publish, scanFeed, postRoot, postInAddress };

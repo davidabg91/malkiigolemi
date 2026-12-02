@@ -5,9 +5,11 @@
  *
  * Kept in chrome.storage.local:
  *   conn   { api, token }   the site and the key it gave us (site.js, from Админ → От Facebook)
- *   crawl  { tabId, windowId, auto, stage: "scan" | "posts" | "done", group, queue, skippedOld, index, results,
- *            stopped, replied, replyProblem }   replied / replyProblem: automatic answers left in this run, and
- *            why they stopped; auto / windowId: the run started by itself, in a window of its own
+ *   crawl  { tabId, windowId, auto, stage: "scan" | "posts" | "done", group, scanTo, queue, skippedOld, seen,
+ *            unchanged, scanProblem, index, results, stopped, replied, replyProblem }   replied / replyProblem:
+ *            automatic answers left in this run, and why they stopped; auto / windowId: the run started by itself,
+ *            in a window of its own; scanTo: how far back the walk down the group must go; seen / unchanged: posts
+ *            it met, and the ones without new comments (not opened); queue items carry the comments the feed showed
  *   auto   { enabled, min, max, from, to, awake }   automatic collecting: every min–max minutes (a different number
  *            each time), between these hours of the day, keeping the screen on meanwhile
  *   autoError { at, error }   why the last automatic run could not start
@@ -20,13 +22,34 @@
  *   shareUnreported [{ id, outcome, postUrl, detail }]   how posts ended, not told to the site yet
  */
 
-const MAX_POSTS = 40;
+/**
+ * At most this many posts are opened in one run. Only posts with new comments are opened (the site leaves out the
+ * rest), so it is reached only by the first run over a long period; the posts left over are opened by the next run.
+ */
+const MAX_POSTS = 400;
 
 const AUTO_ALARM = "auto-collect";
 const AUTO_WATCHDOG = "auto-watchdog";
 const AUTO_DEFAULT = { enabled: false, min: 20, max: 40, from: 8, to: 23, awake: true };
-/** An automatic run that is still going after this long is stuck (its window is covered, Facebook hangs): it is closed. */
-const AUTO_MAX_RUN_MS = 25 * 60000;
+/**
+ * An automatic run that moves on no further for this long is stuck (its window is covered, Facebook hangs): it is
+ * closed. Every post read and every minute of walking down the group moves the limit on, up to AUTO_MAX_RUN_MS.
+ */
+const AUTO_STUCK_MS = 15 * 60000;
+const AUTO_MAX_RUN_MS = 3 * 60 * 60000;
+
+/** The group's page with the newest posts first ("Нови публикации"), so a walk down it meets the posts in date order. */
+function groupNewestFirst(group) {
+  const url = new URL(group);
+  url.searchParams.set("sorting_setting", "CHRONOLOGICAL");
+  return url.href;
+}
+
+/** An automatic run made progress: it counts as stuck only if nothing more happens for AUTO_STUCK_MS. */
+async function armWatchdog(crawl) {
+  if (!crawl?.auto || crawl.stage === "done") return;
+  await chrome.alarms.create(AUTO_WATCHDOG, { when: Math.min(crawl.startedAt + AUTO_MAX_RUN_MS, Date.now() + AUTO_STUCK_MS) });
+}
 /** The window an automatic run works in. Wide enough for Facebook to lay the group out the way scrape.js knows it. */
 const AUTO_WINDOW = { width: 1040, height: 780 };
 
@@ -98,8 +121,10 @@ async function reportRun(crawl, problem = null) {
     ordered: total("ordered"),
     replied: crawl.replied ?? 0,
     skippedOld: (crawl.skippedOld ?? 0) + results.filter((r) => r.old).length,
+    seen: crawl.seen ?? 0,
+    unchanged: crawl.unchanged ?? 0,
     stopped: Boolean(crawl.stopped),
-    problem: problem ?? crawl.replyProblem ?? null,
+    problem: problem ?? crawl.scanProblem ?? crawl.replyProblem ?? null,
   });
 }
 
@@ -115,8 +140,13 @@ async function view(crawl) {
     index: crawl.index ?? 0,
     total: crawl.queue?.length ?? 0,
     current: crawl.stage === "posts" ? crawl.queue[crawl.index] : null,
+    /** How far back the walk down the group must go (milliseconds); see fbScanDepth in the site. */
+    scanTo: crawl.scanTo ?? null,
     adminUrl: conn ? `${conn.api}/admin/facebook` : null,
     summary: {
+      seen: crawl.seen ?? 0,
+      unchanged: crawl.unchanged ?? 0,
+      scanProblem: crawl.scanProblem ?? null,
       visited: results.length,
       failed: results.filter((r) => r.error).length,
       withNew: results.filter((r) => r.added > 0).length,
@@ -222,11 +252,11 @@ async function openWindow(url) {
 
 /** Starts a run by itself: the group in a window of its own. */
 async function startAuto() {
-  const list = await api("/api/fb/posts");
-  const win = await openWindow(list.group);
-  const startedAt = Date.now();
-  await store.set("crawl", { tabId: win.tabs[0].id, windowId: win.id, auto: true, stage: "scan", group: list.group, open: list.open, closed: list.closed, queue: [], index: 0, results: [], startedAt });
-  await chrome.alarms.create(AUTO_WATCHDOG, { when: startedAt + AUTO_MAX_RUN_MS });
+  const list = await api("/api/fb/posts?run=auto");
+  const win = await openWindow(groupNewestFirst(list.group));
+  const crawl = { tabId: win.tabs[0].id, windowId: win.id, auto: true, stage: "scan", group: list.group, scanTo: list.scanTo ?? null, open: list.open, closed: list.closed, queue: [], index: 0, results: [], startedAt: Date.now() };
+  await store.set("crawl", crawl);
+  await armWatchdog(crawl);
 }
 
 /** The alarm went off: start a run, unless one is under way or the hour is not allowed. The next alarm is set either way. */
@@ -602,26 +632,40 @@ const handlers = {
     }
     if ((await outboxTab(await store.get("outbox"))) || (await shareTab(await store.get("share")))) throw new Error("busy");
     const list = await api("/api/fb/posts");
-    const fresh = await chrome.tabs.create({ url: list.group, active: true });
-    await store.set("crawl", { tabId: fresh.id, stage: "scan", group: list.group, open: list.open, closed: list.closed, queue: [], index: 0, results: [], startedAt: Date.now() });
+    const fresh = await chrome.tabs.create({ url: groupNewestFirst(list.group), active: true });
+    await store.set("crawl", { tabId: fresh.id, stage: "scan", group: list.group, scanTo: list.scanTo ?? null, open: list.open, closed: list.closed, queue: [], index: 0, results: [], startedAt: Date.now() });
     return {};
   },
 
-  /** The group's page found these posts; add the ones the site is still collecting from, minus the stopped ones. */
-  async scanned({ posts }) {
+  /** Still walking down the group (a page says so every minute or so): an automatic run is not stuck. */
+  async scanning(_message, sender) {
+    const crawl = await store.get("crawl");
+    if (crawl && sender.tab && crawl.tabId === sender.tab.id && crawl.stage === "scan") await armWatchdog(crawl);
+    return {};
+  },
+
+  /**
+   * The walk down the group met these posts (with their dates and numbers of comments); `complete` says it got as
+   * far back as the site asked. The site answers which ones to open.
+   */
+  async scanned({ posts, complete, problem }) {
     const crawl = await store.get("crawl");
     if (!crawl || crawl.stage !== "scan") throw new Error("no-run");
-    // The site knows which posts are stopped and which are from before the day collecting starts.
-    const found = (posts ?? []).filter((p) => p?.fbId && p.url).map((p) => ({ fbId: p.fbId, url: p.url, stamp: p.stamp ?? "" }));
+    // The site knows which posts are stopped, which are outside the days collecting covers and which have no new comments.
+    const found = (posts ?? []).filter((p) => p?.fbId && p.url).map((p) => ({ fbId: p.fbId, url: p.url, stamp: p.stamp ?? "", comments: Number.isInteger(p.comments) ? p.comments : null }));
     let answer;
     try {
-      answer = await api("/api/fb/queue", { method: "POST", body: JSON.stringify({ posts: found }) });
+      answer = await api("/api/fb/queue", { method: "POST", body: JSON.stringify({ posts: found, complete: Boolean(complete) }) });
     } catch (e) {
       await finish(crawl, true);
       throw e;
     }
     crawl.queue = answer.queue.slice(0, MAX_POSTS);
     crawl.skippedOld = answer.old ?? 0;
+    crawl.seen = found.length;
+    crawl.unchanged = answer.unchanged ?? 0;
+    crawl.scanProblem = complete ? null : (problem ?? "scan-short");
+    await armWatchdog(crawl);
     crawl.index = 0;
     crawl.stage = "posts";
     if (crawl.queue.length === 0) await finish(crawl);
@@ -638,7 +682,9 @@ const handlers = {
     let reply = null;
     if (post) {
       try {
-        const saved = await ingest({ ...post, crawl: true });
+        // With the number of comments the group showed under it: the next run opens it only when that changes.
+        const comments = crawl.queue[crawl.index].comments;
+        const saved = await ingest({ ...post, crawl: true, fbComments: Number.isInteger(comments) ? comments : null });
         // A post from before the day collecting starts (the site judged it by its date): left alone, not a failure.
         if (saved.old) result.old = true;
         result.added = saved.added;
@@ -661,7 +707,10 @@ const handlers = {
     crawl.results.push(result);
     crawl.index += 1;
     if (crawl.index >= crawl.queue.length) await finish(crawl);
-    else await store.set("crawl", crawl);
+    else {
+      await store.set("crawl", crawl);
+      await armWatchdog(crawl);
+    }
     return { crawl: await view(crawl), reply };
   },
 
