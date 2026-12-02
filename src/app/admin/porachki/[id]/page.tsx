@@ -37,6 +37,7 @@ import { choiceTitle, lineName } from "@/lib/product-colors";
 import { ZoomPicture } from "@/components/admin/ZoomPicture";
 import { supplyCount, supplyOf } from "@/lib/fb-supply";
 import { SupplyBadge } from "@/components/SupplyBadge";
+import { LineArrivedButton } from "@/components/admin/LineArrivedButton";
 
 export const metadata: Metadata = { title: "Поръчка" };
 
@@ -88,6 +89,9 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
   const supply = fromGroup ? supplyCount(order.items) : null;
   const open = order.status === "new" || order.status === "confirmed";
   const partlyHere = Boolean(supply && open && !order.trackingNumber && !order.readyAt && supply.arrived > 0 && supply.arrived < supply.total);
+  // Products still on their way can be marked as come one by one („Пристигна“ on their line).
+  const waitsForGoods = fromGroup && open && !order.trackingNumber && !order.readyAt;
+  const missingLines = order.items.filter((i) => !i.arrivedAt).length;
   const supplierIds = [...new Set(order.items.map((i) => i.supplierOrderId).filter((v): v is number => v != null))];
   const orderedOn = new Map(
     (supplierIds.length ? await db.select({ id: supplierOrders.id, createdAt: supplierOrders.createdAt }).from(supplierOrders).where(inArray(supplierOrders.id, supplierIds)) : []).map((s) => [s.id, s.createdAt]),
@@ -283,8 +287,9 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                               </p>
                             )}
                             {fromGroup && order.status !== "cancelled" && (
-                              <p className="mt-1">
+                              <p className="mt-1 flex flex-wrap items-center gap-2">
                                 <SupplyBadge state={supplyOf(i)} since={i.arrivedAt ?? (i.supplierOrderId != null ? orderedOn.get(i.supplierOrderId) : undefined)} />
+                                {waitsForGoods && !i.arrivedAt && <LineArrivedButton lineId={i.id} name={lineName(i.name, i.color)} last={missingLines === 1} pickup={order.delivery === "store"} />}
                               </p>
                             )}
                             {i.productId == null && i.fbPostId != null && i.price === 0 && (

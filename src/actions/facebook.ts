@@ -25,7 +25,7 @@ import {
   takeStatedPrices,
   unmarkOrderReady,
 } from "@/lib/fb-orders";
-import { goodsInShop, orderFromSupplier, parseGoodsKey, receiveSupplierOrder, removeSupplierOrder } from "@/lib/fb-supply";
+import { goodsInShop, lineArrived, lineBack, orderFromSupplier, parseGoodsKey, receiveSupplierOrder, removeSupplierOrder } from "@/lib/fb-supply";
 import { saveFbReplySettings } from "@/lib/fb-reply";
 import { type FbPeriod, startOfSofiaDay } from "@/lib/fb-since";
 import { parseEuro, unitPriceFor } from "@/lib/format";
@@ -320,6 +320,34 @@ export async function supplierOrderArrived(id: number, _prev: FbSupplyState, for
       .filter(Boolean)
       .join(" "),
   };
+}
+
+export type LineArrivedResult = { ok: true; at: number; message: string; final: boolean } | { ok: false; error: string };
+
+/**
+ * The order page's „Пристигна“ on one product of an order from the group: it is in the shop now. When nothing else
+ * is missing, a pickup order becomes „Готова за взимане“ (the customer gets the message), like any other arrival.
+ */
+export async function markLineArrived(lineId: number): Promise<LineArrivedResult> {
+  await assertAdmin();
+  const result = await lineArrived(lineId);
+  if (!result) return { ok: false, error: "Този продукт вече е отбелязан, или поръчката вече не чака стока." };
+  const ready = await readyWhenComplete(result.complete);
+  refresh();
+  const message = ready
+    ? "Всичко е тук: поръчката е „Готова за взимане“ и клиентът получава съобщение."
+    : result.complete.length
+      ? "Всичко е тук: поръчката е с доставка, изпрати я."
+      : `Отбелязано, че е в магазина. Поръчката чака още ${pieces(result.left)}.`;
+  return { ok: true, at: result.at.getTime(), message, final: result.complete.length > 0 };
+}
+
+/** Takes back a „Пристигна“ just pressed by mistake (see lineBack). */
+export async function unmarkLineArrived(lineId: number, at: number): Promise<{ ok: boolean }> {
+  await assertAdmin();
+  const ok = await lineBack(lineId, at);
+  refresh();
+  return { ok };
 }
 
 /** "На път" → "Махни": a supplier order entered by mistake or that will not come; its pieces wait to be ordered again. */

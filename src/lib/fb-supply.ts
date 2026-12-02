@@ -326,6 +326,48 @@ export async function receiveSupplierOrder(id: number, received: number): Promis
   });
 }
 
+/**
+ * The order page's „Пристигна“ on one line: its pieces are in the shop now (they came, or were on the shelf after
+ * all). `complete` holds the order when that was the last thing it waited for. Lines are not merged here, so the
+ * mark can be taken back exactly (lineBack). A line of a supplier order still on its way counts as come when that
+ * order arrives (receiveSupplierOrder).
+ */
+export async function lineArrived(lineId: number): Promise<{ at: Date; orderId: number; left: number; complete: number[] } | null> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ line: orderItems })
+      .from(orderItems)
+      .innerJoin(orders, eq(orders.id, orderItems.orderId))
+      .where(and(eq(orderItems.id, lineId), openFbOrder, isNull(orders.readyAt)))
+      .limit(1);
+    if (!row || row.line.arrivedAt) return null;
+    // Whole seconds: that is what the column keeps, and lineBack compares with it.
+    const at = new Date(Math.floor(Date.now() / 1000) * 1000);
+    await tx.update(orderItems).set({ arrivedAt: at }).where(eq(orderItems.id, lineId));
+    const [left] = await tx
+      .select({ n: sql<number>`coalesce(sum(${orderItems.qty}), 0)` })
+      .from(orderItems)
+      .where(and(eq(orderItems.orderId, row.line.orderId), isNull(orderItems.arrivedAt)));
+    return { at, orderId: row.line.orderId, left: Number(left?.n ?? 0), complete: await completeOrders(tx, [row.line.orderId]) };
+  });
+}
+
+/**
+ * Takes back a „Пристигна“ pressed by mistake: only the mark made at `at` (so never pieces taken from the shelf or
+ * arrived another way), and only while the order is not marked ready. The line is on its way again, or waiting.
+ */
+export async function lineBack(lineId: number, at: number) {
+  const [row] = await db
+    .select({ arrivedAt: orderItems.arrivedAt })
+    .from(orderItems)
+    .innerJoin(orders, eq(orders.id, orderItems.orderId))
+    .where(and(eq(orderItems.id, lineId), openFbOrder, isNull(orders.readyAt)))
+    .limit(1);
+  if (!row?.arrivedAt || row.arrivedAt.getTime() !== at) return false;
+  await db.update(orderItems).set({ arrivedAt: null }).where(eq(orderItems.id, lineId));
+  return true;
+}
+
 /** "Махни": a supplier order entered by mistake, or one that will not come. Its pieces go back to waiting to be ordered. */
 export async function removeSupplierOrder(id: number) {
   await db.transaction(async (tx) => {
