@@ -118,7 +118,11 @@ export const products = sqliteTable(
 export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   email: text("email").notNull().unique(),
+  /** Empty for an account made by signing in with Google or Apple that has not set a password yet. */
   passwordHash: text("password_hash").notNull(),
+  /** The person's permanent id at Google / Apple once they have signed in that way. */
+  googleSub: text("google_sub").unique(),
+  appleSub: text("apple_sub").unique(),
   name: text("name").notNull(),
   phone: text("phone"),
   /** Saved delivery preference (a DELIVERY_METHODS id) used to prefill checkout. */

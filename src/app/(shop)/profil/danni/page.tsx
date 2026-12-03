@@ -17,7 +17,7 @@ async function Forms() {
   return (
     <div className="space-y-6">
       <ProfileDetailsForm initial={{ name: u.name, phone: u.phone ?? "", email: u.email }} />
-      <PasswordForm />
+      <PasswordForm hasPassword={Boolean(u.passwordHash)} />
     </div>
   );
 }
