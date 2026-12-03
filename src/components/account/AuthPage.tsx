@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getSession, safeNext } from "@/lib/auth";
+import { enabledProviders, isProvider } from "@/lib/oauth";
 import { LoginForm, RegisterForm } from "./AuthForms";
 import { AuthPerksList, AuthPerksSide } from "./AuthPerks";
 
@@ -11,7 +12,14 @@ async function Form({ mode, searchParams }: { mode: "login" | "register"; search
   const next = typeof sp.next === "string" ? safeNext(sp.next, "") : "";
   const session = await getSession();
   if (session) redirect(next || (session.role === "admin" ? "/admin/produkti" : "/profil"));
-  return mode === "login" ? <LoginForm next={next || undefined} /> : <RegisterForm next={next || undefined} />;
+  const providers = enabledProviders();
+  // Set by the Google / Apple return address when the sign-in there did not work out.
+  const failed = typeof sp.greshka === "string" && isProvider(sp.greshka) ? sp.greshka : undefined;
+  return mode === "login" ? (
+    <LoginForm next={next || undefined} providers={providers} failed={failed} />
+  ) : (
+    <RegisterForm next={next || undefined} providers={providers} />
+  );
 }
 
 export function AuthPage({

@@ -29,9 +29,10 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
   }
 
   const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  // An account made with Google or Apple has an empty hash until its owner sets a password.
   // Compare against a dummy hash when the user is missing so timing does not reveal which emails exist.
   dummyHash ??= await bcrypt.hash(crypto.randomUUID(), 10);
-  const ok = await bcrypt.compare(password, user?.passwordHash ?? dummyHash);
+  const ok = await bcrypt.compare(password, user?.passwordHash || dummyHash);
   if (!user || !ok) return { error: "Грешен имейл или парола.", fields: { email } };
 
   await createSession({ uid: user.id, role: user.role, name: user.name, email: user.email });

@@ -176,21 +176,25 @@ export function ProfileDetailsForm({ initial }: { initial: { name: string; phone
   );
 }
 
-export function PasswordForm() {
+export function PasswordForm({ hasPassword = true }: { hasPassword?: boolean }) {
   const [state, action, pending] = useActionState(changePassword, undefined);
   const errors = state?.fieldErrors ?? {};
   return (
-    <Card title="Смяна на парола">
+    <Card title={hasPassword ? "Смяна на парола" : "Задай парола"}>
       {/* key resets the fields after a successful change */}
       <form key={state?.ok ? "done" : "form"} action={action} className="space-y-4">
-        <Input label="Текуща парола" name="current" type="password" autoComplete="current-password" required error={errors.current} />
+        {hasPassword ? (
+          <Input label="Текуща парола" name="current" type="password" autoComplete="current-password" required error={errors.current} />
+        ) : (
+          <p className="text-sm text-ink-soft">Влизаш с Google или Apple. Ако искаш, задай и парола, за да влизаш и с имейла си.</p>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label="Нова парола" name="next" type="password" autoComplete="new-password" required minLength={8} error={errors.next} hint="Поне 8 символа." />
           <Input label="Повтори новата парола" name="confirm" type="password" autoComplete="new-password" required error={errors.confirm} />
         </div>
         <div className="flex flex-wrap items-center gap-4">
-          <Submit pending={pending}>Смени паролата</Submit>
-          <Feedback state={state} success="Паролата е сменена." />
+          <Submit pending={pending}>{hasPassword ? "Смени паролата" : "Запази паролата"}</Submit>
+          <Feedback state={state} success="Паролата е запазена." />
         </div>
       </form>
     </Card>

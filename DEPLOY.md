@@ -75,6 +75,32 @@ Vercel сам добавя настройките `TURSO_DATABASE_URL` и `TURSO
 - **Тестови линкове:** всеки pull request получава отделен адрес за преглед. Дали ползва истинската база
   или отделно копие, зависи от настройката „branch“ за Preview (виж стъпка 2).
 
+## Вход с Google и Apple
+
+Бутоните „Продължи с Google“ и „Продължи с Apple“ се появяват сами на „Вход“ и „Регистрация“, щом
+ключовете на съответния доставчик са добавени във Vercel (Settings → Environment Variables → Redeploy).
+Двата са независими: може да е пуснат само Google.
+
+**Google** (безплатно) — <https://console.cloud.google.com> → APIs & Services → Credentials →
+Create credentials → OAuth client ID → Web application.
+
+- Authorized redirect URI: `https://malkiigolemi.com/api/auth/google/callback`
+- В OAuth consent screen приложението трябва да е **In production** (иначе влизат само тестови профили).
+- Във Vercel: `GOOGLE_CLIENT_ID` и `GOOGLE_CLIENT_SECRET`.
+
+**Apple** (иска платен Apple Developer профил, 99 $ на година) — <https://developer.apple.com/account> →
+Certificates, Identifiers & Profiles.
+
+1. Identifiers → App ID с включено „Sign in with Apple“.
+2. Identifiers → **Services ID** (например `com.malkiigolemi.web`) → Sign in with Apple → Configure:
+   домейн `malkiigolemi.com`, Return URL `https://malkiigolemi.com/api/auth/apple/callback`.
+3. Keys → нов ключ с „Sign in with Apple“ → изтегли файла `.p8` (дава се само веднъж).
+4. Във Vercel: `APPLE_CLIENT_ID` (Services ID-то), `APPLE_TEAM_ID` (горе вдясно в профила),
+   `APPLE_KEY_ID` (номерът на ключа) и `APPLE_PRIVATE_KEY` (целият текст на файла `.p8`).
+
+Адресът за връщане трябва да е точно на домейна, на който хората отварят сайта. Ако някой вече има профил
+със същия имейл, входът с Google или Apple го вкарва в същия профил, не прави втори.
+
 ## Какво да знаеш
 
 - Безплатният план на Vercel (Hobby) е за **некомерсиални** сайтове. За показване на клиента е достатъчен.

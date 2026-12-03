@@ -118,7 +118,7 @@ export async function saveProfile(_prev: AccountFormState, formData: FormData): 
 
 const passwordSchema = z
   .object({
-    current: z.string().min(1, "Въведи текущата парола."),
+    current: z.string(),
     next: z.string().min(8, "Новата парола трябва да е поне 8 символа.").max(100),
     confirm: z.string(),
   })
@@ -139,7 +139,8 @@ export async function changePassword(_prev: AccountFormState, formData: FormData
   if (!parsed.success) return { error: "Провери отбелязаните полета.", fieldErrors: firstErrors(parsed.error.issues) };
 
   const [user] = await db.select().from(users).where(eq(users.id, session.uid)).limit(1);
-  if (!user || !(await bcrypt.compare(parsed.data.current, user.passwordHash))) {
+  // An account made with Google or Apple has no password yet, so there is nothing to confirm.
+  if (!user || (user.passwordHash && !(await bcrypt.compare(parsed.data.current, user.passwordHash)))) {
     return { error: "Текущата парола е грешна.", fieldErrors: { current: "Грешна парола." } };
   }
 
@@ -147,6 +148,7 @@ export async function changePassword(_prev: AccountFormState, formData: FormData
     .update(users)
     .set({ passwordHash: await bcrypt.hash(parsed.data.next, 10) })
     .where(eq(users.id, session.uid));
+  refresh();
   return { ok: true };
 }
 
