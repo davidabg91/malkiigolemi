@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { fbPosts } from "@/db/schema";
 import { FB_COLLECT_DAYS, fbScanDepth, isFbExtensionRequest } from "@/lib/fb-ingest";
 import { getFbOrderSettings } from "@/lib/fb-orders";
+import { isFbBotPaused } from "@/lib/fb-bot";
 import { inPeriods, periodBounds } from "@/lib/fb-since";
 import { site } from "@/lib/site";
 
@@ -12,6 +13,9 @@ import { site } from "@/lib/site";
  */
 export async function GET(request: Request) {
   if (!isFbExtensionRequest(request)) return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  const byItself = new URL(request.url).searchParams.get("run") === "auto";
+  // The bot is stopped from the site: a run that starts by itself gets no list, so it opens nothing. One the admin starts by hand goes on.
+  if (byItself && (await isFbBotPaused())) return Response.json({ ok: false, error: "paused" }, { headers: { "Cache-Control": "private, no-store" } });
   const since = new Date(Date.now() - FB_COLLECT_DAYS * 24 * 60 * 60 * 1000);
   // Posts published outside the days collecting covers are neither followed nor opened when met in the group.
   const bounds = periodBounds((await getFbOrderSettings()).periods);
@@ -25,7 +29,7 @@ export async function GET(request: Request) {
   const isOld = (p: (typeof followed)[number]) => !inPeriods((p.postedAt ?? p.createdAt).getTime(), bounds);
   const open = followed.filter((p) => !isOld(p)).map((p) => ({ fbId: p.fbId, url: p.url }));
   // How far down the group's feed the walk must go (milliseconds): see fbScanDepth.
-  const scanTo = await fbScanDepth(new URL(request.url).searchParams.get("run") === "auto");
+  const scanTo = await fbScanDepth(byItself);
   return Response.json(
     { ok: true, group: site.facebookUrl, open, closed: [...closed.map((p) => p.fbId), ...followed.filter(isOld).map((p) => p.fbId)], scanTo },
     { headers: { "Cache-Control": "private, no-store" } },

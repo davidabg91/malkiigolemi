@@ -479,6 +479,12 @@ const handlers = {
     return { version: chrome.runtime.getManifest().version };
   },
 
+  /** The site's „Разширението в Chrome“: Chrome's own page of this extension, where it is switched off and on. */
+  async openExtensions() {
+    await chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
+    return {};
+  },
+
   async status() {
     const [conn, crawl, auto, alarm, autoError, outbox] = await Promise.all([store.get("conn"), store.get("crawl"), autoSettings(), chrome.alarms.get(AUTO_ALARM), store.get("autoError"), store.get("outbox")]);
     return {

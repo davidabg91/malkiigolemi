@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isFbExtensionRequest } from "@/lib/fb-ingest";
+import { isFbBotPaused } from "@/lib/fb-bot";
 import { nextFbShare, reportFbShare } from "@/lib/fb-share";
 import { site } from "@/lib/site";
 
@@ -12,7 +13,8 @@ const noStore = { "Cache-Control": "private, no-store" };
  */
 export async function GET(request: Request) {
   if (!isFbExtensionRequest(request)) return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
-  const { share, waitMinutes } = await nextFbShare();
+  // The bot is stopped from the site: nothing goes up in the group, the posts wait.
+  const { share, waitMinutes } = (await isFbBotPaused()) ? { share: null, waitMinutes: 0 } : await nextFbShare();
   return Response.json(
     {
       ok: true,

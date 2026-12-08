@@ -31,6 +31,7 @@ import { goodsInShop, lineArrived, lineBack, orderFromSupplier, parseGoodsKey, r
 import { getFbReplySettings, saveFbReplySettings } from "@/lib/fb-reply";
 import { getFbShareSettings, saveFbShareSettings } from "@/lib/fb-share";
 import { FB_SWITCHES, type FbSwitch } from "@/lib/fb-switches";
+import { setFbBotPaused } from "@/lib/fb-bot";
 import { type FbPeriod, startOfSofiaDay } from "@/lib/fb-since";
 import { parseEuro, unitPriceFor } from "@/lib/format";
 import { orderNumber } from "@/lib/orders";
@@ -487,6 +488,13 @@ export async function deleteFbPost(postId: number): Promise<void> {
   // Orders already made from the post stay; only the list of comments goes.
   await db.delete(fbPosts).where(eq(fbPosts.id, postId));
   redirect("/admin/facebook");
+}
+
+/** Админ → От Facebook, „Спри бота“ / „Пусни бота“ at the top: the bot's main switch (lib/fb-bot.ts). */
+export async function pauseFbBot(paused: boolean): Promise<void> {
+  await assertAdmin();
+  await setFbBotPaused(paused === true);
+  refresh();
 }
 
 /** Админ → От Facebook, "Какво прави ботът": flips one of the bot's switches; saved at once. */
