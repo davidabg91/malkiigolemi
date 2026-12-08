@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { setOrderCollected, setOrderStatus } from "@/actions/admin";
-import { separateArrived, setOrderReady } from "@/actions/facebook";
+import { sendPickupMessage, separateArrived, setOrderReady } from "@/actions/facebook";
 import { FbOutboxMarker } from "@/components/admin/FbOutboxMarker";
 import { OrderSplitForm } from "@/components/admin/OrderSplitForm";
 import { fbMessageError, getFbOrderSettings, isEditableOrder, pendingFbMessages, pickupMessage } from "@/lib/fb-orders";
@@ -406,7 +406,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                   {order.readyAt && (
                     <div className="mt-4 flex flex-wrap gap-2">
                       {order.fbUserId && message?.status !== "pending" && (
-                        <form action={setOrderReady.bind(null, order.id, true)}>
+                        <form action={sendPickupMessage.bind(null, order.id)}>
                           <button type="submit" className={btn.ghost}>
                             <Send className="h-5 w-5" aria-hidden />
                             {message?.status === "sent" ? "Изпрати пак" : "Изпрати съобщение"}
@@ -427,6 +427,8 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                   <p className="mt-3 text-sm text-ink-soft">
                     {!fromGroup
                       ? "Когато поръчката е събрана в магазина, натисни бутона."
+                      : !pickupSettings.notify
+                        ? "Когато стоката е в магазина, натисни бутона. Съобщението при „Готова за взимане“ е изключено, затова на клиента няма да се пише. Ако искаш да му се пише, след това натисни „Изпрати съобщение“."
                       : order.fbUserId
                         ? `Когато стоката е в магазина, натисни бутона. Разширението ще напише на ${order.name} в чата във Facebook кои продукти го чакат.`
                         : "Когато стоката е в магазина, натисни бутона. Профилът на клиента във Facebook не е известен, затова съобщение няма да се изпрати само."}

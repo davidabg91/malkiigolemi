@@ -13,6 +13,7 @@ import { fbContactKey } from "@/lib/fb-contacts";
 import {
   addClaimByHand,
   autoOrderClaims,
+  dropAutomaticMessages,
   markOrderReady,
   notifyPostReady,
   postHasPrice,
@@ -455,7 +456,14 @@ export async function editOrderItems(orderId: number, _prev: FbFormState, formDa
   redirect(`/admin/porachki/${result.orderId}`);
 }
 
-/** "Готова за взимане" on a store-pickup order, and taking it back. */
+/** „Изпрати съобщение“ / „Изпрати пак“ on a ready order: the admin asks for the message, so it goes out whatever the switch says. */
+export async function sendPickupMessage(orderId: number): Promise<void> {
+  await assertAdmin();
+  await markOrderReady(orderId, true);
+  refresh();
+}
+
+/** "Готова за взимане" on a store-pickup order (the message goes by the switch), and taking it back. */
 export async function setOrderReady(orderId: number, ready: boolean): Promise<void> {
   await assertAdmin();
   if (ready) await markOrderReady(orderId);
@@ -503,7 +511,11 @@ export async function setFbSwitch(key: FbSwitch, on: boolean): Promise<void> {
   if (!FB_SWITCHES.includes(key) || typeof on !== "boolean") throw new Error("Unknown switch");
   if (key === "orders") await saveFbOrderSettings({ ...(await getFbOrderSettings()), auto: on });
   else if (key === "overStock") await saveFbOrderSettings({ ...(await getFbOrderSettings()), overStock: on });
-  else if (key === "notify") await saveFbOrderSettings({ ...(await getFbOrderSettings()), notify: on });
+  else if (key === "notify") {
+    await saveFbOrderSettings({ ...(await getFbOrderSettings()), notify: on });
+    // Off: what waits from before the switch does not go out either.
+    if (!on) await dropAutomaticMessages();
+  }
   else if (key === "reply") await saveFbReplySettings({ ...(await getFbReplySettings()), enabled: on });
   else await saveFbShareSettings({ ...(await getFbShareSettings()), auto: on });
   refresh();
