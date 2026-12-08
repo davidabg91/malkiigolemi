@@ -1,0 +1,1 @@
+ALTER TABLE `fb_messages` ADD `by_hand` integer DEFAULT false NOT NULL;

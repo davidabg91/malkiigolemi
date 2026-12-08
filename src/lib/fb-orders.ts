@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { type FbClaim, fbClaims, fbContacts, fbMessages, type FbPost, fbPosts, type Order, type OrderItem, orderItems, orders, products, settings } from "@/db/schema";
 import { availabilityOf, deliveryNote } from "./availability";
@@ -594,8 +594,9 @@ export function pickupMessage(template: string, order: Pick<Order, "name" | "tot
 /**
  * Queues the pickup message for the extension. False when the customer's Facebook profile is not known.
  * `only`: the message is about these lines of the order (the part of it that is in the shop), not about all of it.
+ * `byHand`: the admin pressed a button for it, so it goes out whatever the switch of the message says.
  */
-async function queuePickupMessage(tx: Tx, order: Order, template: string, only?: OrderItem[]) {
+async function queuePickupMessage(tx: Tx, order: Order, template: string, byHand: boolean, only?: OrderItem[]) {
   if (!order.fbUserId) return false;
   const items = only ?? (await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id)));
   if (items.length === 0) return false;
@@ -604,7 +605,7 @@ async function queuePickupMessage(tx: Tx, order: Order, template: string, only?:
   const [comment] = await tx.select({ name: fbClaims.name }).from(fbClaims).where(eq(fbClaims.fbUserId, order.fbUserId)).orderBy(desc(fbClaims.id)).limit(1);
   // One waiting message per order: pressing again replaces it with the current products.
   await tx.delete(fbMessages).where(and(eq(fbMessages.orderId, order.id), eq(fbMessages.status, "pending")));
-  await tx.insert(fbMessages).values({ orderId: order.id, fbUserId: order.fbUserId, name: comment?.name ?? order.name, body: pickupMessage(template, order, items) });
+  await tx.insert(fbMessages).values({ orderId: order.id, fbUserId: order.fbUserId, name: comment?.name ?? order.name, body: pickupMessage(template, order, items), byHand });
   // Each product the message names is written about from now.
   await tx
     .update(orderItems)
@@ -674,11 +675,11 @@ export async function notifyPostReady(postId: number, only?: number[]): Promise<
       if (!order.fbUserId) return "noProfile" as const;
       if (lines.filter((l) => l.fbPostId === postId).every((l) => l.notifiedAt)) return "already" as const;
       // Already "Готова за взимане" (and maybe never written to, with the message switched off): the whole order's message.
-      if (order.readyAt) return (await queuePickupMessage(tx, order, message)) ? ("written" as const) : ("noProfile" as const);
+      if (order.readyAt) return (await queuePickupMessage(tx, order, message, true)) ? ("written" as const) : ("noProfile" as const);
       // Everything is here now: it becomes ready below, as when the last product arrives any other way.
       if (lines.every((l) => l.arrivedAt)) return "complete" as const;
       const here = lines.filter((l) => l.arrivedAt);
-      return (await queuePickupMessage(tx, order, PART_READY_MESSAGE, here)) ? ("written" as const) : ("noProfile" as const);
+      return (await queuePickupMessage(tx, order, PART_READY_MESSAGE, true, here)) ? ("written" as const) : ("noProfile" as const);
     });
     if (step === "complete") {
       const made = await markOrderReady(orderId, true);
@@ -824,8 +825,8 @@ export async function markOrderReady(orderId: number, always = false): Promise<{
         .set({ arrivedAt: now })
         .where(and(eq(orderItems.orderId, orderId), isNull(orderItems.arrivedAt)));
     }
-    // `always`: the admin asked for the message by hand ("Пиши на всички" on a post), whatever the switch says.
-    return { ok: true, queued: (notify || always) && (await queuePickupMessage(tx, order, message)) };
+    // `always`: the admin asked for the message by hand ("Пиши на всички" on a post, "Изпрати съобщение" on the order), whatever the switch says.
+    return { ok: true, queued: (notify || always) && (await queuePickupMessage(tx, order, message, always)) };
   });
 }
 
@@ -841,7 +842,7 @@ export async function readyWhenComplete(orderIds: number[]) {
 
 /**
  * The order page's "Отдели пристигналото": the goods of a partly arrived order that are in the shop go into an
- * order of their own, marked "Готова за взимане" (the customer gets the message); the rest keeps waiting.
+ * order of their own, marked "Готова за взимане" (the customer gets the message while it is switched on); the rest keeps waiting.
  */
 export async function splitArrivedPart(orderId: number): Promise<OrderEditResult> {
   const lines = await db.select().from(orderItems).where(eq(orderItems.orderId, orderId));
@@ -855,8 +856,30 @@ export async function splitArrivedPart(orderId: number): Promise<OrderEditResult
   return split;
 }
 
-/** The messages waiting for the extension, oldest first, and what it reported back about one. */
+/**
+ * The message of "Готова за взимане" is switched off: what the site queued by itself and has not gone out yet is
+ * dropped, so nothing is written that the admin did not press a button for. Their products count as not written about.
+ */
+export async function dropAutomaticMessages() {
+  await db.transaction(async (tx) => {
+    const dropped = await tx
+      .delete(fbMessages)
+      .where(and(eq(fbMessages.status, "pending"), eq(fbMessages.byHand, false)))
+      .returning({ orderId: fbMessages.orderId, createdAt: fbMessages.createdAt });
+    for (const m of dropped)
+      await tx
+        .update(orderItems)
+        .set({ notifiedAt: null })
+        .where(and(eq(orderItems.orderId, m.orderId), gte(orderItems.notifiedAt, m.createdAt)));
+  });
+}
+
+/**
+ * The messages waiting for the extension, oldest first, and what it reported back about one. With the message of
+ * "Готова за взимане" switched off only the ones asked for by a button are left.
+ */
 export async function pendingFbMessages(limit = 10) {
+  if (!(await getFbOrderSettings()).notify) await dropAutomaticMessages();
   return db.select().from(fbMessages).where(eq(fbMessages.status, "pending")).orderBy(asc(fbMessages.id)).limit(limit);
 }
 

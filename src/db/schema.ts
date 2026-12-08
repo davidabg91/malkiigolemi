@@ -473,6 +473,11 @@ export const fbMessages = sqliteTable(
     name: text("name").notNull(),
     body: text("body").notNull(),
     status: text("status", { enum: FB_MESSAGE_STATUSES }).notNull().default("pending"),
+    /**
+     * The admin asked for this message by a button („Пиши на избраните“, „Изпрати съобщение“). One the site made by
+     * itself (the order became "Готова за взимане") goes out only while that message is switched on.
+     */
+    byHand: integer("by_hand", { mode: "boolean" }).notNull().default(false),
     /** Why it was not sent, in the extension's short words ("no-button", "wrong-person", …). */
     error: text("error"),
     sentAt: integer("sent_at", { mode: "timestamp" }),
