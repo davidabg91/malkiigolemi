@@ -15,7 +15,7 @@ import { FbOrdersForm } from "@/components/admin/FbOrdersForm";
 import { FbOutboxMarker } from "@/components/admin/FbOutboxMarker";
 import { FbShareList } from "@/components/admin/FbShareList";
 import { FbShareMarker } from "@/components/admin/FbShareMarker";
-import { FbShareSettingsForm } from "@/components/admin/FbShareSettingsForm";
+import { FbSwitches } from "@/components/admin/FbSwitches";
 import { FB_SHARE_LIMITS, getFbShareSettings, recentFbShares } from "@/lib/fb-share";
 import { FbReviewItem } from "@/components/admin/FbReviewItem";
 import { requireAdmin } from "@/lib/auth";
@@ -230,6 +230,11 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
         </dl>
       </section>
 
+      <FbSwitches
+        values={{ orders: orderSettings.auto, overStock: orderSettings.overStock, reply: reply.enabled, share: shareSettings.auto }}
+        collecting={state ? { on: state.auto.enabled, detail: `През ${state.auto.min}–${state.auto.max} мин, ${state.auto.from}–${state.auto.to} ч` } : null}
+      />
+
       {/* The period's numbers */}
       <ul className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile label={`Прочетени коментари (${periodLabel})`} value={String(stats.comments)} hint={`Отговори на магазина и под други коментари: ${stats.answers}`} />
@@ -252,48 +257,11 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
         <StatTile label="Пропуснати от човек" value={String(stats.dismissed)} hint="Коментари, отметнати като „не е поръчка“" />
       </ul>
 
-      <div className="grid items-start gap-6 xl:grid-cols-2">
-        {/* Comments a person should look at */}
-        <Panel>
-          <div className="px-5 pt-5">
-            <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
-              <Hand className="h-5 w-5 text-forest" aria-hidden />
-              За проверка
-              {data.review.length > 0 && <span className="rounded-full bg-sun/60 px-2.5 py-0.5 text-sm font-bold tabular-nums">{data.review.length}</span>}
-            </h2>
-            <p className="mt-1 text-sm text-ink-soft">Коментари, които скриптът не е сложил сам в поръчка. Виж какво пише и реши: добави го към поръчката на човека с нужния брой, или го отметни.</p>
-          </div>
-          {data.review.length === 0 ? (
-            <p className="px-5 py-10 text-center text-ink-soft">Няма коментари за проверка.</p>
-          ) : (
-            <ul className="mt-3 max-h-[46rem] divide-y divide-line overflow-y-auto border-t border-line">
-              {data.review.map((r) => (
-                <FbReviewItem
-                  key={r.claim.id}
-                  row={{
-                    id: r.claim.id,
-                    name: r.claim.name,
-                    comment: r.claim.comment,
-                    qty: r.qty,
-                    postId: r.post.id,
-                    postName: r.post.name,
-                    link: r.post.url && r.claim.fbCommentId ? `${r.post.url}${r.post.url.includes("?") ? "&" : "?"}comment_id=${r.claim.fbCommentId}` : r.post.url,
-                    hasProduct: r.post.hasProduct,
-                    colors: r.colors,
-                    picked: r.picked,
-                    stock: r.stock,
-                    why: r.why,
-                    unclear: r.unclear,
-                    when: formatDate(r.claim.createdAt),
-                  }}
-                />
-              ))}
-            </ul>
-          )}
-        </Panel>
-
+      {/* Two stacks side by side, so a short panel leaves no hole next to a tall one: the wide tables left, the lists right. On a narrow screen one column, in the order of the numbers. */}
+      <div className="grid items-start gap-6 xl:grid-cols-[1.35fr_1fr]">
+        <div className="contents min-w-0 xl:flex xl:flex-col xl:gap-6">
         {/* How much of each product people asked for */}
-        <Panel>
+        <Panel className="min-w-0 max-xl:order-2">
           <div className="px-5 pt-5">
             <h2 className="font-display text-lg font-semibold">Колко да се поръча</h2>
             <p className="mt-1 text-sm text-ink-soft">
@@ -403,40 +371,8 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
           </p>
         </Panel>
 
-        {/* Goods ordered from the supplier and on their way */}
-        <Panel>
-          <div className="px-5 pt-5">
-            <h2 className="font-display text-lg font-semibold">На път</h2>
-            <p className="mt-1 text-sm text-ink-soft">
-              Поръчаното от доставчика. Като пристигне, натисни „Пристигна“ с бройката, която реално е дошла: поръчките, на които вече е дошло всичко, стават „Готова за взимане“ и клиентите получават
-              съобщение. Ако е дошло по-малко, първи получават писалите първи, а останалите пак чакат поръчка.
-            </p>
-          </div>
-          {data.incoming.length === 0 ? (
-            <p className="px-5 py-8 text-center text-ink-soft">Няма поръчано, което чака да пристигне.</p>
-          ) : (
-            <ul className="mt-3 divide-y divide-line border-t border-line">
-              {data.incoming.map((s) => (
-                <li key={s.id} className="px-5 py-4">
-                  <p className="font-semibold">{lineName(s.name, s.color)}</p>
-                  <p className="mt-0.5 text-sm text-ink-soft">
-                    Поръчани {s.qty} бр на {formatDate(s.createdAt)} · за {plural(s.people, "поръчка", "поръчки")} ({s.pieces} бр)
-                    {s.qty > s.pieces && ` · ${s.qty - s.pieces} бр в повече`}
-                    {s.completes > 0 && ` · ще направи готови ${plural(s.completes, "поръчка", "поръчки")}`}
-                  </p>
-                  <div className="mt-2">
-                    <FbArrivalForm id={s.id} qty={s.qty} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
-
-      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[1.4fr_1fr]">
         {/* The posts the script walks through */}
-        <Panel>
+        <Panel className="min-w-0 max-xl:order-4">
           <div className="px-5 pt-5">
             <h2 className="font-display text-lg font-semibold">Постове</h2>
             <p className="mt-1 text-sm text-ink-soft">
@@ -492,9 +428,9 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                 );
               })}
             </ul>
-            <div className="mt-2 hidden overflow-x-auto p-1 md:block">
+            <div className="mt-2 hidden max-h-[60rem] overflow-auto p-1 md:block">
               <table className="w-full min-w-[36rem] text-[0.95rem]">
-                <thead>
+                <thead className="sticky top-0 z-10 bg-paper">
                   <tr>
                     <th className={th}>Продукт в поста</th>
                     <th className={`${th} text-right`}>Коментари</th>
@@ -530,9 +466,79 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
             </>
           )}
         </Panel>
+        </div>
 
-        <div className="space-y-6">
-          <Panel className="p-5">
+        <div className="contents min-w-0 xl:flex xl:flex-col xl:gap-6">
+        {/* Comments a person should look at */}
+        <Panel className="min-w-0 max-xl:order-1">
+          <div className="px-5 pt-5">
+            <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
+              <Hand className="h-5 w-5 text-forest" aria-hidden />
+              За проверка
+              {data.review.length > 0 && <span className="rounded-full bg-sun/60 px-2.5 py-0.5 text-sm font-bold tabular-nums">{data.review.length}</span>}
+            </h2>
+            <p className="mt-1 text-sm text-ink-soft">Коментари, които скриптът не е сложил сам в поръчка. Виж какво пише и реши: добави го към поръчката на човека с нужния брой, или го отметни.</p>
+          </div>
+          {data.review.length === 0 ? (
+            <p className="px-5 py-10 text-center text-ink-soft">Няма коментари за проверка.</p>
+          ) : (
+            <ul className="mt-3 max-h-[46rem] divide-y divide-line overflow-y-auto border-t border-line">
+              {data.review.map((r) => (
+                <FbReviewItem
+                  key={r.claim.id}
+                  row={{
+                    id: r.claim.id,
+                    name: r.claim.name,
+                    comment: r.claim.comment,
+                    qty: r.qty,
+                    postId: r.post.id,
+                    postName: r.post.name,
+                    link: r.post.url && r.claim.fbCommentId ? `${r.post.url}${r.post.url.includes("?") ? "&" : "?"}comment_id=${r.claim.fbCommentId}` : r.post.url,
+                    hasProduct: r.post.hasProduct,
+                    colors: r.colors,
+                    picked: r.picked,
+                    stock: r.stock,
+                    why: r.why,
+                    unclear: r.unclear,
+                    when: formatDate(r.claim.createdAt),
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        {/* Goods ordered from the supplier and on their way */}
+        <Panel className="min-w-0 max-xl:order-3">
+          <div className="px-5 pt-5">
+            <h2 className="font-display text-lg font-semibold">На път</h2>
+            <p className="mt-1 text-sm text-ink-soft">
+              Поръчаното от доставчика. Като пристигне, натисни „Пристигна“ с бройката, която реално е дошла: поръчките, на които вече е дошло всичко, стават „Готова за взимане“ и клиентите получават
+              съобщение. Ако е дошло по-малко, първи получават писалите първи, а останалите пак чакат поръчка.
+            </p>
+          </div>
+          {data.incoming.length === 0 ? (
+            <p className="px-5 py-8 text-center text-ink-soft">Няма поръчано, което чака да пристигне.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-line border-t border-line">
+              {data.incoming.map((s) => (
+                <li key={s.id} className="px-5 py-4">
+                  <p className="font-semibold">{lineName(s.name, s.color)}</p>
+                  <p className="mt-0.5 text-sm text-ink-soft">
+                    Поръчани {s.qty} бр на {formatDate(s.createdAt)} · за {plural(s.people, "поръчка", "поръчки")} ({s.pieces} бр)
+                    {s.qty > s.pieces && ` · ${s.qty - s.pieces} бр в повече`}
+                    {s.completes > 0 && ` · ще направи готови ${plural(s.completes, "поръчка", "поръчки")}`}
+                  </p>
+                  <div className="mt-2">
+                    <FbArrivalForm id={s.id} qty={s.qty} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+          <Panel className="min-w-0 p-5 max-xl:order-5">
             <h2 className="font-display text-lg font-semibold">Коментари по дни</h2>
             <p className="mb-4 mt-1 text-sm text-ink-soft">Последните 14 дни. Посочи колона, за да видиш колко от коментарите са станали поръчки.</p>
             <Columns
@@ -547,7 +553,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
           </Panel>
 
           {/* What the script did, run by run */}
-          <Panel>
+          <Panel className="min-w-0 max-xl:order-5">
             <h2 className="flex items-center gap-2 px-5 pt-5 font-display text-lg font-semibold">
               <RefreshCw className="h-5 w-5 text-forest" aria-hidden />
               Дневник на скрипта
@@ -586,7 +592,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
           </Panel>
 
           {data.openMessages.length > 0 && (
-            <Panel>
+            <Panel className="min-w-0 max-xl:order-5">
               <h2 className="flex items-center gap-2 px-5 pt-5 font-display text-lg font-semibold">
                 <MessageCircle className="h-5 w-5 text-forest" aria-hidden />
                 Съобщения до клиенти
@@ -610,7 +616,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
           )}
 
           {shares.length > 0 && (
-            <Panel>
+            <Panel className="min-w-0 max-xl:order-5">
               <h2 className="flex items-center gap-2 px-5 pt-5 font-display text-lg font-semibold">
                 <FacebookIcon className="h-5 w-5 text-forest" />
                 Постове на продукти в групата
@@ -624,11 +630,31 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
       </div>
 
       <h2 className="mb-4 mt-10 font-display text-xl font-semibold">Настройки и инсталация</h2>
-      <div className="space-y-6">
-        <FbExtensionCard token={fbExtensionToken()} latest={extension.version} />
-        <FbOrdersForm auto={orderSettings.auto} overStock={orderSettings.overStock} message={orderSettings.message} periods={orderSettings.periods} />
-        <FbShareSettingsForm auto={shareSettings.auto} gapMinutes={FB_SHARE_LIMITS.gapMinutes} maxWaitHours={FB_SHARE_LIMITS.maxWaitHours} />
-        <FbAutoReplyForm enabled={reply.enabled} text={reply.text} pauseSeconds={FB_REPLY_LIMITS.pauseMs / 1000} perRun={FB_REPLY_LIMITS.perRun} maxAgeHours={FB_REPLY_LIMITS.maxAgeHours} />
+      {/* The long form on its own beside the three short cards, so none of them stretches across an empty screen. */}
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <div className="min-w-0 space-y-6">
+          <FbExtensionCard token={fbExtensionToken()} latest={extension.version} />
+          <section className="rounded-card bg-paper p-5 shadow-soft sm:p-6">
+            <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
+              <FacebookIcon className="h-5 w-5 text-forest" />
+              Публикуване на продукти в групата
+            </h2>
+            <p className="mt-1 text-sm text-ink-soft">
+              Бутонът „Публикувай в групата“ при всеки продукт (в админа и на страницата му в магазина) пуска пост със снимката, описанието, цената и линка към сайта. Пише го разширението, от профила, с който е влязъл
+              във Facebook този Chrome. Скритите продукти не се публикуват.
+            </p>
+            <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-ink-soft">
+              <li>Разширението проверява за нови постове на всеки 5 минути и веднага, щом натиснеш бутона в този Chrome. Отваря групата в малък прозорец и го затваря след поста.</li>
+              <li>Между два поста изчаква поне {FB_SHARE_LIMITS.gapMinutes} минути. Ако добавиш много продукти наведнъж, те излизат един по един.</li>
+              <li>Пост, който чака повече от {FB_SHARE_LIMITS.maxWaitHours} часа (Chrome с разширението е бил затворен), се отказва сам, за да не излезе след дни.</li>
+              <li>Ако в полето за нов пост в групата вече има започнат текст, разширението не го пипа и отбелязва поста като неуспешен.</li>
+            </ul>
+          </section>
+          <FbAutoReplyForm text={reply.text} pauseSeconds={FB_REPLY_LIMITS.pauseMs / 1000} perRun={FB_REPLY_LIMITS.perRun} maxAgeHours={FB_REPLY_LIMITS.maxAgeHours} />
+        </div>
+        <div className="min-w-0">
+          <FbOrdersForm message={orderSettings.message} periods={orderSettings.periods} />
+        </div>
       </div>
     </>
   );

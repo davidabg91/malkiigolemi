@@ -19,6 +19,7 @@ import {
   readyWhenComplete,
   refreshPostLines,
   removeOrderItems,
+  getFbOrderSettings,
   saveFbOrderSettings,
   splitArrivedPart,
   splitOrder,
@@ -26,7 +27,9 @@ import {
   unmarkOrderReady,
 } from "@/lib/fb-orders";
 import { goodsInShop, lineArrived, lineBack, orderFromSupplier, parseGoodsKey, receiveSupplierOrder, removeSupplierOrder } from "@/lib/fb-supply";
-import { saveFbReplySettings } from "@/lib/fb-reply";
+import { getFbReplySettings, saveFbReplySettings } from "@/lib/fb-reply";
+import { getFbShareSettings, saveFbShareSettings } from "@/lib/fb-share";
+import { FB_SWITCHES, type FbSwitch } from "@/lib/fb-switches";
 import { type FbPeriod, startOfSofiaDay } from "@/lib/fb-since";
 import { parseEuro, unitPriceFor } from "@/lib/format";
 import { orderNumber } from "@/lib/orders";
@@ -375,7 +378,7 @@ export async function takeFbStatedPrices(): Promise<FbStatedPricesState> {
   return { ok: true, ...done };
 }
 
-/** Админ → От Facebook: whether claims go into orders by themselves, and the wording of the pickup message. */
+/** Админ → От Facebook: the days collecting covers and the wording of the pickup message. */
 export async function saveFbOrders(_prev: FbFormState, formData: FormData): Promise<FbFormState> {
   await assertAdmin();
   const message = String(formData.get("message") ?? "").replace(/\r\n/g, "\n").trim();
@@ -396,7 +399,8 @@ export async function saveFbOrders(_prev: FbFormState, formData: FormData): Prom
   }
   if (periods.length > 30) return wrong("Най-много 30 периода.");
   periods.sort((a, b) => a.from.localeCompare(b.from));
-  await saveFbOrderSettings({ auto: formData.get("auto") === "on", overStock: formData.get("overStock") === "on", message, periods });
+  // The two switches of the orders are flipped in "Какво прави ботът" (setFbSwitch), not in this form.
+  await saveFbOrderSettings({ ...(await getFbOrderSettings()), message, periods });
   refresh();
   return { ok: true };
 }
@@ -432,12 +436,12 @@ export async function setOrderReady(orderId: number, ready: boolean): Promise<vo
   refresh();
 }
 
-/** Switches the extension's automatic answer on or off and sets its wording (Админ → От Facebook). */
+/** The wording of the extension's automatic answer (Админ → От Facebook); it is switched on and off by setFbSwitch. */
 export async function saveFbAutoReply(_prev: FbFormState, formData: FormData): Promise<FbFormState> {
   await assertAdmin();
   const text = String(formData.get("text") ?? "").replace(/\s+/g, " ").trim();
   if (text.length < 2 || text.length > 200) return { error: "Напиши отговора (до 200 знака).", fieldErrors: { text: "Напиши отговора (до 200 знака)." } };
-  await saveFbReplySettings({ enabled: formData.get("enabled") === "on", text });
+  await saveFbReplySettings({ ...(await getFbReplySettings()), text });
   refresh();
   return { ok: true };
 }
@@ -457,4 +461,15 @@ export async function deleteFbPost(postId: number): Promise<void> {
   // Orders already made from the post stay; only the list of comments goes.
   await db.delete(fbPosts).where(eq(fbPosts.id, postId));
   redirect("/admin/facebook");
+}
+
+/** Админ → От Facebook, "Какво прави ботът": flips one of the bot's switches; saved at once. */
+export async function setFbSwitch(key: FbSwitch, on: boolean): Promise<void> {
+  await assertAdmin();
+  if (!FB_SWITCHES.includes(key) || typeof on !== "boolean") throw new Error("Unknown switch");
+  if (key === "orders") await saveFbOrderSettings({ ...(await getFbOrderSettings()), auto: on });
+  else if (key === "overStock") await saveFbOrderSettings({ ...(await getFbOrderSettings()), overStock: on });
+  else if (key === "reply") await saveFbReplySettings({ ...(await getFbReplySettings()), enabled: on });
+  else await saveFbShareSettings({ ...(await getFbShareSettings()), auto: on });
+  refresh();
 }
