@@ -289,6 +289,12 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                             {fromGroup && order.status !== "cancelled" && (
                               <p className="mt-1 flex flex-wrap items-center gap-2">
                                 <SupplyBadge state={supplyOf(i)} since={i.arrivedAt ?? (i.supplierOrderId != null ? orderedOn.get(i.supplierOrderId) : undefined)} />
+                                {i.notifiedAt && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#cdebd3] px-2.5 py-0.5 text-xs font-semibold text-[#0f3d26]" title="Съобщение във Facebook, че продуктът е в магазина">
+                                    <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+                                    Писано на клиента {formatDate(i.notifiedAt)}
+                                  </span>
+                                )}
                                 {waitsForGoods && !i.arrivedAt && <LineArrivedButton lineId={i.id} name={lineName(i.name, i.color)} last={missingLines === 1} pickup={order.delivery === "store"} />}
                               </p>
                             )}

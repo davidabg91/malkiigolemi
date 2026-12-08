@@ -14,6 +14,7 @@ import {
   addClaimByHand,
   autoOrderClaims,
   markOrderReady,
+  notifyPostReady,
   postHasPrice,
   postPrice,
   readyWhenComplete,
@@ -343,6 +344,27 @@ export async function markLineArrived(lineId: number): Promise<LineArrivedResult
       ? "Всичко е тук: поръчката е с доставка, изпрати я."
       : `Отбелязано, че е в магазина. Поръчката чака още ${pieces(result.left)}.`;
   return { ok: true, at: result.at.getTime(), message, final: result.complete.length > 0 };
+}
+
+/**
+ * Админ → От Facebook → Постове, „Пиши на всички“ on a post: its product is in the shop, and everybody who has it in
+ * an open order is written to that it can be collected (see notifyPostReady).
+ */
+export async function notifyPostPeople(postId: number): Promise<{ ok: boolean; message: string }> {
+  await assertAdmin();
+  if (!Number.isInteger(postId) || postId < 1) return { ok: false, message: "Постът не е намерен." };
+  const r = await notifyPostReady(postId);
+  refresh();
+  const people = (n: number) => (n === 1 ? "1 човек" : `${n} души`);
+  const message = [
+    r.written ? `Съобщение чака да тръгне към ${people(r.written)}${r.ready ? ` (${ordersWord(r.ready)} ${r.ready === 1 ? "стана" : "станаха"} „Готова за взимане“)` : ""}. Тръгва, щом Chrome с разширението е отворен.` : "",
+    r.already ? `На ${people(r.already)} вече е писано.` : "",
+    r.noProfile ? `${people(r.noProfile)} ${r.noProfile === 1 ? "няма" : "нямат"} профил във Facebook, на който да се пише: обади се.` : "",
+    r.courier ? `${ordersWord(r.courier)} ${r.courier === 1 ? "е" : "са"} с доставка с куриер: продуктът е отбелязан като пристигнал, без съобщение.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return { ok: true, message: message || "Няма отворени поръчки с продукта от този пост." };
 }
 
 /** Takes back a „Пристигна“ just pressed by mistake (see lineBack). */

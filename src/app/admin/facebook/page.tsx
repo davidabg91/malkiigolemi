@@ -13,6 +13,7 @@ import { FbStatedPricesButton } from "@/components/admin/FbStatedPricesButton";
 import { FbArrivalForm, FbSupplyForm } from "@/components/admin/FbSupplyForms";
 import { FbOrdersForm } from "@/components/admin/FbOrdersForm";
 import { FbOutboxMarker } from "@/components/admin/FbOutboxMarker";
+import { FbPostReadyButton } from "@/components/admin/FbPostReadyButton";
 import { FbShareList } from "@/components/admin/FbShareList";
 import { FbShareMarker } from "@/components/admin/FbShareMarker";
 import { FbSwitches } from "@/components/admin/FbSwitches";
@@ -21,7 +22,7 @@ import { FbReviewItem } from "@/components/admin/FbReviewItem";
 import { requireAdmin } from "@/lib/auth";
 import { fbExtensionToken } from "@/lib/fb-ingest";
 import { ago, FB_PERIODS, fbDashboard, fbHealth, type FbPeriodId, runProblem } from "@/lib/fb-monitor";
-import { fbMessageError, getFbOrderSettings, postFormValues, postHasPrice, postPriceText, priceWaitsInText } from "@/lib/fb-orders";
+import { fbMessageError, getFbOrderSettings, postFormValues, postHasPrice, postNotices, postPriceText, priceWaitsInText } from "@/lib/fb-orders";
 import { FB_REPLY_LIMITS, getFbReplySettings } from "@/lib/fb-reply";
 import { formatDate, formatPrice } from "@/lib/format";
 import { lineName } from "@/lib/product-colors";
@@ -74,12 +75,13 @@ const ATTENTION: Record<Attention, { row: string; bar: string; badge: string; le
 };
 
 type DashboardPost = Awaited<ReturnType<typeof fbDashboard>>["posts"][number];
+type PostNotice = { people: number; written: number; todo: number; last: Date | null };
 
 /**
  * A post in "Постове": its name and the badge for what it needs, its product and price, links, and for one without a
  * product from the site the form to name and price it. The same in the table (computer) and in the cards (phone).
  */
-function PostInfo({ post: p, look, toCheck }: { post: DashboardPost; look: Attention | null; toCheck: number }) {
+function PostInfo({ post: p, look, toCheck, notice }: { post: DashboardPost; look: Attention | null; toCheck: number; notice?: PostNotice }) {
   return (
     <>
       <Link href={`/admin/facebook/${p.id}`} className="break-words font-semibold hover:text-forest">
@@ -111,6 +113,7 @@ function PostInfo({ post: p, look, toCheck }: { post: DashboardPost; look: Atten
           </a>
         )}
       </p>
+      {notice && <FbPostReadyButton postId={p.id} name={p.productName} people={notice.people} written={notice.written} todo={notice.todo} last={notice.last?.getTime() ?? null} />}
       {!p.productId && (
         <details className="mt-2">
           <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1 text-xs font-semibold text-forest transition hover:border-ink [&::-webkit-details-marker]:hidden">
@@ -217,7 +220,14 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
   const tab: TabId = TABS.some((t) => t.id === askedTab) ? (askedTab as TabId) : "todo";
   const asked = String(query.period ?? "");
   const period: FbPeriodId = FB_PERIODS.some((p) => p.id === asked) ? (asked as FbPeriodId) : "7";
-  const [data, reply, orderSettings, shareSettings, shares] = await Promise.all([fbDashboard(period), getFbReplySettings(), getFbOrderSettings(), getFbShareSettings(), recentFbShares()]);
+  const [data, reply, orderSettings, shareSettings, shares, notices] = await Promise.all([
+    fbDashboard(period),
+    getFbReplySettings(),
+    getFbOrderSettings(),
+    getFbShareSettings(),
+    recentFbShares(),
+    postNotices(),
+  ]);
   const { now, state, lastRun, stats } = data;
   const failedMessages = data.openMessages.filter((m) => m.message.status === "failed").length;
   const waitingMessages = data.openMessages.filter((m) => m.message.status === "pending").length;
@@ -574,6 +584,11 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
               <p>Пост с продукт от сайта взима името, цената и наличността от сайта.</p>
               <p>Пост без продукт от сайта прави поръчките със заглавието си като име на продукта и с цената, написана в него. С „Промени име и цена“ ги поправяш тук.</p>
               <p>„Спрян“ пост вече не се чете. Ботът следи един пост 14 дни.</p>
+              <p>
+                „Пиши на всички, че е за взимане“ се натиска, когато продуктът от поста е в магазина. Ботът го отбелязва като пристигнал във всяка отворена поръчка и пише на всеки човек в чата му във Facebook. Ако с това
+                цялата поръчка на човека е тук, тя става „Готова за взимане“ и той получава твоето съобщение от „Настройки“; ако чака и други продукти, получава кратко съобщение кое вече може да вземе. До бутона остава
+                на колко души е писано, а в самата поръчка до продукта пише „писано на клиента“.
+              </p>
               {data.periods.length > 0 && (
                 <p>
                   Събира от постове, публикувани <span className="font-semibold text-ink">{data.periods.map(collectDays).join("; ")}</span>; останалите подминава. Датите се сменят в „Настройки“.
@@ -606,7 +621,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                 const look = attentionOf(p);
                 return (
                   <li key={p.id} className={`px-5 py-4 ${look ? `${ATTENTION[look].row} ${ATTENTION[look].bar}` : ""}`}>
-                    <PostInfo post={p} look={look} toCheck={toCheck} />
+                    <PostInfo post={p} look={look} toCheck={toCheck} notice={notices.get(p.id)} />
                     <dl className="mt-3 grid grid-cols-4 gap-1.5 text-center text-xs">
                       {[
                         { label: "Коментари", value: String(p.comments) },
@@ -643,7 +658,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                     return (
                       <tr key={p.id} className={`transition ${look ? ATTENTION[look].row : "hover:bg-sand/60"}`}>
                         <td className={`${td} ${look ? ATTENTION[look].bar : ""}`}>
-                          <PostInfo post={p} look={look} toCheck={toCheck} />
+                          <PostInfo post={p} look={look} toCheck={toCheck} notice={notices.get(p.id)} />
                         </td>
                         <td className={`${td} text-right tabular-nums`}>{p.comments}</td>
                         <td className={`${td} text-right tabular-nums`}>

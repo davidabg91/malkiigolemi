@@ -295,6 +295,11 @@ export const orderItems = sqliteTable(
      */
     supplierOrderId: integer("supplier_order_id").references(() => supplierOrders.id, { onDelete: "set null" }),
     arrivedAt: integer("arrived_at", { mode: "timestamp" }),
+    /**
+     * When a message telling the customer that this product is in the shop was queued for their Facebook chat
+     * ("Готова за взимане", or "Пиши на всички" on the product's post). Whether it went out is on fbMessages.
+     */
+    notifiedAt: integer("notified_at", { mode: "timestamp" }),
   },
   (t) => [index("order_items_order_idx").on(t.orderId), index("order_items_supplier_idx").on(t.supplierOrderId)],
 );
