@@ -207,7 +207,7 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
 
   return (
     <>
-      <Link href="/admin/facebook" className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-ink-soft hover:text-ink">
+      <Link href="/admin/facebook?tab=posts" className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-ink-soft hover:text-ink">
         <ArrowLeft className="h-4 w-4" />
         Всички постове
       </Link>

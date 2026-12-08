@@ -140,14 +140,14 @@ export function fbHealth(input: { state: FbExtensionState | null; lastRun: FbRun
   const now = input.now ?? Date.now();
   const { state, lastRun } = input;
   if (!state && !lastRun) {
-    return { level: "idle", title: "Скриптът още не се е обадил", notes: ["Инсталирай последната версия на разширението (най-долу на страницата) и отвори тази страница в същия Chrome."] };
+    return { level: "idle", title: "Ботът още не се е обадил", notes: ["Инсталирай последната версия на разширението от раздел „Настройки“ и отвори тази страница в същия Chrome."] };
   }
   const bad: string[] = [];
   const warn: string[] = [];
   /** Worth knowing, but nothing is wrong. */
   const info: string[] = [];
 
-  if (state && state.version !== input.latestVersion) warn.push(`Разширението е версия ${state.version}, а последната е ${input.latestVersion}. Изтегли новата (най-долу на страницата).`);
+  if (state && state.version !== input.latestVersion) warn.push(`Разширението е версия ${state.version}, а последната е ${input.latestVersion}. Изтегли новата от раздел „Настройки“.`);
   const problem = lastRun && runProblem(lastRun.problem);
   if (problem) (lastRun.problem === "unauthorized" || lastRun.problem === "stuck" ? bad : warn).push(problem);
   if (lastRun && lastRun.visited > 0 && lastRun.failed === lastRun.visited) bad.push("При последното събиране нито един пост не се отвори. Провери дали в този Chrome си влязъл във Facebook.");
@@ -160,11 +160,11 @@ export function fbHealth(input: { state: FbExtensionState | null; lastRun: FbRun
   }
   if (input.failedMessages > 0) warn.push(`${input.failedMessages} ${input.failedMessages === 1 ? "съобщение до клиент не е изпратено" : "съобщения до клиенти не са изпратени"} (виж „Съобщения до клиенти“).`);
 
-  if (bad.length > 0) return { level: "bad", title: "Има проблем със скрипта", notes: [...bad, ...warn, ...info] };
-  if (warn.length > 0) return { level: "warn", title: "Скриптът работи, но има забележки", notes: [...warn, ...info] };
+  if (bad.length > 0) return { level: "bad", title: "Има проблем със бота", notes: [...bad, ...warn, ...info] };
+  if (warn.length > 0) return { level: "warn", title: "Ботът работи, но има забележки", notes: [...warn, ...info] };
   // Nothing is wrong, but nothing happens by itself either.
   if (state && !state.auto.enabled) return { level: "idle", title: "Автоматичното събиране е изключено", notes: ["Събира се само когато някой го пусне на ръка. Включва се от иконата на разширението в Chrome.", ...info] };
-  return { level: "ok", title: "Скриптът работи", notes: info };
+  return { level: "ok", title: "Ботът работи", notes: info };
 }
 
 /* ---------- the numbers on the page ---------- */
@@ -364,7 +364,7 @@ export async function fbDashboard(period: FbPeriodId) {
     // The colour or size the comment names, if it names exactly one.
     const picked = choices.length > 0 ? choiceIn(choices, claim.comment) : null;
     const why = unclearClaim
-      ? "Скриптът не откри бройка в коментара и не го брои за поръчка."
+      ? "Ботът не откри бройка в коментара и не го брои за поръчка."
       : !hasProduct
         ? "Продуктът на поста е изтрит от сайта."
         : post.closedAt
