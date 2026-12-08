@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { assertAdmin } from "@/lib/auth";
-import { cancelFbShare, FB_SHARE_MAX_TEXT, queueFbShare, retryFbShare, saveFbShareSettings, shareProduct, shareText } from "@/lib/fb-share";
+import { cancelFbShare, FB_SHARE_MAX_TEXT, queueFbShare, retryFbShare, shareProduct, shareText } from "@/lib/fb-share";
 
 export type FbShareFormState = { ok?: boolean; error?: string } | undefined;
 
@@ -44,14 +44,6 @@ export async function retryProductShare(id: number): Promise<FbShareFormState> {
   await assertAdmin();
   const result = await retryFbShare(id);
   if ("error" in result) return { error: result.error };
-  refresh();
-  return { ok: true };
-}
-
-/** Админ → От Facebook: whether new products go up in the group by themselves. */
-export async function saveFbShareSettingsForm(_prev: FbShareFormState, formData: FormData): Promise<FbShareFormState> {
-  await assertAdmin();
-  await saveFbShareSettings({ auto: formData.get("auto") === "on" });
   refresh();
   return { ok: true };
 }

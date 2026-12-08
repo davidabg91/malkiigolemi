@@ -57,7 +57,7 @@ export function FbExtensionCard({ token, latest }: { token: string; latest: stri
         </a>
       </div>
 
-      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+      <div className="mt-4 grid gap-3">
         <details className="rounded-2xl border border-line px-4 py-3" open={!installed}>
           <summary className="cursor-pointer text-sm font-semibold">Как се инсталира (прави се веднъж)</summary>
           <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-ink-soft">
