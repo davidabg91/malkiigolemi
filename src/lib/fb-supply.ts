@@ -115,7 +115,8 @@ export async function putPieces(tx: Tx, orderId: number, base: LineBase, qty: nu
   if (line) {
     await tx
       .update(orderItems)
-      .set({ qty: line.qty + qty })
+      // More pieces than the customer was written about: the line counts as not written about again.
+      .set({ qty: line.qty + qty, notifiedAt: null })
       .where(eq(orderItems.id, line.id));
   } else {
     await tx.insert(orderItems).values({ orderId, ...base, qty, arrivedAt: state.arrivedAt ?? null, supplierOrderId: state.supplierOrderId ?? null });
