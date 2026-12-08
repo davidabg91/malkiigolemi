@@ -249,6 +249,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
     { label: "Събира сам", on: state ? state.auto.enabled : null },
     { label: "Добавя в поръчки сам", on: orderSettings.auto },
     { label: "Добавя и без наличност", on: orderSettings.overStock },
+    { label: "Пише при „Готова за взимане“", on: orderSettings.notify },
     { label: "Отговаря под коментара", on: reply.enabled },
     { label: "Публикува новите продукти", on: shareSettings.auto },
   ];
@@ -529,7 +530,11 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
               step={4}
               title="Виж съобщенията, които не са тръгнали"
               count={failedMessages}
-              what="При „Готова за взимане“ ботът пише на човека в чата. Ако някое съобщение не е изпратено, отвори поръчката и пиши на човека сам."
+              what={
+                orderSettings.notify
+                  ? "При „Готова за взимане“ ботът пише на човека в чата. Ако някое съобщение не е изпратено, отвори поръчката и пиши на човека сам."
+                  : "Съобщението при „Готова за взимане“ е изключено в „Настройки“: ботът не пише на никого и ти известяваш хората сам."
+              }
             >
               <p>„Чака разширението“ значи, че съобщението ще тръгне само, щом Chrome с разширението е отворен. Нищо не се прави.</p>
               <p>„Не е изпратено“ значи, че Facebook не го е приел (например човекът не приема съобщения). Номерът вдясно отваря поръчката.</p>
@@ -777,7 +782,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
       {/* Always on the page, also when another tab is shown: the extension connects to the site through its card here. */}
       <div className={tab === "settings" ? "" : "hidden"}>
       <FbSwitches
-        values={{ orders: orderSettings.auto, overStock: orderSettings.overStock, reply: reply.enabled, share: shareSettings.auto }}
+        values={{ orders: orderSettings.auto, overStock: orderSettings.overStock, notify: orderSettings.notify, reply: reply.enabled, share: shareSettings.auto }}
         collecting={state ? { on: state.auto.enabled, detail: `През ${state.auto.min}–${state.auto.max} мин, ${state.auto.from}–${state.auto.to} ч` } : null}
       />
       {/* The long form on its own beside the three short cards, so none of them stretches across an empty screen. */}
