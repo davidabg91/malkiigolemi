@@ -348,12 +348,16 @@ export async function markLineArrived(lineId: number): Promise<LineArrivedResult
 
 /**
  * Админ → От Facebook → Постове, „Пиши на всички“ on a post: its product is in the shop, and everybody who has it in
- * an open order is written to that it can be collected (see notifyPostReady).
+ * an open order is written to that it can be collected (see notifyPostReady). On the post's own page the admin ticks
+ * who: `orderIds` are their orders.
  */
-export async function notifyPostPeople(postId: number): Promise<{ ok: boolean; message: string }> {
+export async function notifyPostPeople(postId: number, orderIds?: number[]): Promise<{ ok: boolean; message: string }> {
   await assertAdmin();
   if (!Number.isInteger(postId) || postId < 1) return { ok: false, message: "Постът не е намерен." };
-  const r = await notifyPostReady(postId);
+  // From the post's page: only the people ticked there.
+  const only = orderIds === undefined ? undefined : Array.isArray(orderIds) ? orderIds.filter((id) => Number.isInteger(id) && id > 0).slice(0, 500) : [];
+  if (only && only.length === 0) return { ok: false, message: "Не е избран никой." };
+  const r = await notifyPostReady(postId, only);
   refresh();
   const people = (n: number) => (n === 1 ? "1 човек" : `${n} души`);
   const message = [
