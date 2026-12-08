@@ -646,9 +646,10 @@ export type PostReadyResult = {
  * in every open order from the group are marked as arrived, and each person who asked for it under the post gets
  * a message in their Facebook chat: the message of "Готова за взимане" when the whole order is here now, or one
  * naming what is here when the order still waits for other products. Every line a message names is stamped
- * (`notifiedAt`), so pressing again writes only to the people not written to yet.
+ * (`notifiedAt`), so pressing again writes only to the people not written to yet. `only`: just these orders (the
+ * people ticked on the post's page); the others keep waiting, their goods have not come.
  */
-export async function notifyPostReady(postId: number): Promise<PostReadyResult> {
+export async function notifyPostReady(postId: number, only?: number[]): Promise<PostReadyResult> {
   const result: PostReadyResult = { written: 0, ready: 0, already: 0, noProfile: 0, courier: 0 };
   const { message } = await getFbOrderSettings();
   const rows = await db
@@ -658,6 +659,7 @@ export async function notifyPostReady(postId: number): Promise<PostReadyResult> 
     .where(and(eq(orderItems.fbPostId, postId), openFbOrder))
     .orderBy(asc(orders.createdAt));
   for (const orderId of new Set(rows.map((r) => r.orderId))) {
+    if (only && !only.includes(orderId)) continue;
     const step = await db.transaction(async (tx) => {
       const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).limit(1);
       if (!order) return "gone" as const;
@@ -687,6 +689,39 @@ export async function notifyPostReady(postId: number): Promise<PostReadyResult> 
     } else if (step !== "gone") result[step]++;
   }
   return result;
+}
+
+/** The open orders from the group with a post's product, oldest first: who they are and where each stands (the post's page). */
+export async function postReadyPeople(postId: number) {
+  const rows = await db
+    .select({ order: { id: orders.id, number: orders.number, name: orders.name, delivery: orders.delivery, fbUserId: orders.fbUserId }, line: orderItems })
+    .from(orderItems)
+    .innerJoin(orders, eq(orders.id, orderItems.orderId))
+    .where(and(openFbOrder, sql`${orderItems.orderId} in (select ${orderItems.orderId} from ${orderItems} where ${orderItems.fbPostId} = ${postId})`))
+    .orderBy(asc(orders.createdAt), asc(orderItems.id));
+  const people = new Map<number, { orderId: number; number: string; name: string; qty: number; othersWaiting: number; kind: "write" | "courier" | "noProfile"; arrived: boolean; notifiedAt: number | null }>();
+  for (const { order, line } of rows) {
+    const p = people.get(order.id) ?? {
+      orderId: order.id,
+      number: order.number,
+      name: order.name,
+      qty: 0,
+      othersWaiting: 0,
+      kind: order.delivery !== "store" ? ("courier" as const) : order.fbUserId ? ("write" as const) : ("noProfile" as const),
+      arrived: true,
+      // Written to about the product only when every line of it was: the latest of them.
+      notifiedAt: 0 as number | null,
+    };
+    people.set(order.id, p);
+    if (line.fbPostId !== postId) {
+      if (!line.arrivedAt) p.othersWaiting += line.qty;
+      continue;
+    }
+    p.qty += line.qty;
+    if (!line.arrivedAt) p.arrived = false;
+    p.notifiedAt = p.notifiedAt == null || !line.notifiedAt ? null : Math.max(p.notifiedAt, line.notifiedAt.getTime());
+  }
+  return [...people.values()];
 }
 
 /**

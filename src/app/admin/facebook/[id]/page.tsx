@@ -8,6 +8,7 @@ import { deleteFbPost, setClaimStatus, setFbPostClosed, setFbPostProduct } from 
 import { AdminSkeleton, Panel } from "@/components/admin/bits";
 import { ClaimOrderForm, type ClaimPrefill } from "@/components/admin/ClaimOrderForm";
 import { FbHandProductForm } from "@/components/admin/FbHandProductForm";
+import { FbPostReadyPicker } from "@/components/admin/FbPostReadyPicker";
 import { FlagBadge } from "@/components/admin/Flag";
 import { btn } from "@/components/ui";
 import { db } from "@/db";
@@ -16,7 +17,7 @@ import { requireAdmin } from "@/lib/auth";
 import { savedOffice } from "@/lib/courier-offices";
 import { isCourierId } from "@/lib/couriers";
 import { fbContactKey } from "@/lib/fb-contacts";
-import { postFormValues, postHasPrice, postPriceText } from "@/lib/fb-orders";
+import { postFormValues, postHasPrice, postPriceText, postReadyPeople } from "@/lib/fb-orders";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice } from "@/lib/format";
 import { DELIVERY_METHODS, type DeliveryId } from "@/lib/site";
@@ -253,6 +254,8 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
       {post.closedAt && (
         <p className="mb-4 rounded-2xl bg-sand px-4 py-3 text-sm text-ink-soft">Събирането от този пост е спряно. Новите коментари под него не се добавят.</p>
       )}
+
+      <FbPostReadyPicker postId={post.id} name={post.productName} people={await postReadyPeople(post.id)} />
 
       {!post.productId && (
         <div className={`mb-6 rounded-card p-5 ${postHasPrice(post) ? "bg-paper shadow-soft" : "border-2 border-sun bg-sun/15"}`}>
