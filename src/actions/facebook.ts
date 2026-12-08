@@ -469,6 +469,7 @@ export async function setFbSwitch(key: FbSwitch, on: boolean): Promise<void> {
   if (!FB_SWITCHES.includes(key) || typeof on !== "boolean") throw new Error("Unknown switch");
   if (key === "orders") await saveFbOrderSettings({ ...(await getFbOrderSettings()), auto: on });
   else if (key === "overStock") await saveFbOrderSettings({ ...(await getFbOrderSettings()), overStock: on });
+  else if (key === "notify") await saveFbOrderSettings({ ...(await getFbOrderSettings()), notify: on });
   else if (key === "reply") await saveFbReplySettings({ ...(await getFbReplySettings()), enabled: on });
   else await saveFbShareSettings({ ...(await getFbShareSettings()), auto: on });
   refresh();

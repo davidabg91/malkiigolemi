@@ -451,7 +451,12 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                       </p>
                     )
                   )}
-                  {order.fbUserId && (
+                  {order.fbUserId && !pickupSettings.notify && (
+                    <p className="mt-3 rounded-2xl bg-sand px-4 py-3 text-sm text-ink-soft">
+                      Съобщението при „Готова за взимане“ е изключено (Админ → От Facebook → Настройки): клиентът няма да получи нищо.
+                    </p>
+                  )}
+                  {order.fbUserId && pickupSettings.notify && (
                     <details className="mt-3">
                       <summary className="cursor-pointer text-sm font-semibold text-ink-soft hover:text-ink">Какво ще получи клиентът</summary>
                       <p className="mt-2 whitespace-pre-line rounded-2xl bg-sand px-4 py-3 text-sm">{pickupMessage(pickupSettings.message, order, order.items)}</p>

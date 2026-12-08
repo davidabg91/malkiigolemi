@@ -35,6 +35,8 @@ export type FbOrderSettings = {
    * Off: a claim past the stock waits for a person, as a hand-picked limited batch needs.
    */
   overStock: boolean;
+  /** "Готова за взимане" writes to the customer's Facebook chat. Off: the order becomes ready and nobody is written to. */
+  notify: boolean;
   /** The message for "Готова за взимане"; {име}, {продукти}, {сума} and {адрес} are filled in. */
   message: string;
   /**
@@ -48,6 +50,7 @@ export const DEFAULT_FB_ORDERS: FbOrderSettings = {
   auto: true,
   // The owner asked on 2026-11-30 that clear comments go in even when the site shows no stock.
   overStock: true,
+  notify: true,
   // The owner asked on this day for only the posts from then on: the earlier ones were already written down by hand.
   periods: [{ from: "2026-11-18", to: null }],
   message:
@@ -72,6 +75,7 @@ export async function getFbOrderSettings(): Promise<FbOrderSettings> {
     const saved: FbOrderSettings = {
       auto: raw.auto ?? DEFAULT_FB_ORDERS.auto,
       overStock: raw.overStock ?? DEFAULT_FB_ORDERS.overStock,
+      notify: raw.notify ?? DEFAULT_FB_ORDERS.notify,
       message: raw.message ?? DEFAULT_FB_ORDERS.message,
       periods,
     };
@@ -662,10 +666,10 @@ export async function chooseOrderDelivery(number: string, choice: DeliveryChoice
 
 /**
  * "Готова за взимане": the goods are in the shop. The order takes no more items from now on, and the customer
- * gets a message in their Facebook chat (through the extension) when their profile is known.
+ * gets a message in their Facebook chat (through the extension) when their profile is known and the message is switched on.
  */
 export async function markOrderReady(orderId: number): Promise<{ ok: boolean; queued: boolean }> {
-  const { message } = await getFbOrderSettings();
+  const { message, notify } = await getFbOrderSettings();
   return db.transaction(async (tx) => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).limit(1);
     if (!order || order.delivery !== "store" || !(OPEN as readonly string[]).includes(order.status)) return { ok: false, queued: false };
@@ -678,7 +682,7 @@ export async function markOrderReady(orderId: number): Promise<{ ok: boolean; qu
         .set({ arrivedAt: now })
         .where(and(eq(orderItems.orderId, orderId), isNull(orderItems.arrivedAt)));
     }
-    return { ok: true, queued: await queuePickupMessage(tx, order, message) };
+    return { ok: true, queued: notify && (await queuePickupMessage(tx, order, message)) };
   });
 }
 
