@@ -13,7 +13,7 @@ export function FbAutoReplyForm({ text, pauseSeconds, perRun, maxAgeHours }: { t
   const [state, onSubmit, pending] = useKeptForm(saveFbAutoReply);
 
   return (
-    <form onSubmit={onSubmit} className="rounded-card bg-paper p-5 shadow-soft sm:p-6">
+    <form id="fb-reply" onSubmit={onSubmit} className="scroll-mt-24 rounded-card bg-paper p-5 shadow-soft sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 font-display text-lg font-semibold">

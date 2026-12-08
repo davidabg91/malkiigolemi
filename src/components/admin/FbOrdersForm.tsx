@@ -21,7 +21,7 @@ export function FbOrdersForm({ message, periods }: { message: string; periods: F
   const change = (id: number, value: Partial<Row>) => setRows((all) => all.map((r) => (r.id === id ? { ...r, ...value } : r)));
 
   return (
-    <form onSubmit={onSubmit} className="rounded-card bg-paper p-5 shadow-soft sm:p-6">
+    <form id="fb-orders" onSubmit={onSubmit} className="scroll-mt-24 rounded-card bg-paper p-5 shadow-soft sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
@@ -83,11 +83,11 @@ export function FbOrdersForm({ message, periods }: { message: string; periods: F
         </button>
         {state?.fieldErrors?.periods && <p className="mt-1.5 text-sm font-medium text-tomato">{state.fieldErrors.periods}</p>}
         <p className="mt-1.5 max-w-2xl text-sm text-ink-soft">
-          Постовете, публикувани извън тези дати, скриптът подминава, когато обхожда групата. Двете дати се включват: за един ден сложи една и съща дата в „от“ и „до“. Празно „до“ значи от началната дата нататък. Без нито един
+          Постовете, публикувани извън тези дати, ботът подминава, когато обхожда групата. Двете дати се включват: за един ден сложи една и съща дата в „от“ и „до“. Празно „до“ значи от началната дата нататък. Без нито един
           период събира от всички постове. Пост, който отвориш сам и натиснеш „Вземи поръчките от този пост“, се взима винаги.
         </p>
         <p className="mt-1.5 max-w-2xl text-sm text-ink-soft">
-          Пуснат на ръка, скриптът подрежда групата по „Нови публикации“ и минава през всеки пост назад до първия ден на най-ранния период. Автоматичното събиране, понеже идва често, минава назад най-много 14 дни. Отваря
+          Пуснат на ръка, ботът подрежда групата по „Нови публикации“ и минава през всеки пост назад до първия ден на най-ранния период. Автоматичното събиране, понеже идва често, минава назад най-много 14 дни. Отваря
           само постовете с нови коментари: тези, под които Facebook показва същия брой коментари като при последното четене, подминава.
         </p>
       </fieldset>

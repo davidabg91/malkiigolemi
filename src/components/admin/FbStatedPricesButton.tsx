@@ -25,7 +25,7 @@ export function FbStatedPricesButton({ waiting }: { waiting: number }) {
   return (
     <form action={action} className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-sun/25 px-4 py-3">
       <p className="min-w-0 flex-1 text-sm">
-        В текста на {posts(waiting)} без продукт от сайта има цена, която още не е взета. Скриптът ще я вземе при следващото пускане, или я вземи сега.
+        В текста на {posts(waiting)} без продукт от сайта има цена, която още не е взета. Ботът ще я вземе при следващото пускане, или я вземи сега.
       </p>
       <button type="submit" disabled={pending} className={btn.smPrimary}>
         {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Tag className="h-4 w-4" aria-hidden />}

@@ -1,8 +1,8 @@
-import { AlertTriangle, CheckCircle2, CircleSlash, ExternalLink, Hand, MessageCircle, PencilLine, RefreshCw, Timer, XCircle } from "lucide-react";
+import { AlertTriangle, BarChart3, CheckCircle2, CircleHelp, CircleSlash, ExternalLink, ListChecks, Newspaper, PencilLine, RefreshCw, Settings, Timer, XCircle } from "lucide-react";
 import { FacebookIcon } from "@/components/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
+import { type ComponentType, type ReactNode, Suspense } from "react";
 import { AutoRefresh } from "@/components/admin/AutoRefresh";
 import { AdminSkeleton, PageTitle, Panel, td, th } from "@/components/admin/bits";
 import { Columns, StatTile } from "@/components/admin/charts";
@@ -47,7 +47,7 @@ const MESSAGE_PROBLEMS: Record<string, string> = {
   draft: "в чата има започнато съобщение",
   "not-sent": "Facebook не прие съобщението",
   "no-type": "текстът не можа да се напише в чата",
-  "no-focus": "прозорецът на скрипта остана зад друг прозорец",
+  "no-focus": "прозорецът на бота остана зад друг прозорец",
   "no-send": "бутонът за изпращане не се появи",
   "no-profile": "профилът на човека не се отвори",
   timeout: "страницата не се зареди навреме",
@@ -134,10 +134,88 @@ function PostInfo({ post: p, look, toCheck }: { post: DashboardPost; look: Atten
     </>
   );
 }
+/** The parts of the page: what waits for the admin first, the rest behind the other tabs. */
+const TABS = [
+  { id: "todo", label: "За правене", Icon: ListChecks, about: "Всичко, което чака теб, по реда, в който се прави: отгоре надолу, стъпка по стъпка. Стъпка със зелено кръгче е свършена." },
+  { id: "posts", label: "Постове", Icon: Newspaper, about: "Постовете от групата, които ботът чете, и продуктите от сайта, които той е публикувал в нея." },
+  { id: "stats", label: "Какво е станало", Icon: BarChart3, about: "Числа за избрания период и дневник на това, което ботът е правил. Тук нищо не се натиска, само се гледа." },
+  { id: "settings", label: "Настройки", Icon: Settings, about: "Какво да прави ботът сам, какво да пише на хората и как се инсталира разширението." },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+const tabHref = (tab: TabId, period: FbPeriodId = "7") => {
+  const query = [tab === "todo" ? "" : `tab=${tab}`, period === "7" ? "" : `period=${period}`].filter(Boolean).join("&");
+  return query ? `/admin/facebook?${query}` : "/admin/facebook";
+};
+
+/**
+ * The head every panel of the page has, so they all read the same way: what it is (the number of the step, or an
+ * icon), its name, how much waits there, one sentence on what to do, and the longer explanation behind "Как работи?".
+ */
+function Head({
+  step,
+  Icon,
+  title,
+  count,
+  unit = "",
+  what,
+  children,
+}: {
+  step?: number;
+  Icon?: ComponentType<{ className?: string }>;
+  title: string;
+  count?: number;
+  unit?: string;
+  what: ReactNode;
+  children?: ReactNode;
+}) {
+  const waits = (count ?? 0) > 0;
+  return (
+    <div className="px-5 pt-5 sm:px-6">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {step != null ? (
+          <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-base font-bold tabular-nums ${waits ? "bg-forest text-cream" : "bg-[#cdebd3] text-[#0f3d26]"}`} aria-hidden>
+            {step}
+          </span>
+        ) : (
+          Icon && <Icon className="h-5 w-5 shrink-0 text-forest" aria-hidden />
+        )}
+        <h2 className="font-display text-lg font-semibold">
+          {step != null && <span className="sr-only">Стъпка {step}: </span>}
+          {title}
+        </h2>
+        {count != null &&
+          (waits ? (
+            <span className="rounded-full bg-sun/60 px-2.5 py-0.5 text-sm font-bold tabular-nums">
+              {count}
+              {unit && ` ${unit}`}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#cdebd3] px-2.5 py-0.5 text-xs font-bold text-[#0f3d26]">
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+              няма нищо за правене
+            </span>
+          ))}
+      </div>
+      <p className="mt-2 max-w-3xl text-[0.95rem]">{what}</p>
+      {children && (
+        <details className="mt-2">
+          <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-forest hover:underline [&::-webkit-details-marker]:hidden">
+            <CircleHelp className="h-4 w-4" aria-hidden />
+            Как работи?
+          </summary>
+          <div className="mt-1 max-w-3xl space-y-1.5 rounded-2xl bg-sand/60 p-4 text-sm text-ink-soft">{children}</div>
+        </details>
+      )}
+    </div>
+  );
+}
 
 async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">, "searchParams">) {
   await requireAdmin();
-  const asked = String((await searchParams).period ?? "");
+  const query = await searchParams;
+  const askedTab = String(query.tab ?? "");
+  const tab: TabId = TABS.some((t) => t.id === askedTab) ? (askedTab as TabId) : "todo";
+  const asked = String(query.period ?? "");
   const period: FbPeriodId = FB_PERIODS.some((p) => p.id === asked) ? (asked as FbPeriodId) : "7";
   const [data, reply, orderSettings, shareSettings, shares] = await Promise.all([fbDashboard(period), getFbReplySettings(), getFbOrderSettings(), getFbShareSettings(), recentFbShares()]);
   const { now, state, lastRun, stats } = data;
@@ -163,32 +241,27 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
     if (look) needing[look]++;
   }
 
+  const toOrderProducts = data.demand.filter((d) => d.toOrder > 0).length;
+  // What the tabs show next to their names: how much waits behind each.
+  const waiting: Partial<Record<TabId, number>> = { todo: data.review.length + toOrderProducts + data.incoming.length + failedMessages, posts: needing.price };
+  // What the bot does by itself right now, shown under its state on every tab.
+  const doing = [
+    { label: "Събира сам", on: state ? state.auto.enabled : null },
+    { label: "Добавя в поръчки сам", on: orderSettings.auto },
+    { label: "Добавя и без наличност", on: orderSettings.overStock },
+    { label: "Отговаря под коментара", on: reply.enabled },
+    { label: "Публикува новите продукти", on: shareSettings.auto },
+  ];
+
   return (
     <>
       <AutoRefresh seconds={60} />
-      <PageTitle
-        title="Поръчки от Facebook"
-        sub="Какво е събрал скриптът от групата, колко да се поръча и кои коментари чакат човек."
-        action={
-          <nav aria-label="Период" className="flex rounded-full bg-paper p-1 shadow-soft">
-            {FB_PERIODS.map((p) => (
-              <Link
-                key={p.id}
-                href={p.id === "7" ? "/admin/facebook" : `/admin/facebook?period=${p.id}`}
-                aria-current={p.id === period ? "page" : undefined}
-                className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${p.id === period ? "bg-forest text-cream" : "text-ink-soft hover:text-ink"}`}
-              >
-                {p.label}
-              </Link>
-            ))}
-          </nav>
-        }
-      />
+      <PageTitle title="Поръчки от Facebook" sub="Ботът чете коментарите в групата и ги прави на поръчки. Тук виждаш какво чака теб и казваш на бота какво да прави." />
       <FbOutboxMarker pending={waitingMessages} />
       <FbShareMarker stamp={shares.find((r) => r.share.status === "pending")?.share.id ?? null} />
 
       {/* Is the script all right? */}
-      <section className={`mb-6 rounded-card p-5 shadow-soft sm:p-6 ${style.box}`} aria-label="Състояние на скрипта">
+      <section className={`mb-6 rounded-card p-5 shadow-soft sm:p-6 ${style.box}`} aria-label="Състояние на бота">
         <div className="flex flex-wrap items-start gap-4">
           <style.Icon className="mt-0.5 h-8 w-8 shrink-0" aria-hidden />
           <div className="min-w-0 flex-1">
@@ -204,7 +277,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
             )}
           </div>
         </div>
-        <dl className="mt-5 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
+        <dl className="mt-5 hidden gap-x-6 gap-y-3 text-sm sm:grid sm:grid-cols-2 xl:grid-cols-4">
           <div>
             <dt className="opacity-70">Последно събиране</dt>
             <dd className="font-semibold">{lastRead > 0 ? `${ago(now - lastRead)}${lastRun ? ` · ${RUN_KIND[lastRun.kind].toLowerCase()}` : ""}` : "още няма"}</dd>
@@ -228,46 +301,102 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
             <dd className="font-semibold">{waitingMessages + failedMessages === 0 ? "няма чакащи" : `${waitingMessages} чакат${failedMessages > 0 ? ` · ${failedMessages} неуспешни` : ""}`}</dd>
           </div>
         </dl>
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-current/15 pt-4 text-sm">
+          <span className="opacity-70">Ботът в момента:</span>
+          {doing.map((d) => (
+            <span key={d.label} className="inline-flex items-center gap-1.5 rounded-full bg-white/60 px-2.5 py-1 font-medium text-ink">
+              <span className={`h-2.5 w-2.5 rounded-full ${d.on ? "bg-[#1f8a4c]" : "bg-ink/30"}`} aria-hidden />
+              {d.label}: <span className="font-bold">{d.on == null ? "няма данни" : d.on ? "да" : "не"}</span>
+            </span>
+          ))}
+          <Link href={tabHref("settings")} className="font-semibold underline">
+            Промени
+          </Link>
+        </div>
       </section>
 
-      <FbSwitches
-        values={{ orders: orderSettings.auto, overStock: orderSettings.overStock, reply: reply.enabled, share: shareSettings.auto }}
-        collecting={state ? { on: state.auto.enabled, detail: `През ${state.auto.min}–${state.auto.max} мин, ${state.auto.from}–${state.auto.to} ч` } : null}
-      />
+      {/* Where on the page: what waits for the admin, the posts, what happened, the settings. */}
+      <nav aria-label="Раздели" className="mb-3 grid grid-cols-2 gap-1 rounded-card bg-paper p-1.5 shadow-soft sm:flex">
+        {TABS.map((t) => {
+          const n = waiting[t.id] ?? 0;
+          return (
+            <Link
+              key={t.id}
+              href={tabHref(t.id, t.id === "stats" ? period : "7")}
+              aria-current={t.id === tab ? "page" : undefined}
+              className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-2xl px-3 py-2 font-semibold transition ${t.id === tab ? "bg-forest text-cream" : "text-ink-soft hover:bg-sand hover:text-ink"}`}
+            >
+              <t.Icon className="h-5 w-5 shrink-0" aria-hidden />
+              {t.label}
+              {n > 0 && <span className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${t.id === "posts" ? "bg-tomato text-white" : "bg-sun text-ink"}`}>{n}</span>}
+            </Link>
+          );
+        })}
+      </nav>
+      <p className="mb-6 px-1 text-sm text-ink-soft">{TABS.find((t) => t.id === tab)!.about}</p>
 
-      {/* The period's numbers */}
-      <ul className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile label={`Прочетени коментари (${periodLabel})`} value={String(stats.comments)} hint={`Отговори на магазина и под други коментари: ${stats.answers}`} />
-        <StatTile
-          label="Станали поръчки"
-          value={String(stats.orderedAll)}
-          hint={`${stats.orderedAuto} сами · ${stats.orderedByHand} добавени от човек${bySelf != null ? ` · ${bySelf}% от коментарите на клиенти минават без човек` : ""}`}
-        />
-        <li className={`rounded-card p-5 shadow-soft ${data.review.length > 0 ? "bg-sun/30 ring-2 ring-sun" : "bg-paper"}`}>
-          <p className="text-sm text-ink-soft">За проверка сега</p>
-          <p className="mt-1 text-3xl font-bold tabular-nums">{data.review.length}</p>
-          <p className="mt-1 text-xs text-ink-soft">
-            {data.review.length === 0 ? "Всеки коментар е или в поръчка, или отметнат." : `${pendingNow} чакат · ${unclearNow} не са разпознати като поръчка`}
-          </p>
-        </li>
-        <StatTile label="Клиенти с поръчка" value={String(stats.people)} hint={`${plural(stats.orders, "поръчка", "поръчки")} · ${stats.pieces} бр · ${formatPrice(stats.total)}`} />
-        <StatTile label="Отговори под коментари" value={String(stats.replied)} hint={reply.enabled ? "„Записвам си“ от скрипта или отговор на ръка" : "Автоматичният отговор е изключен"} />
-        <StatTile label="Готови за взимане" value={String(stats.readyOrders)} hint={`${plural(stats.messages.sent, "съобщение изпратено", "съобщения изпратени")} в чата${stats.messages.failed > 0 ? ` · ${stats.messages.failed} неуспешни` : ""}`} />
-        <StatTile label="Постове, които скриптът следи" value={String(data.posts.filter((p) => !p.closedAt).length)} hint={`${data.posts.filter((p) => p.closedAt).length} спрени · следи пост 14 дни`} />
-        <StatTile label="Пропуснати от човек" value={String(stats.dismissed)} hint="Коментари, отметнати като „не е поръчка“" />
-      </ul>
-
-      {/* Two stacks side by side, so a short panel leaves no hole next to a tall one: the wide tables left, the lists right. On a narrow screen one column, in the order of the numbers. */}
-      <div className="grid items-start gap-6 xl:grid-cols-[1.35fr_1fr]">
-        <div className="contents min-w-0 xl:flex xl:flex-col xl:gap-6">
-        {/* How much of each product people asked for */}
-        <Panel className="min-w-0 max-xl:order-2">
-          <div className="px-5 pt-5">
-            <h2 className="font-display text-lg font-semibold">Колко да се поръча</h2>
-            <p className="mt-1 text-sm text-ink-soft">
-              Бройките от отворените поръчки от групата, които още не са поръчани от доставчика: общо {demandTotal} бр. Като поръчаш, натисни „Поръчах“ и броенето започва отначало.
+      {tab === "todo" && (
+        <div className="space-y-6">
+          {needing.price > 0 && (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card bg-tomato/10 px-5 py-4 text-[0.95rem] ring-2 ring-tomato">
+              <AlertTriangle className="h-5 w-5 shrink-0 text-tomato" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="font-semibold">{plural(needing.price, "пост е", "поста са")} без цена.</span> Поръчките от тях са на 0 €, докато не въведеш цена.
+              </span>
+              <Link href={tabHref("posts")} className="font-semibold text-forest underline">
+                Въведи цена в „Постове“
+              </Link>
             </p>
-          </div>
+          )}
+
+          {/* Comments a person should look at */}
+          <Panel className="min-w-0">
+            <Head step={1} title="Провери коментарите" count={data.review.length} what="Прочети какво е написал човекът. Ако е поръчка, избери бройката и натисни „Добави към поръчката“. Ако не е, натисни „Не е поръчка“.">
+              <p>Тук идват само коментарите, които ботът не е сложил сам в поръчка: без ясна бройка, без избран цвят или размер, над наличността, или които не приличат на поръчка.</p>
+              <p>Добавеният коментар влиза в поръчката на човека (една поръчка на човек). Отметнатият изчезва оттук и не се брои никъде.</p>
+            </Head>
+          {data.review.length === 0 ? (
+            <p className="px-5 py-10 text-center text-ink-soft">Няма коментари за проверка.</p>
+          ) : (
+            <ul className="mt-3 max-h-[46rem] divide-y divide-line overflow-y-auto border-t border-line">
+              {data.review.map((r) => (
+                <FbReviewItem
+                  key={r.claim.id}
+                  row={{
+                    id: r.claim.id,
+                    name: r.claim.name,
+                    comment: r.claim.comment,
+                    qty: r.qty,
+                    postId: r.post.id,
+                    postName: r.post.name,
+                    link: r.post.url && r.claim.fbCommentId ? `${r.post.url}${r.post.url.includes("?") ? "&" : "?"}comment_id=${r.claim.fbCommentId}` : r.post.url,
+                    hasProduct: r.post.hasProduct,
+                    colors: r.colors,
+                    picked: r.picked,
+                    stock: r.stock,
+                    why: r.why,
+                    unclear: r.unclear,
+                    when: formatDate(r.claim.createdAt),
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+          </Panel>
+
+          {/* How much of each product people asked for */}
+          <Panel className="min-w-0">
+            <Head
+              step={2}
+              title="Поръчай от доставчика"
+              count={demandTotal}
+              unit="бр"
+              what="Това са бройките, които хората са поискали и още не си поръчал. Поръчай ги от доставчика и натисни „Поръчах“ при продукта. Ако вече ги имаш в магазина, натисни „В магазина са“."
+            >
+              <p>„За поръчка“ чакат да ги поръчаш от доставчика, по реда на коментарите. След „Поръчах“ минават в стъпка 3 и броенето за продукта започва отначало.</p>
+              <p>„На път“ са поръчани и чакат да пристигнат. „В магазина“ са за поръчки, които още не са взети. „Чакат проверка“ са коментари от стъпка 1, които още не са в поръчка. „В сайта“ е наличността в магазина.</p>
+              <p>„В магазина са“ отбелязва, че бройките вече са тук, без да ги поръчваш.</p>
+            </Head>
           {data.demand.length === 0 ? (
             <p className="px-5 py-10 text-center text-ink-soft">Още няма поръчки от групата.</p>
           ) : (
@@ -365,25 +494,88 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
             </div>
             </>
           )}
-          <p className="border-t border-line px-5 py-3 text-xs text-ink-soft">
-            „За поръчка“ чакат да ги поръчаш от доставчика (по реда на коментарите). „На път“ са поръчани и чакат да пристигнат. „В магазина“ са за поръчки, които още не са взети. „Чакат проверка“ са
-            коментари, които още не са в поръчка. „В магазина са“ отбелязва, че бройките вече са тук, без да ги поръчваш.
-          </p>
-        </Panel>
+          </Panel>
 
-        {/* The posts the script walks through */}
-        <Panel className="min-w-0 max-xl:order-4">
-          <div className="px-5 pt-5">
-            <h2 className="font-display text-lg font-semibold">Постове</h2>
-            <p className="mt-1 text-sm text-ink-soft">
-              Всеки пост, който скриптът е обходил, с продукта му и какво е станало с коментарите. Пост без продукт от сайта прави поръчките сам със заглавието си като име на продукта и с цената, написана в него; тук може да смениш името и цената.
+          {/* Goods ordered from the supplier and on their way */}
+          <Panel className="min-w-0">
+            <Head step={3} title="Отбележи какво е пристигнало" count={data.incoming.length} what="Когато стоката от доставчика дойде, напиши колко броя реално са дошли и натисни „Пристигна“ („Махни“, ако няма да дойде).">
+              <p>Поръчките, на които вече е дошло всичко, стават „Готова за взимане“ и клиентите получават съобщение в чата си във Facebook.</p>
+              <p>Ако е дошло по-малко, първи получават хората, писали първи, а останалите бройки се връщат в стъпка 2.</p>
+            </Head>
+          {data.incoming.length === 0 ? (
+            <p className="px-5 py-8 text-center text-ink-soft">Няма поръчано, което чака да пристигне.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-line border-t border-line">
+              {data.incoming.map((s) => (
+                <li key={s.id} className="px-5 py-4">
+                  <p className="font-semibold">{lineName(s.name, s.color)}</p>
+                  <p className="mt-0.5 text-sm text-ink-soft">
+                    Поръчани {s.qty} бр на {formatDate(s.createdAt)} · за {plural(s.people, "поръчка", "поръчки")} ({s.pieces} бр)
+                    {s.qty > s.pieces && ` · ${s.qty - s.pieces} бр в повече`}
+                    {s.completes > 0 && ` · ще направи готови ${plural(s.completes, "поръчка", "поръчки")}`}
+                  </p>
+                  <div className="mt-2">
+                    <FbArrivalForm id={s.id} qty={s.qty} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          </Panel>
+
+          {/* Messages to customers that have not gone out */}
+          <Panel className="min-w-0">
+            <Head
+              step={4}
+              title="Виж съобщенията, които не са тръгнали"
+              count={failedMessages}
+              what="При „Готова за взимане“ ботът пише на човека в чата. Ако някое съобщение не е изпратено, отвори поръчката и пиши на човека сам."
+            >
+              <p>„Чака разширението“ значи, че съобщението ще тръгне само, щом Chrome с разширението е отворен. Нищо не се прави.</p>
+              <p>„Не е изпратено“ значи, че Facebook не го е приел (например човекът не приема съобщения). Номерът вдясно отваря поръчката.</p>
+            </Head>
+            {data.openMessages.length === 0 ? (
+              <p className="px-5 py-8 text-center text-ink-soft">Няма чакащи и неизпратени съобщения.</p>
+            ) : (
+              <ul className="mt-3 divide-y divide-line border-t border-line">
+                {data.openMessages.map(({ message, order }) => (
+                  <li key={message.id} className="flex flex-wrap items-baseline justify-between gap-x-3 px-5 py-3 text-sm">
+                    <span>
+                      <span className="font-semibold">{message.name}</span>{" "}
+                      <span className={message.status === "failed" ? "font-medium text-tomato" : "text-ink-soft"}>
+                        {message.status === "failed" ? `не е изпратено: ${MESSAGE_PROBLEMS[fbMessageError(message.error).code] ?? message.error}` : "чака разширението"}
+                      </span>
+                    </span>
+                    <Link href={`/admin/porachki/${order.id}`} className="font-semibold text-forest hover:underline">
+                      {order.number}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      )}
+
+      {tab === "posts" && (
+        <div className="space-y-6">
+          {/* The posts the script walks through */}
+          <Panel className="min-w-0">
+            <Head
+              Icon={Newspaper}
+              title="Постове, които ботът чете"
+              what="Всеки ред е един пост от групата. Натисни името му, за да видиш коментарите под него. Оцветените редове чакат теб."
+            >
+              <p>Пост с продукт от сайта взима името, цената и наличността от сайта.</p>
+              <p>Пост без продукт от сайта прави поръчките със заглавието си като име на продукта и с цената, написана в него. С „Промени име и цена“ ги поправяш тук.</p>
+              <p>„Спрян“ пост вече не се чете. Ботът следи един пост 14 дни.</p>
               {data.periods.length > 0 && (
-                <>
-                  {" "}
-                  Събира от постове, публикувани <span className="font-semibold text-ink">{data.periods.map(collectDays).join("; ")}</span>; останалите подминава.
-                </>
+                <p>
+                  Събира от постове, публикувани <span className="font-semibold text-ink">{data.periods.map(collectDays).join("; ")}</span>; останалите подминава. Датите се сменят в „Настройки“.
+                </p>
               )}
-            </p>
+            </Head>
+            <div className="px-5 sm:px-6">
             {(["price", "review"] as const).some((k) => needing[k] > 0) && (
               <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
                 {(["price", "review"] as const)
@@ -397,9 +589,9 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
               </ul>
             )}
             {pricesWaiting > 0 && <FbStatedPricesButton waiting={pricesWaiting} />}
-          </div>
+            </div>
           {data.posts.length === 0 ? (
-            <p className="px-5 py-10 text-center text-ink-soft">Скриптът още не е прочел нито един пост.</p>
+            <p className="px-5 py-10 text-center text-ink-soft">Ботът още не е прочел нито един пост.</p>
           ) : (
             <>
             {/* On a phone: a card per post, its numbers in a row and its form full width. */}
@@ -428,9 +620,9 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                 );
               })}
             </ul>
-            <div className="mt-2 hidden max-h-[60rem] overflow-auto p-1 md:block">
+            <div className="mt-2 hidden overflow-x-auto p-1 md:block">
               <table className="w-full min-w-[36rem] text-[0.95rem]">
-                <thead className="sticky top-0 z-10 bg-paper">
+                <thead>
                   <tr>
                     <th className={th}>Продукт в поста</th>
                     <th className={`${th} text-right`}>Коментари</th>
@@ -465,82 +657,69 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
             </div>
             </>
           )}
-        </Panel>
+          </Panel>
+
+          {/* Products of the site the bot posted in the group */}
+          <Panel className="min-w-0">
+            <Head Icon={FacebookIcon} title="Продукти, публикувани в групата" what="Продуктите от сайта, които ботът е пуснал или ще пусне като пост в групата. Чакащ пост може да се откаже, а неуспешен да се пусне пак.">
+              <p>Пост се пуска с бутона „Публикувай в групата“ при продукта, а за новите продукти сам, ако ключът „Публикува новите продукти“ в „Настройки“ е включен.</p>
+              <p>Между два поста ботът изчаква поне {FB_SHARE_LIMITS.gapMinutes} минути. Пост, който чака повече от {FB_SHARE_LIMITS.maxWaitHours} часа, се отказва сам.</p>
+            </Head>
+            {shares.length === 0 ? (
+              <p className="px-5 py-8 text-center text-ink-soft">Още няма публикувани продукти.</p>
+            ) : (
+              <div className="mt-3 border-t border-line px-5">
+                <FbShareList rows={shares} />
+              </div>
+            )}
+          </Panel>
         </div>
+      )}
 
-        <div className="contents min-w-0 xl:flex xl:flex-col xl:gap-6">
-        {/* Comments a person should look at */}
-        <Panel className="min-w-0 max-xl:order-1">
-          <div className="px-5 pt-5">
-            <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
-              <Hand className="h-5 w-5 text-forest" aria-hidden />
-              За проверка
-              {data.review.length > 0 && <span className="rounded-full bg-sun/60 px-2.5 py-0.5 text-sm font-bold tabular-nums">{data.review.length}</span>}
-            </h2>
-            <p className="mt-1 text-sm text-ink-soft">Коментари, които скриптът не е сложил сам в поръчка. Виж какво пише и реши: добави го към поръчката на човека с нужния брой, или го отметни.</p>
-          </div>
-          {data.review.length === 0 ? (
-            <p className="px-5 py-10 text-center text-ink-soft">Няма коментари за проверка.</p>
-          ) : (
-            <ul className="mt-3 max-h-[46rem] divide-y divide-line overflow-y-auto border-t border-line">
-              {data.review.map((r) => (
-                <FbReviewItem
-                  key={r.claim.id}
-                  row={{
-                    id: r.claim.id,
-                    name: r.claim.name,
-                    comment: r.claim.comment,
-                    qty: r.qty,
-                    postId: r.post.id,
-                    postName: r.post.name,
-                    link: r.post.url && r.claim.fbCommentId ? `${r.post.url}${r.post.url.includes("?") ? "&" : "?"}comment_id=${r.claim.fbCommentId}` : r.post.url,
-                    hasProduct: r.post.hasProduct,
-                    colors: r.colors,
-                    picked: r.picked,
-                    stock: r.stock,
-                    why: r.why,
-                    unclear: r.unclear,
-                    when: formatDate(r.claim.createdAt),
-                  }}
-                />
+      {tab === "stats" && (
+        <>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <span className="text-sm font-semibold">Период:</span>
+            <nav aria-label="Период" className="flex rounded-full bg-paper p-1 shadow-soft">
+              {FB_PERIODS.map((p) => (
+                <Link
+                  key={p.id}
+                  href={tabHref("stats", p.id)}
+                  aria-current={p.id === period ? "page" : undefined}
+                  className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${p.id === period ? "bg-forest text-cream" : "text-ink-soft hover:text-ink"}`}
+                >
+                  {p.label}
+                </Link>
               ))}
-            </ul>
-          )}
-        </Panel>
-
-        {/* Goods ordered from the supplier and on their way */}
-        <Panel className="min-w-0 max-xl:order-3">
-          <div className="px-5 pt-5">
-            <h2 className="font-display text-lg font-semibold">На път</h2>
-            <p className="mt-1 text-sm text-ink-soft">
-              Поръчаното от доставчика. Като пристигне, натисни „Пристигна“ с бройката, която реално е дошла: поръчките, на които вече е дошло всичко, стават „Готова за взимане“ и клиентите получават
-              съобщение. Ако е дошло по-малко, първи получават писалите първи, а останалите пак чакат поръчка.
-            </p>
+            </nav>
           </div>
-          {data.incoming.length === 0 ? (
-            <p className="px-5 py-8 text-center text-ink-soft">Няма поръчано, което чака да пристигне.</p>
-          ) : (
-            <ul className="mt-3 divide-y divide-line border-t border-line">
-              {data.incoming.map((s) => (
-                <li key={s.id} className="px-5 py-4">
-                  <p className="font-semibold">{lineName(s.name, s.color)}</p>
-                  <p className="mt-0.5 text-sm text-ink-soft">
-                    Поръчани {s.qty} бр на {formatDate(s.createdAt)} · за {plural(s.people, "поръчка", "поръчки")} ({s.pieces} бр)
-                    {s.qty > s.pieces && ` · ${s.qty - s.pieces} бр в повече`}
-                    {s.completes > 0 && ` · ще направи готови ${plural(s.completes, "поръчка", "поръчки")}`}
-                  </p>
-                  <div className="mt-2">
-                    <FbArrivalForm id={s.id} qty={s.qty} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
 
-          <Panel className="min-w-0 p-5 max-xl:order-5">
-            <h2 className="font-display text-lg font-semibold">Коментари по дни</h2>
-            <p className="mb-4 mt-1 text-sm text-ink-soft">Последните 14 дни. Посочи колона, за да видиш колко от коментарите са станали поръчки.</p>
+      {/* The period's numbers */}
+      <ul className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatTile label={`Прочетени коментари (${periodLabel})`} value={String(stats.comments)} hint={`Отговори на магазина и под други коментари: ${stats.answers}`} />
+        <StatTile
+          label="Станали поръчки"
+          value={String(stats.orderedAll)}
+          hint={`${stats.orderedAuto} сами · ${stats.orderedByHand} добавени от човек${bySelf != null ? ` · ${bySelf}% от коментарите на клиенти минават без човек` : ""}`}
+        />
+        <li className={`rounded-card p-5 shadow-soft ${data.review.length > 0 ? "bg-sun/30 ring-2 ring-sun" : "bg-paper"}`}>
+          <p className="text-sm text-ink-soft">За проверка сега</p>
+          <p className="mt-1 text-3xl font-bold tabular-nums">{data.review.length}</p>
+          <p className="mt-1 text-xs text-ink-soft">
+            {data.review.length === 0 ? "Всеки коментар е или в поръчка, или отметнат." : `${pendingNow} чакат · ${unclearNow} не са разпознати като поръчка`}
+          </p>
+        </li>
+        <StatTile label="Клиенти с поръчка" value={String(stats.people)} hint={`${plural(stats.orders, "поръчка", "поръчки")} · ${stats.pieces} бр · ${formatPrice(stats.total)}`} />
+        <StatTile label="Отговори под коментари" value={String(stats.replied)} hint={reply.enabled ? "„Записвам си“ от бота или отговор на ръка" : "Автоматичният отговор е изключен"} />
+        <StatTile label="Готови за взимане" value={String(stats.readyOrders)} hint={`${plural(stats.messages.sent, "съобщение изпратено", "съобщения изпратени")} в чата${stats.messages.failed > 0 ? ` · ${stats.messages.failed} неуспешни` : ""}`} />
+        <StatTile label="Постове, които ботът следи" value={String(data.posts.filter((p) => !p.closedAt).length)} hint={`${data.posts.filter((p) => p.closedAt).length} спрени · следи пост 14 дни`} />
+        <StatTile label="Пропуснати от човек" value={String(stats.dismissed)} hint="Коментари, отметнати като „не е поръчка“" />
+      </ul>
+
+          <div className="grid items-start gap-6 xl:grid-cols-2">
+            <Panel className="min-w-0 pb-5">
+              <Head Icon={BarChart3} title="Коментари по дни" what="Колко коментара е прочел ботът всеки ден през последните 14 дни. Посочи колона, за да видиш колко от тях са станали поръчки." />
+              <div className="mt-4 px-5 sm:px-6">
             <Columns
               height="h-36"
               points={data.days.map((d) => ({
@@ -550,14 +729,15 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                 tip: `${plural(d.comments, "коментар", "коментара")}, ${plural(d.ordered, "поръчка", "поръчки")}`,
               }))}
             />
-          </Panel>
+              </div>
+            </Panel>
 
-          {/* What the script did, run by run */}
-          <Panel className="min-w-0 max-xl:order-5">
-            <h2 className="flex items-center gap-2 px-5 pt-5 font-display text-lg font-semibold">
-              <RefreshCw className="h-5 w-5 text-forest" aria-hidden />
-              Дневник на скрипта
-            </h2>
+            {/* What the script did, run by run */}
+            <Panel className="min-w-0">
+              <Head Icon={RefreshCw} title="Дневник на бота" what="Всяко пускане на бота: кога, колко поста е отворил и колко нови заявки е намерил. Червен ред значи, че нещо не е минало.">
+                <p>„Автоматично“ е пускане по график. „На ръка“ е пускане от бутона в групата.</p>
+                <p>„Без нови коментари“ са постове, които ботът е подминал, защото под тях няма нищо ново.</p>
+              </Head>
             {data.runs.length === 0 ? (
               <p className="px-5 py-8 text-center text-sm text-ink-soft">Още няма записани събирания. Записват се от версия 1.4.0 на разширението нататък.</p>
             ) : (
@@ -589,52 +769,22 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                 })}
               </ol>
             )}
-          </Panel>
-
-          {data.openMessages.length > 0 && (
-            <Panel className="min-w-0 max-xl:order-5">
-              <h2 className="flex items-center gap-2 px-5 pt-5 font-display text-lg font-semibold">
-                <MessageCircle className="h-5 w-5 text-forest" aria-hidden />
-                Съобщения до клиенти
-              </h2>
-              <ul className="mt-3 divide-y divide-line border-t border-line">
-                {data.openMessages.map(({ message, order }) => (
-                  <li key={message.id} className="flex flex-wrap items-baseline justify-between gap-x-3 px-5 py-3 text-sm">
-                    <span>
-                      <span className="font-semibold">{message.name}</span>{" "}
-                      <span className={message.status === "failed" ? "font-medium text-tomato" : "text-ink-soft"}>
-                        {message.status === "failed" ? `не е изпратено: ${MESSAGE_PROBLEMS[fbMessageError(message.error).code] ?? message.error}` : "чака разширението"}
-                      </span>
-                    </span>
-                    <Link href={`/admin/porachki/${order.id}`} className="font-semibold text-forest hover:underline">
-                      {order.number}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
             </Panel>
-          )}
+          </div>
+        </>
+      )}
 
-          {shares.length > 0 && (
-            <Panel className="min-w-0 max-xl:order-5">
-              <h2 className="flex items-center gap-2 px-5 pt-5 font-display text-lg font-semibold">
-                <FacebookIcon className="h-5 w-5 text-forest" />
-                Постове на продукти в групата
-              </h2>
-              <div className="mt-2 border-t border-line px-5">
-                <FbShareList rows={shares} />
-              </div>
-            </Panel>
-          )}
-        </div>
-      </div>
-
-      <h2 className="mb-4 mt-10 font-display text-xl font-semibold">Настройки и инсталация</h2>
+      {/* Always on the page, also when another tab is shown: the extension connects to the site through its card here. */}
+      <div className={tab === "settings" ? "" : "hidden"}>
+      <FbSwitches
+        values={{ orders: orderSettings.auto, overStock: orderSettings.overStock, reply: reply.enabled, share: shareSettings.auto }}
+        collecting={state ? { on: state.auto.enabled, detail: `През ${state.auto.min}–${state.auto.max} мин, ${state.auto.from}–${state.auto.to} ч` } : null}
+      />
       {/* The long form on its own beside the three short cards, so none of them stretches across an empty screen. */}
       <div className="grid items-start gap-6 xl:grid-cols-2">
         <div className="min-w-0 space-y-6">
           <FbExtensionCard token={fbExtensionToken()} latest={extension.version} />
-          <section className="rounded-card bg-paper p-5 shadow-soft sm:p-6">
+          <section id="fb-share" className="scroll-mt-24 rounded-card bg-paper p-5 shadow-soft sm:p-6">
             <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
               <FacebookIcon className="h-5 w-5 text-forest" />
               Публикуване на продукти в групата
@@ -656,6 +806,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
           <FbOrdersForm message={orderSettings.message} periods={orderSettings.periods} />
         </div>
       </div>
+      </div>
     </>
   );
 }
@@ -667,3 +818,4 @@ export default function Page({ searchParams }: PageProps<"/admin/facebook">) {
     </Suspense>
   );
 }
+

@@ -32,7 +32,7 @@ export async function FbSharePanel({ productId }: { productId: number }) {
       {oldExtension && (
         <p className="mt-3 rounded-2xl bg-sun/40 px-4 py-3 text-sm font-medium">
           Разширението е версия {state.version}. Постове пуска версия {FB_SHARE_EXTENSION} и по-нова:{" "}
-          <Link href="/admin/facebook#razshirenie" className="font-semibold text-forest underline">
+          <Link href="/admin/facebook?tab=settings#razshirenie" className="font-semibold text-forest underline">
             изтегли новата
           </Link>
           .
