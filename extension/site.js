@@ -5,6 +5,8 @@
  * A page that knows of messages waiting for Facebook customers carries an element with id "fb-extension-outbox";
  * seeing it, the extension sends them now instead of at its next check. "fb-extension-share" does the same for
  * products waiting to go up as posts in the group.
+ * „Разширението в Chrome“ on that page fires the event "fb-extension-open-extensions": a web page may not open
+ * chrome://extensions itself, so the extension opens it.
  */
 (() => {
   const tell = (message, done) => {
@@ -42,6 +44,7 @@
     }
   }
   const toldShare = {};
+  window.addEventListener("fb-extension-open-extensions", () => tell({ type: "openExtensions" }));
   // The admin panel changes pages without reloading, so watch for the elements to appear.
   new MutationObserver(look).observe(document.documentElement, { childList: true, subtree: true });
   look();

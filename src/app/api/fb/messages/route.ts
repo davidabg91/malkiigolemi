@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isFbExtensionRequest } from "@/lib/fb-ingest";
 import { pendingFbMessages, reportFbMessage } from "@/lib/fb-orders";
+import { isFbBotPaused } from "@/lib/fb-bot";
 import { site } from "@/lib/site";
 
 /**
@@ -10,7 +11,9 @@ import { site } from "@/lib/site";
 export async function GET(request: Request) {
   if (!isFbExtensionRequest(request)) return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
   const group = site.facebookUrl.replace(/\/+$/, "");
-  const messages = (await pendingFbMessages()).map((m) => ({
+  // The bot is stopped from the site: the messages wait, and go out when it is started again.
+  const waiting = (await isFbBotPaused()) ? [] : await pendingFbMessages();
+  const messages = waiting.map((m) => ({
     id: m.id,
     userId: m.fbUserId,
     name: m.name,

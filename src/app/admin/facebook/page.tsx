@@ -7,6 +7,7 @@ import { AutoRefresh } from "@/components/admin/AutoRefresh";
 import { AdminSkeleton, PageTitle, Panel, td, th } from "@/components/admin/bits";
 import { Columns, StatTile } from "@/components/admin/charts";
 import { FbAutoReplyForm } from "@/components/admin/FbAutoReplyForm";
+import { FbBotPower } from "@/components/admin/FbBotPower";
 import { FbExtensionCard } from "@/components/admin/FbExtensionCard";
 import { FbHandProductForm } from "@/components/admin/FbHandProductForm";
 import { FbStatedPricesButton } from "@/components/admin/FbStatedPricesButton";
@@ -20,6 +21,7 @@ import { FbSwitches } from "@/components/admin/FbSwitches";
 import { FB_SHARE_LIMITS, getFbShareSettings, recentFbShares } from "@/lib/fb-share";
 import { FbReviewItem } from "@/components/admin/FbReviewItem";
 import { requireAdmin } from "@/lib/auth";
+import { isFbBotPaused } from "@/lib/fb-bot";
 import { fbExtensionToken } from "@/lib/fb-ingest";
 import { ago, FB_PERIODS, fbDashboard, fbHealth, type FbPeriodId, runProblem } from "@/lib/fb-monitor";
 import { fbMessageError, getFbOrderSettings, postFormValues, postHasPrice, postNotices, postPriceText, priceWaitsInText } from "@/lib/fb-orders";
@@ -220,18 +222,31 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
   const tab: TabId = TABS.some((t) => t.id === askedTab) ? (askedTab as TabId) : "todo";
   const asked = String(query.period ?? "");
   const period: FbPeriodId = FB_PERIODS.some((p) => p.id === asked) ? (asked as FbPeriodId) : "7";
-  const [data, reply, orderSettings, shareSettings, shares, notices] = await Promise.all([
+  const [data, reply, orderSettings, shareSettings, shares, notices, paused] = await Promise.all([
     fbDashboard(period),
     getFbReplySettings(),
     getFbOrderSettings(),
     getFbShareSettings(),
     recentFbShares(),
     postNotices(),
+    isFbBotPaused(),
   ]);
   const { now, state, lastRun, stats } = data;
   const failedMessages = data.openMessages.filter((m) => m.message.status === "failed").length;
   const waitingMessages = data.openMessages.filter((m) => m.message.status === "pending").length;
-  const health = fbHealth({ state, lastRun, latestVersion: extension.version, failedMessages, waitingMessages, now });
+  const working = fbHealth({ state, lastRun, latestVersion: extension.version, failedMessages, waitingMessages, now });
+  // Stopped from the site: that is the news, whatever else is true of the extension.
+  const health = paused
+    ? {
+        level: "idle" as const,
+        title: "Ботът е спрян",
+        notes: [
+          "Спрял си го от бутона „Спри бота“ горе. Не събира сам, не пише на хора и не публикува продукти, докато не натиснеш „Пусни бота“.",
+          waitingMessages > 0 ? `${waitingMessages} ${waitingMessages === 1 ? "съобщение чака" : "съобщения чакат"} и ще ${waitingMessages === 1 ? "тръгне" : "тръгнат"}, щом го пуснеш.` : "",
+          "Събирането на ръка, с кръглия бутон в групата, работи и сега.",
+        ].filter(Boolean),
+      }
+    : working;
   const style = HEALTH_STYLE[health.level];
   // Posts read by an older extension leave no run behind: the last reading of any post still tells when it last worked.
   const lastRead = lastRun?.finishedAt.getTime() ?? Math.max(0, ...data.posts.map((p) => p.syncedAt?.getTime() ?? 0));
@@ -267,7 +282,11 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
   return (
     <>
       <AutoRefresh seconds={60} />
-      <PageTitle title="Поръчки от Facebook" sub="Ботът чете коментарите в групата и ги прави на поръчки. Тук виждаш какво чака теб и казваш на бота какво да прави." />
+      <PageTitle
+        title="Поръчки от Facebook"
+        sub="Ботът чете коментарите в групата и ги прави на поръчки. Тук виждаш какво чака теб и казваш на бота какво да прави."
+        action={<FbBotPower paused={paused} />}
+      />
       <FbOutboxMarker pending={waitingMessages} />
       <FbShareMarker stamp={shares.find((r) => r.share.status === "pending")?.share.id ?? null} />
 
@@ -313,7 +332,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
           </div>
         </dl>
         <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-current/15 pt-4 text-sm">
-          <span className="opacity-70">Ботът в момента:</span>
+          <span className="opacity-70">{paused ? "Като го пуснеш пак:" : "Ботът в момента:"}</span>
           {doing.map((d) => (
             <span key={d.label} className="inline-flex items-center gap-1.5 rounded-full bg-white/60 px-2.5 py-1 font-medium text-ink">
               <span className={`h-2.5 w-2.5 rounded-full ${d.on ? "bg-[#1f8a4c]" : "bg-ink/30"}`} aria-hidden />
