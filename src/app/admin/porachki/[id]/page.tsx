@@ -177,7 +177,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
       )}
 
       <header className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{order.number}</h1>
+        <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{order.name.trim() || order.number}</h1>
         <StatusPill status={order.status} delivery={order.delivery} />
         {order.readyAt && order.status !== "cancelled" && order.status !== "delivered" && (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#cdebd3] px-3 py-1 text-sm font-semibold text-[#0f3d26]">
@@ -186,6 +186,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
           </span>
         )}
         <p className="w-full text-ink-soft">
+          {order.name.trim() && `${order.number} · `}
           {formatDate(order.createdAt)}
           {order.source === "facebook" && " · от Facebook групата"}
         </p>
@@ -535,6 +536,9 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
 
               {isEcont && econtSettings ? (
                 <EcontWaybill
+                  // The form keeps what it was opened with: when the order changes (a product taken out, another
+                  // total), it starts over, so the waybill is not made for the old amount and contents.
+                  key={JSON.stringify(defaultWaybill(order, econtSettings))}
                   orderId={order.id}
                   live={econtMode().live}
                   existing={existing}
@@ -545,6 +549,8 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                 />
               ) : isBoxNow && boxnowSettings ? (
                 <BoxNowParcel
+                  // As for Econt above: a changed order starts the form over.
+                  key={JSON.stringify(defaultParcel(order, boxnowSettings))}
                   orderId={order.id}
                   configured={boxnowConfig().configured}
                   existing={existingParcel}
