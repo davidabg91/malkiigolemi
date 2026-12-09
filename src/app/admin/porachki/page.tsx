@@ -434,20 +434,20 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <Link href={`/admin/porachki/${o.id}`} className="font-semibold hover:text-forest">
-                              {o.number}
-                            </Link>
-                            <p className="text-xs text-ink-soft">
-                              {formatDate(o.createdAt)}
-                              {o.source === "facebook" && <span className="ml-1.5 rounded bg-[#e2ecfb] px-1.5 py-0.5 text-[0.65rem] font-bold text-[#1b3f7a]">Facebook</span>}
+                            {/* The customer's name leads: that is how the admin knows the order. */}
+                            <p className="break-words">
+                              <Link href={`/admin/porachki/${o.id}`} className="font-semibold hover:text-forest">
+                                {o.name.trim() || o.number}
+                              </Link>
+                              {findFlag(flags, { userId: o.userId, email: o.email, phone: o.phone }) && <FlagBadge className="ml-2 align-middle" />}
                             </p>
+                            {o.phone && <p className="text-xs text-ink-soft">{o.phone}</p>}
                           </div>
                           <p className="shrink-0 font-semibold tabular-nums">{formatPrice(o.total)}</p>
                         </div>
-                        <p className="mt-1.5 break-words">
-                          {o.name}
-                          {findFlag(flags, { userId: o.userId, email: o.email, phone: o.phone }) && <FlagBadge className="ml-2 align-middle" />}
-                          {o.phone && <span className="text-xs text-ink-soft"> · {o.phone}</span>}
+                        <p className="mt-1.5 text-xs text-ink-soft">
+                          {o.number} · {formatDate(o.createdAt)}
+                          {o.source === "facebook" && <span className="ml-1.5 rounded bg-[#e2ecfb] px-1.5 py-0.5 text-[0.65rem] font-bold text-[#1b3f7a]">Facebook</span>}
                         </p>
                         <div className="mt-2 text-sm">
                           <OrderProducts lines={linesOf.get(o.id) ?? []} fromGroup={o.source === "facebook"} />
@@ -475,8 +475,8 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                   <th className={`${th} w-10`}>
                     <SelectAllOrders />
                   </th>
-                  <th className={th}>Номер</th>
                   <th className={th}>Клиент</th>
+                  <th className={th}>Номер</th>
                   <th className={th}>Продукти</th>
                   <th className={th}>Доставка</th>
                   <th className={th}>Статус</th>
@@ -496,17 +496,17 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                     </td>
                     <td className={td}>
                       <Link href={`/admin/porachki/${o.id}`} className="font-semibold hover:text-forest">
-                        {o.number}
+                        {o.name.trim() || o.number}
                       </Link>
+                      {findFlag(flags, { userId: o.userId, email: o.email, phone: o.phone }) && <FlagBadge className="ml-2 align-middle" />}
+                      <p className="text-xs text-ink-soft">{o.phone}</p>
+                    </td>
+                    <td className={td}>
+                      {o.number}
                       <p className="text-xs text-ink-soft">
                         {formatDate(o.createdAt)}
                         {o.source === "facebook" && <span className="ml-1.5 rounded bg-[#e2ecfb] px-1.5 py-0.5 text-[0.65rem] font-bold text-[#1b3f7a]">Facebook</span>}
                       </p>
-                    </td>
-                    <td className={td}>
-                      {o.name}
-                      {findFlag(flags, { userId: o.userId, email: o.email, phone: o.phone }) && <FlagBadge className="ml-2 align-middle" />}
-                      <p className="text-xs text-ink-soft">{o.phone}</p>
                     </td>
                     <td className={`${td} max-w-[18rem] text-sm`}>
                       <OrderProducts lines={lines} fromGroup={o.source === "facebook"} />
