@@ -5,7 +5,7 @@ import { type FbClaim, fbClaims, fbContacts, fbMessages, type FbPost, fbPosts, t
 import { availabilityOf, deliveryNote } from "./availability";
 import { fbContactKey } from "./fb-contacts";
 import { goodsOfLine, type LineBase, openFbOrder, putPieces, stockLeft, takeSpare } from "./fb-supply";
-import { choiceIn, quantityOf, statedInPost } from "./fb-parse";
+import { choiceIn, hasSkipWord, quantityOf, statedInPost } from "./fb-parse";
 import type { FbPeriod } from "./fb-since";
 import { savedOffice } from "./courier-offices";
 import { quoteShipping } from "./delivery-quote";
@@ -44,6 +44,11 @@ export type FbOrderSettings = {
    * through the group, because their orders were taken by hand. No periods collects from every post.
    */
   periods: FbPeriod[];
+  /**
+   * Words that make a comment never an order: the word people write to enter a giveaway ("Коледа"). Such a comment
+   * is not shown for approval either.
+   */
+  skipWords: string[];
 };
 
 export const DEFAULT_FB_ORDERS: FbOrderSettings = {
@@ -53,6 +58,8 @@ export const DEFAULT_FB_ORDERS: FbOrderSettings = {
   notify: true,
   // The owner asked on this day for only the posts from then on: the earlier ones were already written down by hand.
   periods: [{ from: "2026-11-18", to: null }],
+  // The owner said on 2026-12-10 that "Коледа" is the entry word of the group's giveaway post, never an order.
+  skipWords: ["коледа"],
   message:
     "Здравейте, {име}! Пристигнаха продуктите от Вашата поръчка:\n{продукти}\nОбщо: {сума}\nВижте поръчката си тук: {линк}\nМоже да я вземете от магазина ({адрес}) или на същия линк да оставите данни за доставка с куриер.\nРаботно време: Вторник - Петък / 11:30-18:30ч\nБлагодарим Ви!",
 };
@@ -78,6 +85,7 @@ export async function getFbOrderSettings(): Promise<FbOrderSettings> {
       notify: raw.notify ?? DEFAULT_FB_ORDERS.notify,
       message: raw.message ?? DEFAULT_FB_ORDERS.message,
       periods,
+      skipWords: Array.isArray(raw.skipWords) ? raw.skipWords.filter((w): w is string => typeof w === "string") : DEFAULT_FB_ORDERS.skipWords,
     };
     return EARLIER_MESSAGES.includes(saved.message.replace(/\r\n/g, "\n").trim()) ? { ...saved, message: DEFAULT_FB_ORDERS.message } : saved;
   } catch {
@@ -337,7 +345,51 @@ export async function autoOrderClaims(postId: number): Promise<{ ordered: number
  * Bumped whenever the reading of comments (lib/fb-parse.ts) learns something: the comments already saved are then
  * read once more, see `rereadFbClaims`.
  */
-const READING_VERSION = 2;
+const READING_VERSION = 3;
+
+/**
+ * Comments with one of the shop's "never an order" words (a giveaway's entry word) leave the lists: the ones
+ * waiting or not made out are put aside without a person looking, and the ones the script put into an order by
+ * itself come out of it (the pieces go back to stock; an order left empty is cancelled). Comments an admin added
+ * by hand stay, and so do orders that can no longer be changed (sent, paid by card).
+ */
+export async function dropSkippedClaims(): Promise<{ dropped: number; removed: number; restocked: boolean }> {
+  const done = { dropped: 0, removed: 0, restocked: false };
+  const { skipWords } = await getFbOrderSettings();
+  if (skipWords.length === 0) return done;
+  const rows = await db
+    .select({ id: fbClaims.id, comment: fbClaims.comment, status: fbClaims.status, postId: fbClaims.postId, orderId: fbClaims.orderId, qty: fbClaims.qty })
+    .from(fbClaims)
+    .where(or(eq(fbClaims.status, "pending"), and(eq(fbClaims.status, "rejected"), eq(fbClaims.skipReason, "unclear")), and(eq(fbClaims.status, "ordered"), eq(fbClaims.orderedBy, "auto"))));
+  for (const claim of rows) {
+    if (!hasSkipWord(claim.comment, skipWords)) continue;
+    if (claim.status === "ordered") {
+      if (claim.orderId == null) continue;
+      const lines = await db
+        .select()
+        .from(orderItems)
+        .where(and(eq(orderItems.orderId, claim.orderId), eq(orderItems.fbPostId, claim.postId)));
+      // The pieces not in the shop yet go first.
+      lines.sort((a, b) => Number(Boolean(a.arrivedAt)) - Number(Boolean(b.arrivedAt)));
+      const picks: ItemPick[] = [];
+      let left = claim.qty;
+      for (const line of lines) {
+        const n = Math.min(left, line.qty);
+        if (n > 0) picks.push({ itemId: line.id, qty: n });
+        left -= n;
+      }
+      if (picks.length > 0) {
+        const out = await removeOrderItems(claim.orderId, picks);
+        if (!out.ok) continue;
+        done.restocked = done.restocked || Boolean(out.restocked);
+      }
+      done.removed++;
+    }
+    await db.update(fbClaims).set({ status: "rejected", skipReason: "word", orderId: null, orderedBy: null }).where(eq(fbClaims.id, claim.id));
+    done.dropped++;
+  }
+  return done;
+}
 
 /** The colours or sizes a saved post's comments choose from. */
 export const choicesOfPost = async (post: Pick<FbPost, "productId" | "options">) => choicesOf(post, post.productId ? await pricedProduct(post.productId) : undefined);
@@ -358,6 +410,9 @@ export async function rereadFbClaims() {
     .values({ key: READING_KEY, value: String(READING_VERSION) })
     .onConflictDoUpdate({ target: settings.key, set: { value: String(READING_VERSION), updatedAt: new Date() } });
 
+  // First what is never an order, so it is neither read again nor put into one.
+  let stockChanged = (await dropSkippedClaims()).restocked;
+
   const unclear = await db
     .select({ claim: fbClaims, post: fbPosts })
     .from(fbClaims)
@@ -375,7 +430,6 @@ export async function rereadFbClaims() {
     .from(fbClaims)
     .innerJoin(fbPosts, eq(fbPosts.id, fbClaims.postId))
     .where(and(eq(fbClaims.status, "pending"), isNull(fbPosts.closedAt)));
-  let stockChanged = false;
   for (const { postId } of waiting) stockChanged = (await autoOrderClaims(postId)).stockChanged || stockChanged;
   return stockChanged;
 }

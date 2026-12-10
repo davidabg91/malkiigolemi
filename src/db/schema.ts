@@ -442,9 +442,10 @@ export const fbClaims = sqliteTable(
     /**
      * Why a comment was left out (status "rejected"): "reply" (an answer under another comment), "author" (the
      * post's own writer), "unclear" (no quantity was found in it: a person should look), "admin" (a person said
-     * it is not an order). Null on rows from before this was kept.
+     * it is not an order), "word" (it has a word the shop said is never an order: the entry word of a giveaway).
+     * Null on rows from before this was kept.
      */
-    skipReason: text("skip_reason", { enum: ["reply", "author", "unclear", "admin"] }),
+    skipReason: text("skip_reason", { enum: ["reply", "author", "unclear", "admin", "word"] }),
     /** How an ordered claim got into its order: "auto" (by itself when the comment was read) or "hand" (an admin added it). */
     orderedBy: text("ordered_by", { enum: ["auto", "hand"] }),
     /** When the comment got its answer on Facebook: the extension's automatic "Записвам си!" or a reply it found there. */

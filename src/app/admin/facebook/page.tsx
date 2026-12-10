@@ -842,7 +842,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
           <FbAutoReplyForm text={reply.text} pauseSeconds={FB_REPLY_LIMITS.pauseMs / 1000} perRun={FB_REPLY_LIMITS.perRun} maxAgeHours={FB_REPLY_LIMITS.maxAgeHours} />
         </div>
         <div className="min-w-0">
-          <FbOrdersForm message={orderSettings.message} periods={orderSettings.periods} />
+          <FbOrdersForm message={orderSettings.message} periods={orderSettings.periods} skipWords={orderSettings.skipWords} />
         </div>
       </div>
       </div>

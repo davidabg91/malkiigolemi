@@ -14,7 +14,7 @@ const nextId = (rows: Row[]) => rows.reduce((max, r) => Math.max(max, r.id), -1)
  * Админ → От Facebook: the days collecting covers and the wording of the message "Готова за взимане" sends to
  * the person's chat. Whether claims go into orders by themselves is switched in FbSwitches.
  */
-export function FbOrdersForm({ message, periods }: { message: string; periods: FbPeriod[] }) {
+export function FbOrdersForm({ message, periods, skipWords }: { message: string; periods: FbPeriod[]; skipWords: string[] }) {
   const [state, onSubmit, pending] = useKeptForm(saveFbOrders);
   // The days collecting covers, one row per period; an empty "to" is "from that day on".
   const [rows, setRows] = useState<Row[]>(() => periods.map((p, id) => ({ id, from: p.from, to: p.to ?? "" })));
@@ -91,6 +91,17 @@ export function FbOrdersForm({ message, periods }: { message: string; periods: F
           само постовете с нови коментари: тези, под които Facebook показва същия брой коментари като при последното четене, подминава.
         </p>
       </fieldset>
+
+      <div className="mt-5">
+        <label htmlFor="fb-skip-words" className="mb-1.5 block text-sm font-medium">
+          Думи, които не са поръчка
+        </label>
+        <input id="fb-skip-words" name="skipWords" defaultValue={skipWords.join(", ")} maxLength={600} className="field" placeholder="коледа, подарък" />
+        <p className="mt-1.5 max-w-2xl text-sm text-ink-soft">
+          За игри с подаръци: думата, която хората пишат, за да участват (например „Коледа“). Коментар с такава дума не става поръчка и не идва в „За проверка“. Няколко думи се разделят със запетая; няма значение дали са с
+          главни или малки букви. Щом запазиш, вече събраните коментари с тази дума се махат от „За проверка“ и от поръчките, в които ботът ги е сложил сам. Добавените на ръка остават.
+        </p>
+      </div>
 
       <div className="mt-5">
         <label htmlFor="fb-pickup-message" className="mb-1.5 block text-sm font-medium">

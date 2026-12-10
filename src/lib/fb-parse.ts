@@ -95,6 +95,29 @@ export function quantityOf(comment: string, choice: string | null = null): { qty
   return { qty: 0, sure: false };
 }
 
+/** The words of a text, lower-cased, with one space between them and around them: " и аз коледа ". */
+const spaced = (s: string) => ` ${s.toLocaleLowerCase("bg").split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ")} `;
+
+/**
+ * Whether the comment has one of the words the shop said are never an order ("Коледа" under a giveaway post), as
+ * a whole word and in any case: "КОЛЕДА", "коледа!!!", "#Коледа за мен".
+ */
+export function hasSkipWord(comment: string, words: readonly string[]): boolean {
+  const text = spaced(comment);
+  return words.some((w) => spaced(w).trim() !== "" && text.includes(spaced(w)));
+}
+
+/** The admin's field of such words (commas or new lines between them), tidied and kept once. */
+export function parseSkipWords(raw: string): string[] {
+  const out: string[] = [];
+  for (const part of raw.split(/[,;\n]/)) {
+    const word = spaced(part).trim().slice(0, 40);
+    if (word && !out.includes(word)) out.push(word);
+    if (out.length === 30) break;
+  }
+  return out;
+}
+
 /** An amount in euro: "14,99 €", "5€", "14.99 евро", "€ 10". */
 const EURO = /(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:€|евро|eur\b|euro\b)|€\s*(\d{1,5}(?:[.,]\d{1,2})?)/gi;
 /** Words before an amount that is not the price of a piece: the old price, a delivery threshold. */
