@@ -359,10 +359,10 @@ export async function fbDashboard(period: FbPeriodId) {
     // A post without a product from the site sells under its own name; only a product deleted since leaves it without one.
     const hasProduct = post.productId != null ? Boolean(product) : true;
     const unclearClaim = claim.status === "rejected";
-    const read = quantityOf(claim.comment);
     const choices = choicesOf(post, product);
     // The colour or size the comment names, if it names exactly one.
     const picked = choices.length > 0 ? choiceIn(choices, claim.comment) : null;
+    const read = quantityOf(claim.comment, picked);
     const why = unclearClaim
       ? "Ботът не откри бройка в коментара и не го брои за поръчка."
       : !hasProduct
