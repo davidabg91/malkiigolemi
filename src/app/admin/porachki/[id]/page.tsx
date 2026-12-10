@@ -546,6 +546,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                   missingSettings={missingSenderFields(econtSettings)}
                   defaults={defaultWaybill(order, econtSettings)}
                   pickupPossible={econtSettings.senderMode === "address"}
+                  payout={econtSettings.codTemplate ? econtSettings.codLabel || `споразумение № ${econtSettings.codTemplate}` : null}
                 />
               ) : isBoxNow && boxnowSettings ? (
                 <BoxNowParcel

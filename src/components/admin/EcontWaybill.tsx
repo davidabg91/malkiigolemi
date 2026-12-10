@@ -32,7 +32,10 @@ export function EcontWaybill({
   missingSettings,
   defaults,
   pickupPossible,
+  payout,
 }: {
+  /** In words, the agreement the cash on delivery is paid out by (from Куриери → Еконт), if one is chosen. */
+  payout?: string | null;
   orderId: number;
   live: boolean;
   existing: ExistingWaybill | null;
@@ -59,6 +62,8 @@ export function EcontWaybill({
     packCount: Number(o.packCount),
     cod: Number(o.cod.replace(",", ".")) || 0,
     description: o.description,
+    review: o.review,
+    refusal: o.refusal,
     pickup: pickupPossible && pickup ? { from, to } : null,
   });
 
@@ -191,6 +196,44 @@ export function EcontWaybill({
         className="field h-auto py-2 text-sm"
       />
 
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <div>
+          <label htmlFor={`${uid}-review`} className="mb-1 block text-xs font-medium text-ink-soft">
+            Преди да плати, клиентът може
+          </label>
+          <select
+            id={`${uid}-review`}
+            value={o.review}
+            onChange={(e) => setO({ ...o, review: e.target.value as WaybillOptions["review"] })}
+            className="field h-10 text-sm"
+          >
+            <option value="none">нищо — плаща направо</option>
+            <option value="inspect">да прегледа пратката</option>
+            <option value="test">да я прегледа и тества</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor={`${uid}-refusal`} className="mb-1 block text-xs font-medium text-ink-soft">
+            Ако откаже пратката, на Еконт плаща
+          </label>
+          <select
+            id={`${uid}-refusal`}
+            value={o.refusal}
+            onChange={(e) => setO({ ...o, refusal: e.target.value as WaybillOptions["refusal"] })}
+            className="field h-10 text-sm"
+          >
+            <option value="customer">клиентът — в двете посоки</option>
+            <option value="delivery">клиентът — само доставката</option>
+            <option value="shop">магазинът</option>
+          </select>
+        </div>
+      </div>
+      {payout && (Number(o.cod.replace(",", ".")) || 0) > 0 && (
+        <p className="mt-2 text-xs text-ink-soft">
+          Наложеният платеж се изплаща: <strong className="text-ink">{payout}</strong>
+        </p>
+      )}
+
       {pickupPossible && (
         <div className="mt-3">
           <label className="flex items-center gap-2 text-sm font-medium">
@@ -228,6 +271,7 @@ export function EcontWaybill({
             Плаща магазинът: {quote.senderDue.toFixed(2)} · клиентът: {quote.receiverDue.toFixed(2)}
             {quote.expectedDelivery && ` · очаквана доставка ${quote.expectedDelivery.toLocaleDateString("bg-BG")}`}
           </p>
+          {quote.payout && quote.payout !== payout && <p className="mt-1.5 text-xs text-ink-soft">Наложен платеж: {quote.payout}</p>}
         </div>
       )}
 

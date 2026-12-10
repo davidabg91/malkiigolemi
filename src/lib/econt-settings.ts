@@ -2,6 +2,7 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { settings } from "@/db/schema";
+import type { RefusalPayer } from "./econt";
 import { site } from "./site";
 
 /** How the shop sends with Econt. Kept in the settings table and edited under Админ → Куриери. */
@@ -27,9 +28,17 @@ export type EcontSettings = {
   /** How the shop pays Econt: cash at the office, or on account under its contract. */
   senderPayment: "cash" | "credit";
   inspectBeforePay: boolean;
+  /** The customer may also try the goods out before paying ("преглед и тест"). */
+  testBeforePay: boolean;
+  /** Who pays Econt when the customer refuses the parcel after looking at it (see EcontLabelInput.refusal). */
+  refusal: RefusalPayer;
   sms: boolean;
-  /** Econt's code for the shop's cash-on-delivery agreement. */
+  /** Econt's number of the shop's cash-on-delivery agreement: how the collected money is paid out (by bank…). */
   codTemplate: string;
+  /** That agreement in words, its client's name and whether it is "по департамент"; copied from Econt when it is chosen. */
+  codLabel: string;
+  codClient: string;
+  codPacking: boolean;
   /** Customers choosing Econt pay Econt's own price for their parcel (asked at checkout) instead of the shop's flat price. */
   exactPrice: boolean;
 };
@@ -49,8 +58,14 @@ export const DEFAULT_ECONT_SETTINGS: EcontSettings = {
   payer: "sender",
   senderPayment: "cash",
   inspectBeforePay: true,
+  // The shop promises "преглед и тест"; a parcel refused after that travels at the customer's cost (the terms say so).
+  testBeforePay: true,
+  refusal: "customer",
   sms: false,
   codTemplate: "",
+  codLabel: "",
+  codClient: "",
+  codPacking: false,
   exactPrice: true,
 };
 

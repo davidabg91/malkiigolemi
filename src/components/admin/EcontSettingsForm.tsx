@@ -1,7 +1,7 @@
 "use client";
 
 import { Building2, Check, FlaskConical, Loader2, PlugZap, ShieldCheck, User, XCircle } from "lucide-react";
-import { useActionState, useEffect, useId, useState, useTransition } from "react";
+import { startTransition, useActionState, useEffect, useId, useState, useTransition } from "react";
 import { saveEcontSettingsAction, testEcontConnectionAction, type EcontConnection } from "@/actions/econt";
 import { btn } from "@/components/ui";
 import type { EcontProfile } from "@/lib/econt";
@@ -27,16 +27,28 @@ export function EcontSettingsForm({ initial, live }: { initial: EcontSettings; l
   });
   const profiles: EcontProfile[] = connection?.ok ? connection.profiles : [];
   const chosenProfile = profiles.find((p) => p.id === chosen.id);
+  // The agreement the cash on delivery is paid out by (by bank, if the profile has one).
+  const [cod, setCod] = useState(initial.codTemplate);
+  const agreements = chosenProfile?.codAgreements ?? [];
+  const agreement = agreements.find((a) => a.num === cod);
+  const untouched = cod === initial.codTemplate;
+
+  /** Keeps the agreement if the profile has it; otherwise the profile's agreement by bank, or none. */
+  const codFor = (profile: EcontProfile | undefined, current: string) =>
+    !profile || profile.codAgreements.some((a) => a.num === current) ? current : (profile.codAgreements.find((a) => a.method === "bank")?.num ?? "");
 
   const loadProfiles = () =>
     startCheck(async () => {
       const result = await testEcontConnectionAction();
       setConnection(result);
+      if (!result.ok) return;
+      let profile = result.profiles.find((p) => p.id === chosen.id);
       // Nothing chosen yet, or the saved profile is gone: take the company.
-      if (result.ok && !result.profiles.some((p) => p.id === chosen.id)) {
-        const pick = result.profiles.find((p) => p.company) ?? null;
-        setChosen(pick ? { id: pick.id, name: pick.name, company: true } : { id: null, name: "", company: false });
+      if (!profile) {
+        profile = result.profiles.find((p) => p.company);
+        setChosen(profile ? { id: profile.id, name: profile.name, company: true } : { id: null, name: "", company: false });
       }
+      setCod((current) => codFor(profile, current));
     });
 
   // Read the profiles once when the page opens, so the choice below always matches Econt.
@@ -71,7 +83,7 @@ export function EcontSettingsForm({ initial, live }: { initial: EcontSettings; l
     </div>
   );
 
-  const radio = (name: "senderMode" | "payer" | "senderPayment", value: string, label: string, hint: string, checked: boolean, onChange?: () => void) => (
+  const radio = (name: "senderMode" | "payer" | "senderPayment" | "refusal", value: string, label: string, hint: string, checked: boolean, onChange?: () => void) => (
     <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-3.5 transition has-[:checked]:border-forest has-[:checked]:bg-lime/20">
       <input type="radio" name={name} value={value} defaultChecked={checked} onChange={onChange} className="mt-1 h-4 w-4 accent-[#33484b]" />
       <span>
@@ -82,7 +94,17 @@ export function EcontSettingsForm({ initial, live }: { initial: EcontSettings; l
   );
 
   return (
-    <form action={action} className="space-y-6">
+    <form
+      action={action}
+      // Sent by hand: after a form action React puts the fields back to how they were first drawn, and the
+      // agreement's select then shows (and next time sends) "none", whatever is chosen.
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => action(data));
+      }}
+      className="space-y-6"
+    >
       {live ? (
         <p className="flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-hidden />
@@ -140,7 +162,10 @@ export function EcontSettingsForm({ initial, live }: { initial: EcontSettings; l
                   type="radio"
                   name="econtProfile"
                   checked={chosen.id === p.id}
-                  onChange={() => setChosen({ id: p.id, name: p.name, company: p.company })}
+                  onChange={() => {
+                    setChosen({ id: p.id, name: p.name, company: p.company });
+                    setCod(codFor(p, cod));
+                  }}
                   className="mt-1 h-4 w-4 accent-[#33484b]"
                 />
                 <span className="min-w-0">
@@ -233,31 +258,71 @@ export function EcontSettingsForm({ initial, live }: { initial: EcontSettings; l
         </div>
       </fieldset>
 
+      <fieldset>
+        <legend className="mb-1 font-semibold">Ако клиентът откаже пратката след преглед или тест</legend>
+        <p className="mb-3 text-sm text-ink-soft">Кой плаща на Еконт доставката до клиента и връщането на пратката при теб. Може да се смени за отделна товарителница.</p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {radio("refusal", "customer", "Клиентът — и двете", "Плаща доставката и връщането, когато откаже.", initial.refusal === "customer")}
+          {radio("refusal", "delivery", "Клиентът — само доставката", "Връщането остава за сметка на магазина.", initial.refusal === "delivery")}
+          {radio("refusal", "shop", "Магазинът", "Както е по подразбиране в Еконт.", initial.refusal === "shop")}
+        </div>
+      </fieldset>
+
       <fieldset className="grid gap-4 sm:grid-cols-2">
         <legend className="mb-3 font-semibold">Пратки и наложен платеж</legend>
         {field("defaultWeight", "Тегло на пакет по подразбиране (кг)", { inputMode: "decimal", required: true })}
-        {chosenProfile && chosenProfile.codAgreements.length > 0 ? (
-          <div>
-            <label htmlFor={`${uid}-codTemplate`} className="mb-1.5 block text-sm font-medium">
-              Споразумение за наложен платеж
-            </label>
-            <select id={`${uid}-codTemplate`} name="codTemplate" defaultValue={initial.codTemplate} key={chosenProfile.id} className="field">
-              <option value="">Без споразумение</option>
-              {chosenProfile.codAgreements.map((n) => (
-                <option key={n} value={n}>
-                  {n}
+        <div>
+          <label htmlFor={`${uid}-codTemplate`} className="mb-1.5 block text-sm font-medium">
+            Как Еконт ти изплаща наложения платеж
+          </label>
+          {agreements.length > 0 ? (
+            <select id={`${uid}-codTemplate`} name="codTemplate" value={cod} onChange={(e) => setCod(e.target.value)} className="field">
+              <option value="">Без споразумение (на каса, по подразбиране)</option>
+              {cod && !agreement && <option value={cod}>Споразумение № {cod}</option>}
+              {agreements.map((a) => (
+                <option key={a.num} value={a.num}>
+                  {a.text}
                 </option>
               ))}
             </select>
-          </div>
-        ) : (
-          field("codTemplate", "Споразумение за наложен платеж (от Еконт)", { placeholder: "по желание", maxLength: 60 })
-        )}
+          ) : (
+            <input
+              id={`${uid}-codTemplate`}
+              name="codTemplate"
+              value={cod}
+              onChange={(e) => setCod(e.target.value)}
+              placeholder="№ на споразумението от Еконт, по желание"
+              maxLength={60}
+              className="field"
+            />
+          )}
+          {/* What the waybill needs to know about the agreement, as Econt describes it. */}
+          <input type="hidden" name="codLabel" value={agreement ? agreement.text : untouched ? initial.codLabel : ""} />
+          <input type="hidden" name="codClient" value={agreement ? agreement.client : untouched ? initial.codClient : ""} />
+          <input type="hidden" name="codPacking" value={(agreement ? agreement.department : untouched && initial.codPacking) ? "1" : ""} />
+          {agreement?.method === "bank" && !untouched && (
+            <p className="mt-1.5 text-sm font-medium text-forest">Избрано е споразумението по банка. Натисни „Запази“, за да важи за товарителниците.</p>
+          )}
+          {agreement && agreement.method !== "bank" && <p className="mt-1.5 text-sm text-ink-soft">Това споразумение не е по банка.</p>}
+          {chosenProfile && !agreements.some((a) => a.method === "bank") && (
+            <p className="mt-1.5 text-sm text-ink-soft">
+              В профила ти в Еконт няма споразумение за изплащане по банка. Сключва се с Еконт (в офис или в e-Econt → „Наложен платеж“) и после се появява
+              тук.
+            </p>
+          )}
+        </div>
         <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-3.5 has-[:checked]:border-forest has-[:checked]:bg-lime/20">
           <input type="checkbox" name="inspectBeforePay" defaultChecked={initial.inspectBeforePay} className="mt-1 h-4 w-4 accent-[#33484b]" />
           <span>
             <span className="block font-medium">Преглед преди плащане</span>
             <span className="text-sm text-ink-soft">Клиентът отваря пратката, преди да плати.</span>
+          </span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-3.5 has-[:checked]:border-forest has-[:checked]:bg-lime/20">
+          <input type="checkbox" name="testBeforePay" defaultChecked={initial.testBeforePay} className="mt-1 h-4 w-4 accent-[#33484b]" />
+          <span>
+            <span className="block font-medium">Преглед и тест преди плащане</span>
+            <span className="text-sm text-ink-soft">Клиентът може и да изпробва стоката, преди да плати. Не важи за автомати (Еконтомат).</span>
           </span>
         </label>
         <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-3.5 has-[:checked]:border-forest has-[:checked]:bg-lime/20">
