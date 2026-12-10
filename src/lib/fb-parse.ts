@@ -10,6 +10,8 @@ const WORD_NUMBERS: Record<string, number> = {
   три: 3, четири: 4, пет: 5, шест: 6, седем: 7, осем: 8, девет: 9, десет: 10,
 };
 const UNIT = "(?:бр\\.?|броя|брой|бройки|бройка|комплекта|комплект|к-та|к-кт|к-т|пакета|пакет|кутии|кутия|опаковки|опаковка|чифта|чифт|кг|kg|br|pcs?)";
+/** Units of a size, which is never a number of pieces. */
+const MEASURE = "(?:см|cm|мм|mm|мл|ml|литра|литър|л|грама|гр|г|инча)";
 const WORDS = Object.keys(WORD_NUMBERS).join("|");
 /** Not inside a longer word: JavaScript's \b knows only Latin letters. */
 const START = "(?:^|[^а-яa-z\\d])";
@@ -21,10 +23,21 @@ const WANT = /(за мен|искам|и аз|аз също|запиши|зап�
  * How many items a single comment asks for. `qty` 0 means it does not look like an order (a question, "благодаря");
  * `sure` false means the number was guessed and a person should look.
  */
-export function quantityOf(comment: string): { qty: number; sure: boolean } {
+export function quantityOf(comment: string, choice: string | null = null): { qty: number; sure: boolean } {
+  const named = choice != null;
   // "1' бр" is "1 бр" with a slip of the finger.
-  const text = comment.toLowerCase().replace(/\s+/g, " ").replace(/(\d)['’`"]+/g, "$1").trim();
+  let text = comment.toLowerCase().replace(/\s+/g, " ").replace(/(\d)['’`"]+/g, "$1").trim();
   if (!text) return { qty: 0, sure: false };
+  // A size is not a number of pieces: "120 x 160", "26 см", "500 мл".
+  text = text
+    .replace(new RegExp(`\\d{2,}\\s*(?:[xх×*/]|на)\\s*\\d{2,}(?:\\s*${MEASURE}${END})?`, "g"), " ")
+    .replace(new RegExp(`\\d+(?:[.,]\\d+)?\\s*${MEASURE}${END}`, "g"), " ");
+  // Neither is a number in the name of the variant the comment asks for ("Размер 42"), unless pieces follow it ("2 бр").
+  for (const n of new Set(choice?.match(/\d+/g) ?? [])) text = text.replace(new RegExp(`(^|[^а-яa-z\\d])${n}(?![а-яa-z\\d])(?!\\s*${UNIT}${END})`, "g"), "$1 ");
+  text = text.replace(/\s+/g, " ").trim();
+  // Nothing but the variant: "42", "26 см".
+  if (!text) return { qty: named ? 1 : 0, sure: false };
+  const wordCount = text.split(/[^\p{L}\p{N}]+/u).filter(Boolean).length;
   // "комплект от 4 бр" may mean one set or four pieces: let the shop check.
   const ambiguous = /комплект/.test(text) && /\d/.test(text) && !/\d+\s*комплект/.test(text);
   // More than one thing in one comment: "от двете по 1", "2 бр 100л и 2 бр 24л", "1 голяма и 2 малки".
@@ -32,16 +45,21 @@ export function quantityOf(comment: string): { qty: number; sure: boolean } {
     new RegExp(`${START}по\\s*(?:\\d|(?:${WORDS})${END})`).test(text) ||
     new RegExp(`${START}(?:двете|двата|трите|всички|всичките|всеки|всяка|всяко)${END}`).test(text) ||
     (text.match(new RegExp(`(?:\\d{1,2}|${START}(?:${WORDS}))\\s*${UNIT}${END}`, "g"))?.length ?? 0) > 1 ||
-    new RegExp(`(?:\\sи|,)\\s*(?:\\d{1,2}|(?:${WORDS}))${END}\\s*[а-яa-z]`).test(text);
+    // "1 голяма и 2 малки": a second number after "и" or a comma. With one number in all ("може ли, един син") it is one thing.
+    ((text.match(new RegExp(`${START}(?:\\d{1,2}|${WORDS})${END}`, "g"))?.length ?? 0) > 1 && new RegExp(`(?:\\sи|,)\\s*(?:\\d{1,2}|(?:${WORDS}))${END}\\s*[а-яa-z]`).test(text));
   const sure = !several;
 
-  // "2 бр", "5броя", "3 комплекта", "х2", "2x"
-  const digitUnit = text.match(new RegExp(`(\\d{1,2})\\s*${UNIT}${END}`, "i")) ?? text.match(/(?:^|\s)[xх]\s*(\d{1,2})(?!\d)|(\d{1,2})\s*[xх](?![а-яa-z])/i);
+  // "2 бр", "5броя", "1-брой", "3 комплекта", "х2", "2x"
+  const digitUnit = text.match(new RegExp(`(\\d{1,2})[\\s\\-–]*${UNIT}${END}`, "i")) ?? text.match(/(?:^|\s)[xх]\s*(\d{1,2})(?!\d)|(\d{1,2})\s*[xх](?![а-яa-z])/i);
   if (digitUnit) return { qty: Math.max(1, Number(digitUnit[1] ?? digitUnit[2])), sure: sure && !ambiguous };
 
   // "два броя", "един комплект"
-  const wordUnit = text.match(new RegExp(`(?:^|\\s)(${WORDS})\\s+${UNIT}`, "i"));
+  const wordUnit = text.match(new RegExp(`(?:^|\\s)(${WORDS})[\\s\\-–]+${UNIT}`, "i"));
   if (wordUnit) return { qty: WORD_NUMBERS[wordUnit[1]] ?? 1, sure };
+
+  // "+1", "+", "+ 2 за мен"
+  const plus = text.match(/^\++\s*(\d{1,2})?(?=$|[\s!.,])/);
+  if (plus) return { qty: Math.max(1, Number(plus[1] ?? 1)), sure };
 
   // "искам 1 за подарък", "вземам 2"
   const verbNumber = text.match(/(?:искам|вземам|взимам|запази(?:те)?(?: ми)?|резервирай|поръчвам|желая)\s+(\d{1,2})(?!\d)/);
@@ -65,8 +83,15 @@ export function quantityOf(comment: string): { qty: number; sure: boolean } {
     // Nothing but the wish: "за мен", "и аз", "може ли и за мен" is one piece.
     const plain = text.replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
     const justMe = /^(?:може ли |а |и )*(?:за мен|аз също|и аз|мен също|запиши(?:те)? ме|запази(?:те)? ми|запази(?:те)? и за мен)(?: (?:също|моля|благодаря|ако може|ако има|и аз))*$/.test(plain);
-    return { qty: 1, sure: justMe || new RegExp(`${START}(?:бр|брой)${END}`).test(text) };
+    // "Искам синия": the wish and which one is enough for one piece.
+    return { qty: 1, sure: justMe || new RegExp(`${START}(?:бр|брой)${END}`).test(text) || (named && sure) };
   }
+
+  // "Една зелена правоъгълна", "два сини": a number and what it is of. Sure only when it names one of the variants.
+  const lead = text.match(new RegExp(`^(${WORDS})\\s+[а-яa-z]`));
+  if (lead && wordCount <= 6) return { qty: WORD_NUMBERS[lead[1]] ?? 1, sure: sure && named };
+  // Only the variant, in a word or two ("Синя", "Уок с капак"): one piece, for a person to confirm.
+  if (named && wordCount <= 3) return { qty: 1, sure: false };
   return { qty: 0, sure: false };
 }
 

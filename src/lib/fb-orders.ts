@@ -318,10 +318,10 @@ export async function autoOrderClaims(postId: number): Promise<{ ordered: number
   let ordered = 0;
   for (const claim of waiting) {
     // Read again: what the script understands may have grown since the comment came in.
-    const read = quantityOf(claim.comment);
-    if (!read.sure) continue;
     const color = choices.length > 0 ? choiceIn(choices, claim.comment) : null;
     if (choices.length > 0 && !color) continue;
+    const read = quantityOf(claim.comment, color);
+    if (!read.sure) continue;
     try {
       await db.transaction((tx) => addClaimToOrder(tx, claim, post, product, { qty: read.qty, color, byHand: false, overStock: settings.overStock }));
       ordered++;
@@ -331,6 +331,53 @@ export async function autoOrderClaims(postId: number): Promise<{ ordered: number
     }
   }
   return { ordered, stockChanged: ordered > 0 && Boolean(product) };
+}
+
+/**
+ * Bumped whenever the reading of comments (lib/fb-parse.ts) learns something: the comments already saved are then
+ * read once more, see `rereadFbClaims`.
+ */
+const READING_VERSION = 2;
+
+/** The colours or sizes a saved post's comments choose from. */
+export const choicesOfPost = async (post: Pick<FbPost, "productId" | "options">) => choicesOf(post, post.productId ? await pricedProduct(post.productId) : undefined);
+const READING_KEY = "fb_reading";
+
+/**
+ * The reading of comments has grown since the saved comments came in: the ones it could not make out ("+1", "Една
+ * зелена правоъгълна") are read again and, when they are an order now, wait as the others do; then every open post
+ * with waiting comments has the clear ones put into orders. Runs once per version of the reading, when the extension
+ * asks for the posts. Comments an admin dismissed stay dismissed.
+ */
+export async function rereadFbClaims() {
+  const [row] = await db.select().from(settings).where(eq(settings.key, READING_KEY)).limit(1);
+  if (row?.value === String(READING_VERSION)) return;
+  // Marked first: two runs at once do not both go through everything.
+  await db
+    .insert(settings)
+    .values({ key: READING_KEY, value: String(READING_VERSION) })
+    .onConflictDoUpdate({ target: settings.key, set: { value: String(READING_VERSION), updatedAt: new Date() } });
+
+  const unclear = await db
+    .select({ claim: fbClaims, post: fbPosts })
+    .from(fbClaims)
+    .innerJoin(fbPosts, eq(fbPosts.id, fbClaims.postId))
+    .where(and(eq(fbClaims.status, "rejected"), eq(fbClaims.skipReason, "unclear"), isNull(fbPosts.closedAt)));
+  const productOf = new Map<number, Awaited<ReturnType<typeof pricedProduct>>>();
+  for (const { claim, post } of unclear) {
+    if (post.productId && !productOf.has(post.productId)) productOf.set(post.productId, await pricedProduct(post.productId));
+    const choices = choicesOf(post, post.productId ? productOf.get(post.productId) : undefined);
+    const { qty } = quantityOf(claim.comment, choices.length > 0 ? choiceIn(choices, claim.comment) : null);
+    if (qty > 0) await db.update(fbClaims).set({ status: "pending", skipReason: null, qty }).where(and(eq(fbClaims.id, claim.id), eq(fbClaims.status, "rejected")));
+  }
+  const waiting = await db
+    .selectDistinct({ postId: fbClaims.postId })
+    .from(fbClaims)
+    .innerJoin(fbPosts, eq(fbPosts.id, fbClaims.postId))
+    .where(and(eq(fbClaims.status, "pending"), isNull(fbPosts.closedAt)));
+  let stockChanged = false;
+  for (const { postId } of waiting) stockChanged = (await autoOrderClaims(postId)).stockChanged || stockChanged;
+  return stockChanged;
 }
 
 /**

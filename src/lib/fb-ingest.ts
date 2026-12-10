@@ -5,7 +5,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { fbClaims, fbPosts, fbReads, products } from "@/db/schema";
 import { fbContactKey } from "./fb-contacts";
-import { autoOrderClaims, getFbOrderSettings, postHasPrice, refreshPostLines } from "./fb-orders";
+import { autoOrderClaims, choicesOfPost, getFbOrderSettings, postHasPrice, refreshPostLines } from "./fb-orders";
 import { choiceIn, quantityOf, statedInPost } from "./fb-parse";
 import { commentAgeHours, FB_REPLY_LIMITS, getFbReplySettings } from "./fb-reply";
 import { inPeriods, periodBounds, placeInPeriods, type Span, stampToSpan } from "./fb-since";
@@ -149,8 +149,9 @@ async function replyPlan(postId: number, input: FbIngest): Promise<FbReplyPlan |
     if (claim.repliedAt || !claim.fbCommentId) continue;
     const comment = seen.get(claim.fbCommentId);
     if (!comment || comment.answered || comment.reply) continue;
-    if (!quantityOf(claim.comment).sure) continue;
-    if (choices.length > 0 && !choiceIn(choices, claim.comment)) continue;
+    const choice = choices.length > 0 ? choiceIn(choices, claim.comment) : null;
+    if (choices.length > 0 && !choice) continue;
+    if (!quantityOf(claim.comment, choice).sure) continue;
     const age = commentAgeHours(comment.time);
     if (age === null || age >= FB_REPLY_LIMITS.maxAgeHours) continue;
     ids.push(claim.fbCommentId);
@@ -346,6 +347,8 @@ export async function ingestFbPost(input: FbIngest): Promise<FbIngestResult> {
   const seenKeys = new Set(existing.filter((c) => !c.fbCommentId).map((c) => key(c.name, c.comment)));
 
   const author = fbContactKey(input.author);
+  // A comment that names one of the post's colours or sizes reads better: "Искам синия", "42".
+  const postChoices = post ? await choicesOfPost(post) : [];
   const fresh: { name: string; comment: string; qty: number; status: "pending" | "rejected"; skipReason: "reply" | "author" | "unclear" | null; fbCommentId: string | null; fbUserId: string | null }[] = [];
   /** Comments saved before the extension read who wrote them: their profile is filled in now. */
   const profiles: { commentId: string; userId: string }[] = [];
@@ -359,7 +362,7 @@ export async function ingestFbPost(input: FbIngest): Promise<FbIngestResult> {
     if (seenKeys.has(k)) continue;
     if (c.id) seenIds.add(c.id);
     else seenKeys.add(k);
-    const { qty } = quantityOf(comment);
+    const { qty } = quantityOf(comment, postChoices.length > 0 ? choiceIn(postChoices, comment) : null);
     // Replies and the post author's own comments are answers ("записана си 2 бр"), kept aside as skipped.
     const order = qty > 0 && !c.reply && fbContactKey(name) !== author;
     // Why it is left out, so the admin's page can show the ones worth a look (no quantity found) apart from plain answers.
