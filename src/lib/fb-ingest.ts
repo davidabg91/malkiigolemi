@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { fbClaims, fbPosts, fbReads, products } from "@/db/schema";
 import { fbContactKey } from "./fb-contacts";
 import { autoOrderClaims, choicesOfPost, getFbOrderSettings, postHasPrice, refreshPostLines } from "./fb-orders";
-import { choiceIn, quantityOf, statedInPost } from "./fb-parse";
+import { choiceIn, hasSkipWord, quantityOf, statedInPost } from "./fb-parse";
 import { commentAgeHours, FB_REPLY_LIMITS, getFbReplySettings } from "./fb-reply";
 import { inPeriods, periodBounds, placeInPeriods, type Span, stampToSpan } from "./fb-since";
 
@@ -349,7 +349,8 @@ export async function ingestFbPost(input: FbIngest): Promise<FbIngestResult> {
   const author = fbContactKey(input.author);
   // A comment that names one of the post's colours or sizes reads better: "Искам синия", "42".
   const postChoices = post ? await choicesOfPost(post) : [];
-  const fresh: { name: string; comment: string; qty: number; status: "pending" | "rejected"; skipReason: "reply" | "author" | "unclear" | null; fbCommentId: string | null; fbUserId: string | null }[] = [];
+  const { skipWords } = await getFbOrderSettings();
+  const fresh: { name: string; comment: string; qty: number; status: "pending" | "rejected"; skipReason: "reply" | "author" | "unclear" | "word" | null; fbCommentId: string | null; fbUserId: string | null }[] = [];
   /** Comments saved before the extension read who wrote them: their profile is filled in now. */
   const profiles: { commentId: string; userId: string }[] = [];
   for (const c of input.comments) {
@@ -364,9 +365,11 @@ export async function ingestFbPost(input: FbIngest): Promise<FbIngestResult> {
     else seenKeys.add(k);
     const { qty } = quantityOf(comment, postChoices.length > 0 ? choiceIn(postChoices, comment) : null);
     // Replies and the post author's own comments are answers ("записана си 2 бр"), kept aside as skipped.
-    const order = qty > 0 && !c.reply && fbContactKey(name) !== author;
+    // A giveaway's entry word ("Коледа"): never an order, and nobody is asked to look at it.
+    const skipped = hasSkipWord(comment, skipWords);
+    const order = qty > 0 && !c.reply && fbContactKey(name) !== author && !skipped;
     // Why it is left out, so the admin's page can show the ones worth a look (no quantity found) apart from plain answers.
-    const skipReason = order ? null : c.reply ? "reply" : fbContactKey(name) === author ? "author" : "unclear";
+    const skipReason = order ? null : c.reply ? "reply" : fbContactKey(name) === author ? "author" : skipped ? "word" : "unclear";
     fresh.push({ name, comment, qty: Math.max(1, qty), status: order ? "pending" : "rejected", skipReason, fbCommentId: c.id, fbUserId: c.userId });
   }
   const added = fresh.filter((c) => c.status === "pending").length;

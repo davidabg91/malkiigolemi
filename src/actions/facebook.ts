@@ -14,6 +14,7 @@ import {
   addClaimByHand,
   autoOrderClaims,
   dropAutomaticMessages,
+  dropSkippedClaims,
   markOrderReady,
   notifyPostReady,
   postHasPrice,
@@ -41,7 +42,7 @@ import { freeOffers } from "@/lib/free-delivery";
 import { CATALOG_TAG } from "@/lib/queries";
 import { DELIVERY_METHODS, shippingFor, STORE } from "@/lib/site";
 import { colorChoices, matchColor } from "@/lib/product-colors";
-import { parseVariantLines } from "@/lib/fb-parse";
+import { parseSkipWords, parseVariantLines } from "@/lib/fb-parse";
 import { deliveryNote } from "@/lib/availability";
 import { takeStock } from "@/lib/stock";
 
@@ -427,8 +428,11 @@ export async function saveFbOrders(_prev: FbFormState, formData: FormData): Prom
   }
   if (periods.length > 30) return wrong("Най-много 30 периода.");
   periods.sort((a, b) => a.from.localeCompare(b.from));
+  const skipWords = parseSkipWords(String(formData.get("skipWords") ?? ""));
   // The two switches of the orders are flipped in "Какво прави ботът" (setFbSwitch), not in this form.
-  await saveFbOrderSettings({ ...(await getFbOrderSettings()), message, periods });
+  await saveFbOrderSettings({ ...(await getFbOrderSettings()), message, periods, skipWords });
+  // The comments already saved with such a word leave the lists and the orders now.
+  if ((await dropSkippedClaims()).restocked) updateTag(CATALOG_TAG);
   refresh();
   return { ok: true };
 }

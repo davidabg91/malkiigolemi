@@ -15,11 +15,11 @@ import { site } from "@/lib/site";
  */
 export async function GET(request: Request) {
   if (!isFbExtensionRequest(request)) return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  // The reading of comments has learnt something since the last run: the saved comments are read once more.
+  if (await rereadFbClaims().catch((e) => (console.error("reread of fb claims failed", e), false))) revalidateTag(CATALOG_TAG, "max");
   const byItself = new URL(request.url).searchParams.get("run") === "auto";
   // The bot is stopped from the site: a run that starts by itself gets no list, so it opens nothing. One the admin starts by hand goes on.
   if (byItself && (await isFbBotPaused())) return Response.json({ ok: false, error: "paused" }, { headers: { "Cache-Control": "private, no-store" } });
-  // The reading of comments has learnt something since the last run: the saved comments are read once more.
-  if (await rereadFbClaims().catch((e) => (console.error("reread of fb claims failed", e), false))) revalidateTag(CATALOG_TAG, "max");
   const since = new Date(Date.now() - FB_COLLECT_DAYS * 24 * 60 * 60 * 1000);
   // Posts published outside the days collecting covers are neither followed nor opened when met in the group.
   const bounds = periodBounds((await getFbOrderSettings()).periods);
