@@ -2,97 +2,20 @@
  * The Christmas decoration. Everything here hangs on classes the shop's layout adds only while the
  * decoration is on (Админ → Коледа): `xmas` for the season itself, `xmas-lights`, `xmas-caps` and
  * `xmas-hat` for its parts. With the classes gone the shop looks exactly as it does the rest of the year.
- * The pictures (snow drifts, snowflakes, baubles, light bulbs) are drawn by scripts/xmas-art.mjs.
+ * The pictures (snowflakes, baubles, light bulbs) are drawn by scripts/xmas-art.mjs.
  */
 
 /* ── Falling snow ──────────────────────────────────────────────────────────────────────────────────
- * A layer over the page that takes no clicks. Three depths, as through a camera: soft specks far away,
- * crisp ice crystals in the middle, a few large ones near the lens and out of focus. The outer element
- * falls and sways, the inner one turns; both by `transform` alone, so the browser slides ready-made
- * pictures and redraws nothing underneath.
+ * One canvas over the window that takes no clicks, under the menus and dialogs (see Snow.tsx): specks
+ * at every depth, a few crystals that turn, a few large soft flakes right in front of the lens.
  */
 .xmas-snow {
   position: fixed;
   inset: 0;
   z-index: 45;
-  overflow: hidden;
-  pointer-events: none;
-  contain: strict;
-}
-.xmas-snow i {
-  position: absolute;
-  top: -44px;
-  left: var(--x);
-  width: var(--s);
-  height: var(--s);
-  will-change: transform;
-  animation: xmas-fall var(--t) linear var(--d) infinite;
-}
-.xmas-snow b {
-  display: block;
   width: 100%;
   height: 100%;
-  opacity: var(--o);
-  background: center / contain no-repeat;
-  animation:
-    xmas-spin var(--r) linear infinite var(--dir),
-    xmas-glint 5.5s ease-in-out var(--d) infinite;
-}
-/* Far away: a speck, white in the middle with a cool haze, so it still shows on the shop's white cards. */
-.xmas-snow .far b {
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff 0 36%, #dbe7f1 60%, rgb(219 231 241 / 0) 74%);
-  box-shadow: 0 0 6px 1px rgb(120 152 178 / 0.42);
-  animation: none;
-}
-/* In focus: a crystal with a faint cold glow. */
-.xmas-snow .mid b {
-  filter: drop-shadow(0 0 2.5px rgb(96 156 214 / 0.6));
-}
-/* Close to the lens: large, soft, see-through. */
-.xmas-snow .near b {
-  filter: blur(1.3px) drop-shadow(0 0 6px rgb(96 156 214 / 0.5));
-}
-@keyframes xmas-fall {
-  0% {
-    transform: translate3d(0, -4vh, 0);
-  }
-  25% {
-    transform: translate3d(var(--w), 24vh, 0);
-  }
-  50% {
-    transform: translate3d(calc(var(--w) * -0.6), 52vh, 0);
-  }
-  75% {
-    transform: translate3d(calc(var(--w) * 0.8), 80vh, 0);
-  }
-  100% {
-    transform: translate3d(0, 112vh, 0);
-  }
-}
-@keyframes xmas-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-/* A crystal catching the light as it turns. */
-@keyframes xmas-glint {
-  0%,
-  100% {
-    opacity: var(--o);
-  }
-  50% {
-    opacity: 1;
-  }
-}
-/* A phone's screen is small: about half the flakes are plenty. */
-@media (width < 48rem) {
-  .xmas-snow i:not(.phone) {
-    display: none;
-  }
-  .xmas-snow .near {
-    scale: 0.8;
-  }
+  pointer-events: none;
 }
 
 /* ── The garland ───────────────────────────────────────────────────────────────────────────────────
@@ -174,64 +97,68 @@
   border-radius: 2.5rem 2.5rem 0 0;
 }
 
-/* ── Snow caps ─────────────────────────────────────────────────────────────────────────────────────
- * A small cap of snow on each of the header's category buttons.
- */
-.xmas-caps .cat-chip {
-  position: relative;
-}
-.xmas-caps .cat-chip::before {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  left: 9%;
-  right: 9%;
-  top: -5px;
-  height: 12px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 16' preserveAspectRatio='none'%3E%3Cpath d='M4 8C4 3 9 1.5 16 1.5H104C111 1.5 116 3 116 8C116 11.5 111.5 12 109.5 9.5C106 13.5 98 14 94.5 10C90 14.5 80 15 76 10.5C72 13 63 13.5 59.5 10C54 14.5 43 15 39 10.5C34.5 13.5 26 13.5 22.5 10C18.5 13 10.5 13.5 8.5 10.5C6 11.5 4 10.5 4 8Z' fill='%23fff' stroke='%23b4c6d4' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E")
-    center / 100% 100% no-repeat;
-}
-/* The row clips what sticks out of it: a little more room above the buttons for their snow. */
-.xmas-caps .cat-row {
-  padding-top: 0.5rem;
-}
-
-/* ── Snow lying on panels ──────────────────────────────────────────────────────────────────────────
- * A drift along the top edge of a product card or of anything marked `snowy` (see Snowy.tsx): the
- * category tiles, the home page's panels and cards. The picture has a left end, a middle and a right
- * end; as a `border-image` its middle repeats a whole number of times, so the drift fits any width
- * without being stretched out of shape. `snowy-wide` is the longer drift for panels as wide as the page.
+/* ── Snow lying on things ──────────────────────────────────────────────────────────────────────────
+ * Along the top edge of the header's category buttons, the product cards and anything marked `snowy`
+ * (see Snowy.tsx): the category tiles, the home page's panels and cards. Each carries a `SnowCap`, which
+ * draws the drift for the element's own width and corners; it is displayed only with the decoration on.
+ * A panel that clips its own content (for the sheen that crosses a tile) has the snow on a wrapper of
+ * the same size instead, so the snow stands above it and the sheen stays inside.
  */
 .snowy {
   position: relative;
 }
-.xmas-caps .snowy::before,
-.xmas-caps .product-card::before {
-  content: "";
-  position: absolute;
-  z-index: 12;
-  pointer-events: none;
-  box-sizing: border-box;
-  /* The picture's "ground" line is 19px down: that is where the panel's edge goes. */
-  top: -19px;
-  left: 12px;
-  right: 12px;
-  height: 34px;
-  border-style: solid;
-  border-color: transparent;
-  border-width: 0 28px;
-  border-image: url("/xmas-drift-s.svg") 0 28 fill / 0 28px round;
+.snow-cap,
+.snow-cap-defs {
+  display: none;
 }
+.xmas-caps .snow-cap-defs {
+  display: block;
+  position: absolute;
+}
+.xmas-caps .cat-chip,
 .xmas-caps .product-card {
   position: relative;
 }
-.xmas-caps .snowy-wide::before {
-  top: -28px;
-  left: 18px;
-  right: 18px;
-  height: 50px;
-  border-width: 0 46px;
-  border-image: url("/xmas-drift-l.svg") 0 46 fill / 0 46px round;
+.xmas-caps .snow-cap {
+  display: block;
+  position: absolute;
+  z-index: 12;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 0;
+  pointer-events: none;
+}
+.snow-cap svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+}
+/* A glint where the light catches the snow: now and then, each at its own pace. */
+.snow-cap .snow-glint {
+  opacity: 0;
+  animation: snow-glint 4.6s ease-in-out infinite;
+}
+@keyframes snow-glint {
+  0%,
+  58%,
+  100% {
+    opacity: 0;
+    transform: scale(0.35) rotate(0deg);
+  }
+  74% {
+    opacity: 1;
+    transform: scale(1) rotate(18deg);
+  }
+  86% {
+    opacity: 0.25;
+    transform: scale(0.6) rotate(30deg);
+  }
+}
+/* The row clips what sticks out of it: a little more room above the buttons for their snow. */
+.xmas-caps .cat-row {
+  padding-top: 0.5rem;
 }
 /* Rows of category tiles and cards stand a little further apart, so a tile's snow does not lie on the
    tile above; and the first row, right under the header, gets room for its own. */
@@ -609,6 +536,11 @@
   background: url("/xmas-flake-1.svg") center / contain no-repeat;
   animation: xmas-spin 90s linear infinite;
 }
+@keyframes xmas-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .xmas-night .crystal-small {
   right: 150px;
   top: 96px;
@@ -669,6 +601,10 @@
 @media (prefers-reduced-motion: reduce) {
   .xmas-snow {
     display: none;
+  }
+  .snow-cap .snow-glint {
+    animation: none;
+    opacity: 0.7;
   }
   .xmas-lights .xmas-garland::before,
   .xmas-lights .xmas-garland::after,

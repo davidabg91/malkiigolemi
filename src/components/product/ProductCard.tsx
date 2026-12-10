@@ -7,6 +7,7 @@ import type { FreeDeliverySource } from "@/lib/free-delivery";
 import { priceRange } from "@/lib/product-colors";
 import type { ProductCardData } from "@/lib/queries";
 import { CardAddButton, WishlistButton } from "./AddToCart";
+import { SnowCap } from "@/components/season/SnowCap";
 import { FreeDeliveryBanner } from "./FreeDelivery";
 import { ProductVisual } from "./PackShot";
 import { ratingLabel, Stars } from "./Stars";
@@ -65,6 +66,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
   const isFull = Boolean(product.image && /\.(jpe?g|webp)$/i.test(product.image));
   return (
     <article className="product-card group relative flex h-full min-w-0 flex-col rounded-card bg-paper p-2.5 shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-3">
+      <SnowCap />
       <div className="relative">
         <Link
           href={href}

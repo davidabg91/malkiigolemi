@@ -7,6 +7,7 @@ import { RouteScrollTop } from "@/components/layout/RouteScrollTop";
 import { FreshOnReturn } from "@/components/FreshOnReturn";
 import { InstallBanner } from "@/components/InstallApp";
 import { Snow } from "@/components/season/Snow";
+import { SnowCapDefs } from "@/components/season/SnowCap";
 import { Tracker } from "@/components/Tracker";
 import { getSeason } from "@/lib/season-settings";
 
@@ -30,6 +31,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
       >
         Към съдържанието
       </a>
+      {season.caps && <SnowCapDefs />}
       <Header />
       <main id="main" className="flex-1">
         {children}
