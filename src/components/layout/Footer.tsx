@@ -3,7 +3,6 @@ import Link from "next/link";
 import { SnowToggle } from "@/components/season/Snow";
 import { ShareButton } from "@/components/ShareButton";
 import { FacebookIcon, Logo } from "@/components/ui";
-import { getCategoryTree } from "@/lib/queries";
 import { getSeason } from "@/lib/season-settings";
 import { COMPANY, site } from "@/lib/site";
 
@@ -18,13 +17,13 @@ export const INFO_PAGES = [
 ];
 
 export async function Footer() {
-  const [tree, season] = await Promise.all([getCategoryTree(), getSeason()]);
+  const season = await getSeason();
   const link = "text-cream/70 transition hover:text-cyan-300";
   return (
     <footer className="relative mt-20 rounded-t-[2.5rem] bg-forest-deep text-cream">
       {/* The Christmas lights, hanging from the footer's top edge; nothing without the decoration. */}
       <div className="xmas-garland xmas-garland-footer" aria-hidden />
-      <div className="container-shop grid gap-10 py-14 md:grid-cols-[1.5fr_1fr_1fr_1.2fr]">
+      <div className="container-shop grid gap-10 py-14 md:grid-cols-[1.5fr_1fr_1.2fr]">
         <div>
           <Logo light />
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-cream/70">
@@ -48,18 +47,6 @@ export async function Footer() {
             menuClassName="left-0 bottom-full mb-2"
           />
         </div>
-        <nav aria-label="Категории във футъра">
-          <h2 className="mb-4 text-sm font-semibold uppercase tracking-[0.16em] text-cyan-300">Категории</h2>
-          <ul className="space-y-2.5">
-            {tree.map((c) => (
-              <li key={c.id}>
-                <Link href={`/kategoria/${c.slug}`} className={link}>
-                  {c.name}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
         <nav aria-label="Информация">
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-[0.16em] text-cyan-300">Информация</h2>
           <ul className="space-y-2.5">
