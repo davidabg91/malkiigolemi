@@ -4,6 +4,7 @@ import { BadgePercent, Check, ChevronLeft, ChevronRight, Loader2, SlidersHorizon
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { reorderCategories } from "@/actions/admin";
+import { SnowCap } from "@/components/season/SnowCap";
 import { CategoryIcon } from "@/components/ui";
 import type { MenuCategory } from "./HeaderClient";
 
@@ -274,10 +275,12 @@ export function CategoryNav({
         <Link href="/promo" className={`${chip} !text-tomato`}>
           <BadgePercent className={chipIcon} strokeWidth={1.75} aria-hidden />
           Промоции
+          <SnowCap thin />
         </Link>
         <Link href="/novi" className={chip}>
           <NewSign className="cat-chip-sign -my-1 h-8 w-8 shrink-0" />
           Нови продукти
+          <SnowCap thin />
         </Link>
 
         {items.map((c, index) => {
@@ -362,6 +365,7 @@ export function CategoryNav({
                 >
                   <CategoryIcon name={c.icon} className={chipIcon} />
                   <span>{c.name}</span>
+                  <SnowCap thin />
                 </Link>
               )}
             </div>

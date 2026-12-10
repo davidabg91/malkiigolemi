@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { LightsFrame } from "./LightsFrame";
+import { SnowCap } from "./SnowCap";
 
 /**
  * Wraps a panel so the Christmas decoration can sit on its edges: snow lying along the top (a panel that
@@ -23,6 +24,7 @@ export function Snowy({
   return (
     <div className={`snowy ${wide ? "snowy-wide" : ""} ${className}`}>
       {children}
+      <SnowCap />
       {lights && <LightsFrame radius={radius} />}
     </div>
   );

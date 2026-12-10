@@ -2,6 +2,7 @@ import { ArrowRight, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { ProductVisual } from "@/components/product/PackShot";
 import { LightsFrame } from "@/components/season/LightsFrame";
+import { SnowCap } from "@/components/season/SnowCap";
 import { WinterNight } from "@/components/season/WinterNight";
 import { btn } from "@/components/ui";
 import { optimizedImage } from "@/lib/optimized-image";
@@ -85,7 +86,8 @@ function CategoryTile({
   const tile = category.tile;
 
   return (
-    // The tile clips its picture, so the Christmas snow lies on this wrapper instead (see christmas.css).
+    // The tile clips its picture, so the Christmas snow lies on this wrapper instead (see christmas.css):
+    // it stands above the tile, and the sheen that crosses the tile stays inside it.
     // A grid of one cell: the tile fills it, whatever height the row gives.
     <div className={`snowy grid min-h-44 animate-rise ${area}`} style={{ animationDelay: `${80 + index * 60}ms` }}>
     <Link
@@ -109,6 +111,7 @@ function CategoryTile({
         </span>
       </div>
     </Link>
+    <SnowCap />
     </div>
   );
 }
@@ -171,6 +174,7 @@ export function Bento({
           </Link>
         </div>
       </div>
+      <SnowCap />
       <LightsFrame />
       </div>
 

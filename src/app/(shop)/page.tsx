@@ -7,6 +7,7 @@ import { OriginTabs } from "@/components/home/OriginTabs";
 import { PromoRibbon } from "@/components/home/PromoRibbon";
 import { RegisterBanner } from "@/components/home/RegisterBanner";
 import { FirGarland } from "@/components/season/FirGarland";
+import { SnowCap } from "@/components/season/SnowCap";
 import { Snowy } from "@/components/season/Snowy";
 import { Carousel } from "@/components/product/Carousel";
 import { ProductVisual } from "@/components/product/PackShot";
@@ -139,6 +140,7 @@ export default async function HomePage() {
               </span>
               <h3 className="mt-5 font-semibold leading-snug">{title}</h3>
               <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{text}</p>
+              <SnowCap />
             </li>
           ))}
         </ul>
