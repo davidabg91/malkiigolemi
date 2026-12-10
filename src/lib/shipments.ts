@@ -2,8 +2,18 @@ import "server-only";
 import { and, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
 import { db } from "@/db";
 import { orders, settings, type Order } from "@/db/schema";
-import { deleteEcontLabels, EcontError, econtLabel, econtStatuses, type EcontLabelInput, type EcontLabelResult, type EcontParty } from "./econt";
-import { getEcontSettings, missingSenderFields, type EcontSettings } from "./econt-settings";
+import {
+  deleteEcontLabels,
+  EcontError,
+  econtLabel,
+  econtProfiles,
+  econtStatuses,
+  type EcontLabelInput,
+  type EcontLabelResult,
+  type EcontParty,
+  type RefusalPayer,
+} from "./econt";
+import { getEcontSettings, missingSenderFields, saveEcontSettings, type EcontSettings } from "./econt-settings";
 import { changeOrderStatus } from "./order-status";
 import { awaitsCardPayment } from "./stripe";
 import { lineName } from "./product-colors";
@@ -15,10 +25,14 @@ export type WaybillOptions = {
   /** Cash on delivery in euro. */
   cod: number;
   description: string;
+  /** Before paying, the customer may: nothing, look inside, or look and try the goods out. */
+  review: "none" | "inspect" | "test";
+  /** Who pays Econt if the customer then refuses the parcel. */
+  refusal: RefusalPayer;
   pickup?: { from: string; to: string } | null;
 };
 
-type OrderWithItems = Order & { items: { name: string; qty: number; color?: string | null }[] };
+type OrderWithItems = Order & { items: { name: string; qty: number; price: number; color?: string | null }[] };
 
 /** Why an order cannot get an Econt waybill, or null when it can. */
 export function waybillBlocker(order: Order): string | null {
@@ -39,7 +53,73 @@ export function defaultWaybill(order: OrderWithItems, s: EcontSettings): Waybill
     packCount: 1,
     cod: Math.max(0, owed) / 100,
     description: `Поръчка ${order.number}: ${goods}`.slice(0, 200),
+    review: s.testBeforePay ? "test" : s.inspectBeforePay ? "inspect" : "none",
+    refusal: s.refusal,
   };
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The goods as Econt wants them for an agreement "по департамент". Each row counts once and carries its whole
+ * sum (the quantity is in the text), so the rows add up to exactly the cash on delivery: also after a discount,
+ * with delivery inside the sum, or when the admin typed another amount.
+ */
+export function packingList(order: OrderWithItems, o: WaybillOptions) {
+  const cod = round2(o.cod);
+  let rows = order.items
+    .filter((i) => i.qty > 0 && i.price > 0)
+    .map((i) => ({ description: `${lineName(i.name, i.color)}${i.qty > 1 ? ` × ${i.qty}` : ""}`.slice(0, 100), price: round2((i.qty * i.price) / 100) }));
+  if (!rows.length) rows = [{ description: o.description.slice(0, 100), price: cod }];
+  const total = round2(rows.reduce((a, r) => a + r.price, 0));
+  if (total > cod) {
+    for (const r of rows) r.price = round2((r.price * cod) / total);
+    const big = rows.reduce((a, r) => (r.price > a.price ? r : a), rows[0]);
+    big.price = round2(big.price + cod - rows.reduce((a, r) => a + r.price, 0));
+  } else if (total < cod) {
+    rows.push({ description: "Доставка и други", price: round2(cod - total) });
+  }
+  rows = rows.filter((r) => r.price > 0);
+  // The parcel's weight, shared by the value of the rows.
+  const weights = rows.map((r) => Math.max(0.01, round2((o.weight * r.price) / (cod || 1))));
+  const top = weights.indexOf(Math.max(...weights));
+  weights[top] = Math.max(0.01, round2(weights[top] + o.weight - weights.reduce((a, w) => a + w, 0)));
+  return rows.map((r, i) => ({ ...r, weight: weights[i] }));
+}
+
+/**
+ * The agreement the collected cash on delivery is paid out by. The one chosen in Куриери → Еконт; when none is
+ * chosen yet and the shop's profile has exactly one agreement by bank, that one, remembered from then on.
+ */
+async function payoutFor(s: EcontSettings): Promise<{ template: string; client: string; packing: boolean; label: string } | null> {
+  if (s.codTemplate) return { template: s.codTemplate, client: s.codClient, packing: s.codPacking, label: s.codLabel || `споразумение № ${s.codTemplate}` };
+  if (!s.senderClientId) return null;
+  const profile = (await econtProfiles()).find((p) => p.id === s.senderClientId);
+  const bank = profile?.codAgreements.filter((a) => a.method === "bank") ?? [];
+  if (bank.length !== 1) return null;
+  const [a] = bank;
+  await saveEcontSettings({ ...s, codTemplate: a.num, codLabel: a.text, codClient: a.client, codPacking: a.department });
+  return { template: a.num, client: a.client, packing: a.department, label: a.text };
+}
+
+/** Sends the waybill to Econt with the shop's payout agreement; `payout` in the answer says in words how the money comes. */
+async function sendLabel(order: OrderWithItems, s: EcontSettings, o: WaybillOptions, mode: "calculate" | "create"): Promise<EcontLabelResult> {
+  const input = labelInput(order, s, o);
+  if (o.cod <= 0) return econtLabel(input, mode);
+  const payout = await payoutFor(s);
+  if (!payout) {
+    const label = await econtLabel({ ...input, codTemplate: null }, mode);
+    return { ...label, payout: "Няма избрано споразумение за наложен платеж: Еконт изплаща сумата по подразбиране (на каса). Избери го в Куриери → Еконт." };
+  }
+  const withPayout = { ...input, codTemplate: payout.template, codClient: payout.client || null };
+  const list = packingList(order, o);
+  try {
+    return { ...(await econtLabel({ ...withPayout, packingList: payout.packing ? list : null }, mode)), payout: payout.label };
+  } catch (e) {
+    // The profile did not say the agreement is "по департамент": the same waybill again, with the goods listed.
+    if (!(e instanceof EcontError) || payout.packing || !/опис|департамент/i.test(e.message)) throw e;
+    return { ...(await econtLabel({ ...withPayout, packingList: list }, mode)), payout: payout.label };
+  }
 }
 
 /** The shop as the sender of a waybill, from its Econt settings. */
@@ -73,9 +153,12 @@ function labelInput(order: Order, s: EcontSettings, o: WaybillOptions): EcontLab
     cod: o.cod,
     payer: s.payer,
     senderPayment: s.senderPayment,
-    inspectBeforePay: s.inspectBeforePay,
+    inspectBeforePay: o.review !== "none",
+    testBeforePay: o.review === "test",
+    refusal: o.refusal,
     sms: s.sms,
     codTemplate: s.codTemplate || null,
+    codClient: s.codClient || null,
     pickup: s.senderMode === "address" ? (o.pickup ?? null) : null,
   };
 }
@@ -94,7 +177,7 @@ async function loadOrder(orderId: number) {
 /** Prices the waybill without creating it. */
 export async function quoteWaybill(orderId: number, options: WaybillOptions): Promise<EcontLabelResult> {
   const { order, s } = await loadOrder(orderId);
-  return econtLabel(labelInput(order, s, options), "calculate");
+  return sendLabel(order, s, options, "calculate");
 }
 
 /**
@@ -104,7 +187,7 @@ export async function quoteWaybill(orderId: number, options: WaybillOptions): Pr
 export async function createWaybill(orderId: number, options: WaybillOptions): Promise<EcontLabelResult> {
   const { order, s } = await loadOrder(orderId);
   if (order.trackingNumber) throw new EcontError(`Поръчката вече има товарителница ${order.trackingNumber}.`);
-  const label = await econtLabel(labelInput(order, s, options), "create");
+  const label = await sendLabel(order, s, options, "create");
   if (!label.shipmentNumber) throw new EcontError("Еконт не върна номер на товарителница.");
   await db
     .update(orders)

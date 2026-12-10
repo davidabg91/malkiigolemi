@@ -65,6 +65,7 @@ async function econtPrice(q: QuoteInput, flat: number): Promise<number | null> {
         inspectBeforePay: s.inspectBeforePay,
         sms: s.sms,
         codTemplate: s.codTemplate || null,
+        codClient: s.codClient || null,
       },
       "calculate",
       6_000,

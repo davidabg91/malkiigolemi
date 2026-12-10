@@ -72,16 +72,66 @@ export type EcontProfile = {
   ein: string | null;
   /** A company (юридическо лице): its waybills also need an authorised person. */
   company: boolean;
-  /** The profile's cash-on-delivery agreements (their codes go into the waybill). */
-  codAgreements: string[];
+  /** The profile's cash-on-delivery agreements (their numbers go into the waybill). */
+  codAgreements: EcontPayout[];
 };
+
+/** An agreement with Econt on how collected cash on delivery reaches the shop: by bank, at an office or to an address. */
+export type EcontPayout = {
+  num: string;
+  method: "bank" | "office" | "address" | "other";
+  /** In words, for the admin. The bank account shows only its last four characters. */
+  text: string;
+  /** The client the agreement is with: Econt refuses a waybill whose sender is not named exactly so. */
+  client: string;
+  /** "По департамент": Econt takes the money in the merchant's name and wants a list of the goods with the waybill. */
+  department: boolean;
+};
+
+type RawPayout = {
+  num?: string | null;
+  client?: { name?: string | null } | null;
+  moneyTransfer?: boolean;
+  method?: string | null;
+  address?: { city?: { name?: string | null } | null } | null;
+  officeCode?: string | null;
+  IBAN?: string | null;
+  payDays?: number[] | null;
+  payWeekdays?: string[] | null;
+  /** Econt's own spelling. */
+  departamentNum?: number | null;
+};
+
+const WEEKDAY: Record<string, string> = { monday: "пн", tuesday: "вт", wednesday: "ср", thursday: "чт", friday: "пт", saturday: "сб", sunday: "нд" };
+
+function payout(o: RawPayout, profileName: string): EcontPayout | null {
+  const num = o.num?.trim();
+  if (!num) return null;
+  const raw = (o.method ?? "").toLowerCase();
+  const method = raw === "bank" ? "bank" : raw === "office" ? "office" : raw === "door" || raw === "address" ? "address" : "other";
+  const iban = (o.IBAN ?? "").replace(/\s+/g, "");
+  const week = (o.payWeekdays ?? []).map((d) => WEEKDAY[String(d).toLowerCase()]).filter(Boolean);
+  const dates = (o.payDays ?? []).filter((d) => d >= 1 && d <= 31);
+  let text =
+    method === "bank"
+      ? `По банка${iban.length >= 8 ? ` — сметка …${iban.slice(-4)}` : ""}`
+      : method === "office"
+        ? `На каса в офис на Еконт${o.officeCode ? ` № ${o.officeCode}` : ""}`
+        : method === "address"
+          ? `На адрес${o.address?.city?.name ? ` — ${o.address.city.name}` : ""}`
+          : "Друг начин";
+  if (method === "bank" && week.length) text += week.length >= 5 ? ", всеки работен ден" : `, в ${week.join(", ")}`;
+  else if (method === "bank" && dates.length) text += `, на ${dates.join(", ")} число`;
+  if (o.moneyTransfer) text += " (пощенски паричен превод)";
+  return { num, method, text: `${text} · № ${num}`, client: (o.client?.name ?? profileName).trim(), department: Number(o.departamentNum) > 0 };
+}
 
 /**
  * Every profile the configured login may send for. Doubles as the connection check: it fails on a wrong login.
  * A login often has several (the company and its authorised people), in no particular order.
  */
 export async function econtProfiles(): Promise<EcontProfile[]> {
-  type Raw = { client?: { id?: number; name?: string; clientNumber?: string | null; ein?: string | null; juridicalEntity?: boolean }; cdPayOptions?: { num?: string }[] };
+  type Raw = { client?: { id?: number; name?: string; clientNumber?: string | null; ein?: string | null; juridicalEntity?: boolean }; cdPayOptions?: RawPayout[] };
   const res = await call<{ profiles?: Raw[] }>("Profile/ProfileService.getClientProfiles", {});
   const list = (res.profiles ?? [])
     .filter((p) => p.client?.id)
@@ -91,7 +141,11 @@ export async function econtProfiles(): Promise<EcontProfile[]> {
       clientNumber: p.client!.clientNumber?.trim() || null,
       ein: p.client!.ein?.trim() || null,
       company: Boolean(p.client!.juridicalEntity),
-      codAgreements: [...new Set((p.cdPayOptions ?? []).map((o) => o.num?.trim()).filter((n): n is string => Boolean(n)))],
+      codAgreements: (p.cdPayOptions ?? [])
+        .map((o) => payout(o, (p.client!.name ?? "").trim()))
+        .filter((o, i, all): o is EcontPayout => o !== null && all.findIndex((x) => x?.num === o.num) === i)
+        // Bank first: that is what a shop wants.
+        .sort((a, b) => Number(b.method === "bank") - Number(a.method === "bank")),
     }));
   if (list.length === 0) throw new EcontError("Входът в Еконт е успешен, но към потребителя няма клиентски профил.");
   return list;
@@ -112,6 +166,8 @@ export type EcontParty = {
   address?: string;
 };
 
+export type RefusalPayer = "shop" | "customer" | "delivery";
+
 export type EcontLabelInput = {
   sender: EcontParty;
   receiver: EcontParty;
@@ -127,9 +183,20 @@ export type EcontLabelInput = {
   senderPayment: "cash" | "credit";
   /** The customer may open and check the parcel before paying. */
   inspectBeforePay: boolean;
+  /** …and also try it out ("преглед и тест"). */
+  testBeforePay?: boolean;
+  /**
+   * Who pays Econt when the customer refuses the parcel after looking at it: the shop (Econt's default), the
+   * customer both ways, or the customer the way there and the shop the way back.
+   */
+  refusal?: RefusalPayer;
   sms: boolean;
-  /** Econt's code for the shop's cash-on-delivery agreement, if it has one. */
+  /** Econt's number of the shop's cash-on-delivery agreement (e.g. payout by bank), if it has one. */
   codTemplate?: string | null;
+  /** The client that agreement is with; the sender is named so. */
+  codClient?: string | null;
+  /** The goods, for an agreement "по департамент"; their prices add up to the cash on delivery. */
+  packingList?: { description: string; weight: number; price: number }[] | null;
   /** Ask Econt to send a courier to the sender's address, between these "HH:mm" times. */
   pickup?: { from: string; to: string } | null;
 };
@@ -144,6 +211,8 @@ export type EcontLabelResult = {
   currency: string;
   expectedDelivery: Date | null;
   services: { description: string; price: number }[];
+  /** In words, how the cash on delivery reaches the shop (set by lib/shipments.ts for a waybill with one). */
+  payout?: string | null;
 };
 
 function party(p: EcontParty) {
@@ -170,8 +239,10 @@ type RawLabel = {
 export async function econtLabel(input: EcontLabelInput, mode: "calculate" | "validate" | "create", timeoutMs?: number): Promise<EcontLabelResult> {
   const s = party(input.sender);
   const r = party(input.receiver);
+  const agreement = input.cod > 0 && input.codTemplate ? input.codTemplate : null;
+  const refusal = input.refusal ?? "shop";
   const label = {
-    senderClient: s.client,
+    senderClient: agreement && input.codClient?.trim() ? { ...s.client, name: input.codClient.trim() } : s.client,
     ...(input.sender.clientId && input.sender.agentName?.trim()
       ? { senderAgent: { name: input.sender.agentName.trim(), phones: [input.sender.phone.trim()] } }
       : {}),
@@ -185,11 +256,34 @@ export async function econtLabel(input: EcontLabelInput, mode: "calculate" | "va
     orderNumber: input.orderNumber,
     // Without a choice Econt refuses address deliveries that would fall on a weekend.
     holidayDeliveryDay: "workday",
-    payAfterAccept: input.inspectBeforePay,
+    // A test includes the look inside.
+    payAfterAccept: input.inspectBeforePay || Boolean(input.testBeforePay),
+    ...(input.testBeforePay ? { payAfterTest: true } : {}),
+    // Econt keeps the two payers only together with what happens to a refused parcel (tried on its test system).
+    ...(refusal !== "shop"
+      ? {
+          instructions: [
+            {
+              type: "return",
+              returnInstructionParams: {
+                rejectAction: "return_to_sender",
+                rejectOriginalParcelPaySide: "receiver",
+                rejectReturnParcelPaySide: refusal === "customer" ? "receiver" : "sender",
+              },
+            },
+          ],
+        }
+      : {}),
+    ...(agreement && input.packingList?.length
+      ? {
+          packingListType: "digital",
+          packingList: input.packingList.map((r, i) => ({ inventoryNum: String(i + 1), description: r.description, weight: r.weight, count: 1, price: r.price })),
+        }
+      : {}),
     ...(input.payer === "sender" ? { paymentSenderMethod: input.senderPayment } : { paymentReceiverMethod: "cash" }),
     services: {
       ...(input.cod > 0 ? { cdAmount: Math.round(input.cod * 100) / 100, cdType: "GET", cdCurrency: "EUR" } : {}),
-      ...(input.cod > 0 && input.codTemplate ? { cdPayOptionsTemplate: input.codTemplate } : {}),
+      ...(agreement ? { cdPayOptionsTemplate: agreement } : {}),
       ...(input.sms ? { smsNotification: true } : {}),
     },
   };

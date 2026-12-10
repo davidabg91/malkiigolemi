@@ -31,6 +31,9 @@ const settingsSchema = z
     payer: z.enum(["sender", "receiver"]),
     senderPayment: z.enum(["cash", "credit"]),
     codTemplate: z.string().trim().max(60),
+    codLabel: z.string().trim().max(200),
+    codClient: z.string().trim().max(160),
+    refusal: z.enum(["shop", "customer", "delivery"]),
   })
   .superRefine((d, ctx) => {
     if (d.senderMode === "office" && !d.senderOfficeCode) ctx.addIssue({ code: "custom", path: ["senderOfficeCode"], message: "Въведи кода на офиса." });
@@ -56,7 +59,12 @@ export async function saveEcontSettingsAction(_prev: EcontSettingsState, formDat
     ...rest,
     senderClientId: senderClientId ? Number(senderClientId) : null,
     senderClientCompany: Boolean(senderClientId) && company,
-    inspectBeforePay: formData.get("inspectBeforePay") === "on",
+    // A test includes the look inside.
+    inspectBeforePay: formData.get("inspectBeforePay") === "on" || formData.get("testBeforePay") === "on",
+    testBeforePay: formData.get("testBeforePay") === "on",
+    codLabel: rest.codTemplate ? rest.codLabel : "",
+    codClient: rest.codTemplate ? rest.codClient : "",
+    codPacking: Boolean(rest.codTemplate) && formData.get("codPacking") === "1",
     sms: formData.get("sms") === "on",
     exactPrice: formData.get("exactPrice") === "on",
   };
@@ -70,6 +78,8 @@ const optionsSchema = z.object({
   packCount: z.number().int().min(1).max(20),
   cod: z.number().min(0).max(10000),
   description: z.string().trim().min(1, "Опиши съдържанието.").max(200),
+  review: z.enum(["none", "inspect", "test"]),
+  refusal: z.enum(["shop", "customer", "delivery"]),
   pickup: z
     .object({ from: z.string().regex(/^\d{2}:\d{2}$/), to: z.string().regex(/^\d{2}:\d{2}$/) })
     .refine((p) => p.from < p.to, "Часът „от“ трябва да е преди „до“.")
