@@ -1,5 +1,5 @@
-import { AlertTriangle, BarChart3, CheckCircle2, CircleHelp, CircleSlash, ListChecks, Newspaper, PencilLine, RefreshCw, Search, Settings, Timer, X, XCircle } from "lucide-react";
-import { btn, FacebookIcon } from "@/components/ui";
+import { AlertTriangle, BarChart3, CheckCircle2, CircleHelp, CircleSlash, ListChecks, Newspaper, PencilLine, RefreshCw, Settings, Timer, XCircle } from "lucide-react";
+import { FacebookIcon } from "@/components/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { type ComponentType, type ReactNode, Suspense } from "react";
@@ -13,6 +13,7 @@ import { FbLivePanel } from "@/components/admin/FbLivePanel";
 import { FbHandProductForm } from "@/components/admin/FbHandProductForm";
 import { FbStatedPricesButton } from "@/components/admin/FbStatedPricesButton";
 import { FbOrdersForm } from "@/components/admin/FbOrdersForm";
+import { FbPostSearch } from "@/components/admin/FbPostSearch";
 import { FbPostReadyButton } from "@/components/admin/FbPostReadyButton";
 import { FbPostsReadyBar, FbPostTick } from "@/components/admin/FbPostsReady";
 import { FbShareList } from "@/components/admin/FbShareList";
@@ -502,32 +503,14 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
             </div>
           {data.posts.length > 0 && (
             <div className="mt-4 px-5 sm:px-6">
-              {/* A new key per search: the field follows the address, also after "Изчисти". */}
-              <form key={q} action="/admin/facebook" role="search" className="flex flex-wrap gap-2">
-                <input type="hidden" name="tab" value="posts" />
-                <label htmlFor="fb-posts-q" className="sr-only">
-                  Търсене в постовете
-                </label>
-                <div className="relative min-w-0 flex-1 basis-56">
-                  <Search className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink-soft" aria-hidden />
-                  <input id="fb-posts-q" name="q" type="search" defaultValue={q} maxLength={100} placeholder="Търси по думи от поста…" autoComplete="off" className="field h-11 bg-paper pl-11" />
-                </div>
-                <button type="submit" className={`${btn.primary} h-11 px-5`}>
-                  Търси
-                </button>
-                {q && (
-                  <Link href={tabHref("posts")} className={`${btn.ghost} h-11 px-4`} aria-label="Изчисти търсенето">
-                    <X className="h-4 w-4" aria-hidden />
-                  </Link>
-                )}
-              </form>
+              <FbPostSearch q={q} />
               {found && found.total > 0 ? (
-                <p className="mt-2 text-sm text-ink-soft" role="status">
+                <p className="mt-3 px-2 text-sm text-ink-soft" role="status">
                   {found.total === 1 ? "Намерен е" : "Намерени са"} <span className="font-semibold text-ink">{plural(found.total, "пост", "поста")}</span> с „{q}“
                   {found.total > listed.length && `, показани са последно събраните ${listed.length}`}.
                 </p>
               ) : (
-                !found && data.posts.length >= FB_POSTS_SHOWN && <p className="mt-2 text-sm text-ink-soft">Показани са последно събраните {FB_POSTS_SHOWN} поста. Търсачката намира и по-старите.</p>
+                !found && data.posts.length >= FB_POSTS_SHOWN && <p className="mt-3 px-2 text-sm text-ink-soft">Показани са последно събраните {FB_POSTS_SHOWN} поста. Търсачката намира и по-старите.</p>
               )}
             </div>
           )}
