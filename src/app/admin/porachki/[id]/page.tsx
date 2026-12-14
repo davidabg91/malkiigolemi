@@ -169,8 +169,8 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
             <p className="font-semibold text-base text-red-950">Поръчката е отказана</p>
             <p className="mt-1 text-red-800">
               {order.note?.includes("Отказана от клиента")
-                ? "Тази поръчка беше отказана директно от клиента от секция „Моите поръчки“. Артикулите са автоматично върнати в складовата наличност."
-                : "Тази поръчка е анулирана. Артикулите са възстановени в складовата наличност."}
+                ? "Тази поръчка беше отказана директно от клиента от секция „Моите поръчки“."
+                : "Тази поръчка е анулирана."}
             </p>
           </div>
         </div>
@@ -493,7 +493,6 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                 Запази
               </button>
             </form>
-            <p className="mt-3 text-sm text-ink-soft">При отказ количествата се връщат автоматично в наличност.</p>
           </Panel>
 
           <Panel className="p-5">

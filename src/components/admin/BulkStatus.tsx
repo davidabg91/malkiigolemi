@@ -42,7 +42,7 @@ export function BulkStatusBar() {
       action={action}
       onSubmit={(e) => {
         const status = new FormData(e.currentTarget).get("status");
-        if (status === "cancelled" && !confirm(`Да откажа ли ${count} поръчки? Стоката се връща в наличност.`)) e.preventDefault();
+        if (status === "cancelled" && !confirm(`Да откажа ли ${count} поръчки?`)) e.preventDefault();
       }}
       className={`sticky top-0 z-20 mb-3 flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 shadow-soft transition ${count ? "bg-ink text-cream" : "bg-paper"}`}
     >

@@ -1,7 +1,7 @@
 "use server";
 
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
-import { refresh, updateTag } from "next/cache";
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
@@ -40,12 +40,10 @@ import { parseEuro, unitPriceFor } from "@/lib/format";
 import { orderNumber } from "@/lib/orders";
 import { freeDeliveryColumns, pricedColumns } from "@/lib/pricing";
 import { freeOffers } from "@/lib/free-delivery";
-import { CATALOG_TAG } from "@/lib/queries";
 import { DELIVERY_METHODS, shippingFor, STORE } from "@/lib/site";
-import { colorChoices, matchColor } from "@/lib/product-colors";
+import { matchColor } from "@/lib/product-colors";
 import { parseSkipWords, parseVariantLines } from "@/lib/fb-parse";
 import { deliveryNote } from "@/lib/availability";
-import { takeStock } from "@/lib/stock";
 
 export type FbFormState = { ok?: boolean; error?: string; fieldErrors?: Record<string, string>; orderNumber?: string } | undefined;
 
@@ -74,7 +72,7 @@ const orderSchema = z
     }
   });
 
-/** Turns one claim into a real order, takes the stock, and remembers the details for this Facebook name. */
+/** Turns one claim into a real order and remembers the details for this Facebook name. */
 export async function orderFromClaim(claimId: number, _prev: FbFormState, formData: FormData): Promise<FbFormState> {
   await assertAdmin();
   const parsed = orderSchema.safeParse(Object.fromEntries(formData));
@@ -91,22 +89,19 @@ export async function orderFromClaim(claimId: number, _prev: FbFormState, formDa
   const [post] = await db.select().from(fbPosts).where(eq(fbPosts.id, claim.postId)).limit(1);
   if (!post) return { error: "Постът не е намерен." };
 
-  // A shop product is priced live and takes stock; a hand-typed one has its own price and no stock.
+  // A shop product is priced live; a hand-typed one has its own price.
   const [product] = post.productId
     ? await db.select({ ...getTableColumns(products), ...pricedColumns, ...freeDeliveryColumns }).from(products).where(eq(products.id, post.productId)).limit(1)
     : [];
   if (post.productId && !product) return { error: "Продуктът от поста вече не съществува." };
   if (!product && !postHasPrice(post)) return { error: "Първо избери продукта на поста или въведи цена (най-горе на страницата)." };
-  if (product && product.stock < d.qty) return { error: `Няма достатъчна наличност (остават ${product.stock} бр).` };
-  // A product sold in several colours is counted per colour, so the order has to say which.
+  // A product sold in several colours: the order has to say which.
   let color: string | null = null;
   if (product && product.colorOptions.length > 0) {
     color = matchColor(product.colorOptions, d.color);
     if (!color) return { error: "Провери отбелязаните полета.", fieldErrors: { color: "Избери цвят." } };
-    const left = colorChoices({ colors: product.colorOptions, colorStock: product.colorStock }).find((c) => c.name === color)?.stock ?? 0;
-    if (left < d.qty) return { error: `От цвят „${color}“ остават ${left} бр.`, fieldErrors: { color: left === 0 ? "Изчерпан." : `Остават ${left} бр.` } };
   } else if (!product && post.options.length > 0) {
-    // A product typed in by hand with variants: no stock to count, but the order has to say which one.
+    // A product typed in by hand with variants: the same.
     color = matchColor(post.options, d.color);
     if (!color) return { error: "Провери отбелязаните полета.", fieldErrors: { color: "Избери вариант." } };
   }
@@ -168,7 +163,6 @@ export async function orderFromClaim(claimId: number, _prev: FbFormState, formDa
         deliveryTime: product ? deliveryNote(product) : null,
         fbPostId: post.id,
       });
-      if (product && (await takeStock(tx, product, d.qty, color)) === null) throw new Error("OUT_OF_STOCK");
       await tx.update(fbClaims).set({ orderId: order.id }).where(eq(fbClaims.id, claim.id));
 
       // Next time this name comments, the form opens the way it was filled now.
@@ -188,13 +182,11 @@ export async function orderFromClaim(claimId: number, _prev: FbFormState, formDa
       }
     });
   } catch (e) {
-    if (e instanceof Error && e.message === "OUT_OF_STOCK") return { error: "Наличността току-що се промени. Опитай отново." };
     if (e instanceof Error && e.message === "ALREADY_DONE") return { error: "Заявката вече е обработена." };
     console.error("orderFromClaim failed", e);
     return { error: "Неуспешно създаване на поръчката." };
   }
 
-  if (product) updateTag(CATALOG_TAG);
   refresh();
   return { ok: true, orderNumber: number };
 }
@@ -217,7 +209,6 @@ export async function addClaimToPersonOrder(claimId: number, _prev: FbFormState,
   await assertAdmin();
   const result = await addClaimByHand(claimId, Math.floor(Number(formData.get("qty") ?? 0)), String(formData.get("color") ?? "").trim() || null);
   if (!result.ok) return { error: result.error, fieldErrors: result.field ? { [result.field]: result.error } : undefined };
-  if (result.stockChanged) updateTag(CATALOG_TAG);
   refresh();
   return { ok: true };
 }
@@ -234,9 +225,8 @@ export async function setFbPostProduct(postId: number, formData: FormData): Prom
     .where(eq(fbPosts.id, postId));
   // What open orders took under the post's title becomes this product; then the claims that were waiting
   // only for the product go into their people's orders.
-  const lines = await refreshPostLines(postId);
-  const auto = await autoOrderClaims(postId);
-  if (lines.stockChanged || auto.stockChanged) updateTag(CATALOG_TAG);
+  await refreshPostLines(postId);
+  await autoOrderClaims(postId);
   refresh();
 }
 
@@ -315,7 +305,6 @@ export async function supplierOrderArrived(id: number, _prev: FbSupplyState, for
   if (!Number.isInteger(received) || received < 0 || received > 9999) return { error: "Въведи колко бройки пристигнаха." };
   const result = await receiveSupplierOrder(id, received);
   if (!result) return { error: "Тази доставка вече е отбелязана." };
-  if (result.toStock) updateTag(CATALOG_TAG);
   refresh();
   return {
     ok: true,
@@ -323,7 +312,7 @@ export async function supplierOrderArrived(id: number, _prev: FbSupplyState, for
       `Пристигнаха ${pieces(received)}.`,
       await afterArrival(result),
       result.backToWaiting ? `${pieces(result.backToWaiting)} не дойдоха и пак чакат поръчка.` : "",
-      result.toStock ? `${pieces(result.toStock)} в повече отидоха в наличността на сайта.` : "",
+      result.extra ? `${pieces(result.extra)} в повече не са за никоя поръчка.` : "",
     ]
       .filter(Boolean)
       .join(" "),
@@ -447,14 +436,14 @@ export async function saveFbOrders(_prev: FbFormState, formData: FormData): Prom
   // The two switches of the orders are flipped in "Какво прави ботът" (setFbSwitch), not in this form.
   await saveFbOrderSettings({ ...(await getFbOrderSettings()), message, postMessage, periods, skipWords });
   // The comments already saved with such a word leave the lists and the orders now.
-  if ((await dropSkippedClaims()).restocked) updateTag(CATALOG_TAG);
+  await dropSkippedClaims();
   refresh();
   return { ok: true };
 }
 
 /**
  * The order page's "Раздели поръчката": the ticked pieces go into a new order of the same customer ("split"),
- * or out of the order and back to stock ("remove").
+ * or out of the order ("remove").
  */
 export async function editOrderItems(orderId: number, _prev: FbFormState, formData: FormData): Promise<FbFormState> {
   await assertAdmin();
@@ -466,7 +455,6 @@ export async function editOrderItems(orderId: number, _prev: FbFormState, formDa
   if (formData.get("do") === "remove") {
     const result = await removeOrderItems(orderId, picks);
     if (!result.ok) return { error: result.error };
-    if (result.restocked) updateTag(CATALOG_TAG);
     refresh();
     return { ok: true };
   }
@@ -529,7 +517,6 @@ export async function setFbSwitch(key: FbSwitch, on: boolean): Promise<void> {
   await assertAdmin();
   if (!FB_SWITCHES.includes(key) || typeof on !== "boolean") throw new Error("Unknown switch");
   if (key === "orders") await saveFbOrderSettings({ ...(await getFbOrderSettings()), auto: on });
-  else if (key === "overStock") await saveFbOrderSettings({ ...(await getFbOrderSettings()), overStock: on });
   else if (key === "notify") {
     await saveFbOrderSettings({ ...(await getFbOrderSettings()), notify: on });
     // Off: what waits from before the switch does not go out either.

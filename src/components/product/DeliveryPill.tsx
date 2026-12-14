@@ -1,34 +1,32 @@
-import { stockState, type StockState } from "@/lib/availability";
+import { deliveryState, type Availability } from "@/lib/availability";
 
-/** Pill and dot colours: green for on hand, pale orange for a delivery time, blue for goods on their way. */
-const STYLES: Record<StockState, { pill: string; dot: string }> = {
+/** Pill and dot colours: green for sent at once, pale orange for a delivery time, blue for goods on their way. */
+const STYLES: Record<Availability, { pill: string; dot: string }> = {
   available: { pill: "bg-[#e4f6ea] text-[#14693a]", dot: "glow-dot text-[#22c55e]" },
   delivery: { pill: "bg-[#ffedd5] text-[#9a4a06]", dot: "text-[#f59e0b]" },
   expected: { pill: "bg-[#e3eeff] text-[#1e4fbf]", dot: "glow-dot text-[#3b82f6]" },
-  soldout: { pill: "bg-sand text-ink-soft", dot: "text-ink-soft/60" },
 };
 
 /**
- * A product's status for the customer: "Налично", "Доставка 7 дни", "Очаква се" or "Изчерпан", with a dot
- * that glows for the first and the third (and pulses on the large pill of a product's page).
- * `notable` shows it only when there is something to know beyond "on hand" (the cart, the checkout);
- * `large` is the product page's version, where `children` may replace the short label.
+ * When a product reaches the customer: "Доставка 7 дни" or "Очаква се", with a dot. A product sent at once is the
+ * usual case and shows nothing, except on the product's page (`large`), where `children` may replace the short label,
+ * and in the admin's product form (`always`).
  */
-export function StockPill({
+export function DeliveryPill({
   product,
-  notable = false,
+  always = false,
   large = false,
   className = "",
   children,
 }: {
-  product: { stock: number; availability?: string | null; deliveryTime?: string | null };
-  notable?: boolean;
+  product: { availability?: string | null; deliveryTime?: string | null };
+  always?: boolean;
   large?: boolean;
   className?: string;
   children?: React.ReactNode;
 }) {
-  const { kind, label } = stockState(product);
-  if (notable && (kind === "available" || kind === "soldout")) return null;
+  const { kind, label } = deliveryState(product);
+  if (kind === "available" && !large && !always) return null;
   const style = STYLES[kind];
   return (
     <span

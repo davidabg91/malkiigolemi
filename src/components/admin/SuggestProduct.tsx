@@ -113,7 +113,7 @@ export function SuggestProduct({ onPick, disabled }: { onPick: (product: Product
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium">{p.name}</span>
                           <span className="block truncate text-xs text-ink-soft">
-                            {p.brand ?? "без марка"} · {p.unit} · {p.stock > 0 ? `${p.stock} в наличност` : "изчерпан"}
+                            {p.brand ?? "без марка"} · {p.unit}
                           </span>
                         </span>
                         <span className="shrink-0 text-sm font-bold tabular-nums">{formatPrice(p.price)}</span>

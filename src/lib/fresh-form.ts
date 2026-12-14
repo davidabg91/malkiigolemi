@@ -7,7 +7,7 @@ import { useLayoutEffect, useRef, useState } from "react";
  *
  * - once the page is left after the form was sent or given up (`done()`), so the next visit starts clean;
  * - when what the server has (`version`) changes and nobody has typed in the form (`touch()`), so a number
- *   changed elsewhere (an order taking stock) shows up, without throwing away what is being typed.
+ *   changed elsewhere (on another device) shows up, without throwing away what is being typed.
  *
  * A draft that was neither sent nor given up is kept, as on every other page.
  */

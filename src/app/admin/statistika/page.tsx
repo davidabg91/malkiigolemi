@@ -28,7 +28,7 @@ async function AdminStats({ searchParams }: Pick<PageProps<"/admin/statistika">,
   const sp = await searchParams;
   const periodId = (PERIODS.find((p) => p.id === sp.period)?.id ?? "30") as PeriodId;
   const s = await getStats(periodId);
-  const { kpis, stock, customers } = s;
+  const { kpis, unsold, customers } = s;
 
   const tab = (active: boolean) =>
     `inline-flex h-10 items-center whitespace-nowrap rounded-full px-4 text-sm font-medium transition ${active ? "bg-ink text-cream" : "bg-paper shadow-soft hover:bg-lime"}`;
@@ -36,7 +36,7 @@ async function AdminStats({ searchParams }: Pick<PageProps<"/admin/statistika">,
 
   return (
     <>
-      <PageTitle title="Статистика" sub="Оборот, продукти, наличности и клиенти. Отказаните поръчки не влизат в оборота." />
+      <PageTitle title="Статистика" sub="Оборот, продукти и клиенти. Отказаните поръчки не влизат в оборота." />
 
       <ul className="no-scrollbar mb-6 flex gap-2 overflow-x-auto pb-1" aria-label="Период">
         {PERIODS.map((p) => (
@@ -105,69 +105,33 @@ async function AdminStats({ searchParams }: Pick<PageProps<"/admin/statistika">,
           </Section>
         </div>
 
-        <div className="grid items-start gap-6 xl:grid-cols-2">
-          <Section
-            title="Свършват скоро"
-            sub="При сегашното темпо на продажби наличността стига за под 30 дни. Зареди ги първи."
-          >
-            {stock.runningOut.length === 0 ? (
-              <p className="py-6 text-center text-sm text-ink-soft">Няма продукти, които да свършват скоро.</p>
-            ) : (
-              <div className="-mx-2 overflow-x-auto">
-                <table className="w-full min-w-[26rem] text-sm">
-                  <thead>
-                    <tr>
-                      <th className={th}>Продукт</th>
-                      <th className={`${th} text-right`}>Продадени</th>
-                      <th className={`${th} text-right`}>Налични</th>
-                      <th className={`${th} text-right`}>Стига за</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {stock.runningOut.map((p) => (
-                      <tr key={p.id}>
-                        <td className={td}>
-                          <Link href={`/admin/produkti/${p.id}`} className="font-medium hover:text-forest hover:underline">
-                            {p.name}
-                          </Link>
-                        </td>
-                        <td className={`${td} text-right tabular-nums`}>{p.soldQty} бр</td>
-                        <td className={`${td} text-right tabular-nums`}>{p.stock} бр</td>
-                        <td className={`${td} text-right`}>
-                          <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold tabular-nums ${p.stock === 0 ? "bg-tomato text-white" : p.daysLeft <= 7 ? "bg-tomato/15 text-tomato" : "bg-sun/50"}`}>
-                            {p.stock === 0 ? "Изчерпан" : `${Math.max(1, Math.round(p.daysLeft))} дни`}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <p className="mt-4 text-sm text-ink-soft">
-              Изчерпани в момента: <strong className="text-ink">{stock.outOfStock}</strong> от {stock.activeProducts} активни продукта.
-            </p>
-          </Section>
-
-          <Section
-            title="Залежала стока"
-            sub={
-              stock.unsoldCount
-                ? `${stock.unsoldCount} продукта с наличност не са поръчвани нито веднъж в периода. В тях стоят ${formatPrice(stock.unsoldValue)} по продажни цени.`
-                : "Всеки продукт с наличност е поръчван поне веднъж в периода."
-            }
-          >
-            {stock.deadStock.length > 0 && (
-              <>
-                <BarList rows={stock.deadStock.map((p) => ({ key: String(p.id), label: p.name, value: p.value, sub: `${p.stock} бр`, href: `/admin/produkti/${p.id}` }))} format={formatPrice} />
-                <p className="mt-4 flex gap-2 text-sm text-ink-soft">
-                  <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-forest" aria-hidden />
-                  Добри кандидати за промоция или пакетна цена.
-                </p>
-              </>
-            )}
-          </Section>
-        </div>
+        <Section
+          title="Без продажби"
+          sub={
+            unsold.count
+              ? `${unsold.count} от ${unsold.activeProducts} активни продукта не са поръчвани нито веднъж в периода. Най-напред са най-отдавна добавените.`
+              : "Всеки активен продукт е поръчван поне веднъж в периода."
+          }
+        >
+          {unsold.products.length > 0 && (
+            <>
+              <ul className="divide-y divide-line">
+                {unsold.products.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                    <Link href={`/admin/produkti/${p.id}`} className="min-w-0 truncate font-medium hover:text-forest hover:underline">
+                      {p.name}
+                    </Link>
+                    <span className="shrink-0 tabular-nums">{formatPrice(p.price)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-4 flex gap-2 text-sm text-ink-soft">
+                <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-forest" aria-hidden />
+                Добри кандидати за промоция или пакетна цена.
+              </p>
+            </>
+          )}
+        </Section>
 
         <Section title="Клиенти">
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">

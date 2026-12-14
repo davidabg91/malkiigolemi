@@ -7,7 +7,7 @@ import { fbClaims, fbMessages, fbPosts, fbRuns, orderItems, orders, products, se
 import { choicesOf, getFbOrderSettings } from "./fb-orders";
 import { type Goods, goodsKey, goodsOfLine, incomingGoods, openFbOrder } from "./fb-supply";
 import { choiceIn, quantityOf } from "./fb-parse";
-import { choiceWord, colorChoices, lineName } from "./product-colors";
+import { choiceWord, lineName } from "./product-colors";
 
 /**
  * What Админ → От Facebook shows about the browser extension ("the script"): what it reported about itself and
@@ -199,7 +199,6 @@ export type ReviewItem = {
   picked: string | null;
   /** How many pieces to start the form with: the comment read again, else what was read when it came in. */
   qty: number;
-  stock: number | null;
   /** Why the script did not put it in an order by itself. */
   why: string;
   /** The script did not take it for an order at all (no quantity in it). */
@@ -220,7 +219,6 @@ export type ProductDemand = {
   inShop: number;
   /** Pieces in comments not yet in any order. */
   review: number;
-  stock: number | null;
 };
 
 /** The most asked-for products first, each product's colours or variants together under it. */
@@ -386,7 +384,7 @@ export async function fbDashboard(period: FbPeriodId) {
 
   /* comments to look at */
   const productIds = [...new Set(review.map((r) => r.post.productId).filter((v): v is number => v != null))];
-  const reviewProducts = productIds.length ? await db.select({ id: products.id, stock: products.stock, colorOptions: products.colorOptions, colorStock: products.colorStock }).from(products).where(inArray(products.id, productIds)) : [];
+  const reviewProducts = productIds.length ? await db.select({ id: products.id, colorOptions: products.colorOptions }).from(products).where(inArray(products.id, productIds)) : [];
   const productOf = new Map(reviewProducts.map((p) => [p.id, p]));
   const items: ReviewItem[] = review.map(({ claim, post }) => {
     const product = post.productId != null ? productOf.get(post.productId) : undefined;
@@ -407,18 +405,15 @@ export async function fbDashboard(period: FbPeriodId) {
             ? `Не е ясно кой ${choiceWord(choices)} иска: избери го.`
             : !read.sure
               ? "Бройката не е написана ясно."
-              : product && !orderSettings.overStock && product.stock < read.qty
-                ? `Няма достатъчна наличност в сайта (${product.stock} бр).`
-                : !orderSettings.auto
-                  ? "Автоматичното добавяне е изключено."
-                  : "Ще се добави при следващото събиране.";
+              : !orderSettings.auto
+                ? "Автоматичното добавяне е изключено."
+                : "Ще се добави при следващото събиране.";
     return {
       claim,
       post: { id: post.id, name: post.productName, url: post.url, hasProduct },
       colors: choices,
       picked,
       qty: read.sure ? read.qty : claim.qty,
-      stock: product ? product.stock : null,
       why,
       unclear: unclearClaim,
     };
@@ -430,7 +425,7 @@ export async function fbDashboard(period: FbPeriodId) {
   const row = (goods: Goods) => {
     const key = goodsKey(goods);
     let d = demand.get(key);
-    if (!d) demand.set(key, (d = { key, productId: goods.productId, name: lineName(goods.name, goods.color), color: goods.color, toOrder: 0, people: 0, onTheWay: 0, inShop: 0, review: 0, stock: null }));
+    if (!d) demand.set(key, (d = { key, productId: goods.productId, name: lineName(goods.name, goods.color), color: goods.color, toOrder: 0, people: 0, onTheWay: 0, inShop: 0, review: 0 }));
     return d;
   };
   for (const r of demandRows) {
@@ -446,16 +441,15 @@ export async function fbDashboard(period: FbPeriodId) {
   for (const [key, d] of demand) if (d.toOrder + d.onTheWay + d.inShop + d.review === 0) demand.delete(key);
   const demandIds = [...new Set([...demand.values()].map((d) => d.productId).filter((v): v is number => v != null))];
   if (demandIds.length) {
-    const stocks = await db
-      .select({ id: products.id, stock: products.stock, name: products.name, unit: products.unit, colorOptions: products.colorOptions, colorStock: products.colorStock })
+    // The product's name as it is now, not as it was when the orders came in.
+    const named = await db
+      .select({ id: products.id, name: products.name, unit: products.unit })
       .from(products)
       .where(inArray(products.id, demandIds));
-    const byId = new Map(stocks.map((s) => [s.id, s]));
+    const byId = new Map(named.map((p) => [p.id, p]));
     for (const d of demand.values()) {
-      const s = d.productId != null ? byId.get(d.productId) : undefined;
-      if (!s) continue;
-      const colour = d.color ? colorChoices({ colors: s.colorOptions, colorStock: s.colorStock }).find((c) => c.name === d.color) : undefined;
-      Object.assign(d, { stock: d.color ? (colour?.stock ?? 0) : s.stock, name: lineName(`${s.name} ${s.unit}`.trim(), d.color) });
+      const p = d.productId != null ? byId.get(d.productId) : undefined;
+      if (p) d.name = lineName(`${p.name} ${p.unit}`.trim(), d.color);
     }
   }
 

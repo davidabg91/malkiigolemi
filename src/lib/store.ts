@@ -23,7 +23,7 @@ type CartState = {
   setQty: (key: string, qty: number) => void;
   remove: (key: string) => void;
   clear: () => void;
-  /** Replaces the remembered price and stock of items with fresh data; quantities stay. */
+  /** Replaces the remembered price and delivery time of items with fresh data; quantities stay. */
   refresh: (fresh: ProductCardData[]) => void;
 };
 

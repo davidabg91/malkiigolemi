@@ -11,8 +11,6 @@ import {
   orderShippedMail,
   shopNewOrderMail,
 } from "./order-mail";
-import { site } from "./site";
-import { backInStockMail } from "./stock-alerts";
 import { confirmationHtml, confirmationSubject, shopWithdrawalMail } from "./withdrawals";
 
 /** A made-up order, close to a real one, for previewing the e-mails. */
@@ -53,7 +51,6 @@ const sampleWithdrawal = {
 
 /** Every e-mail the shop sends, filled with the sample data, in the order a customer would meet them. */
 function samples(): Mail[] {
-  const back = backInStockMail("Кафе на зърна Lavazza Qualità Oro 1 кг", `${site.url}/produkti`);
   return [
     orderPlacedMail(sampleOrder),
     orderConfirmedMail(sampleOrder),
@@ -63,7 +60,6 @@ function samples(): Mail[] {
     orderCancelledMail(sampleOrder, "none"),
     { ...orderCancelledMail(samplePaid, "done"), subject: `${orderCancelledMail(samplePaid, "done").subject} (платена с карта)` },
     { subject: confirmationSubject(sampleWithdrawal), html: confirmationHtml(sampleWithdrawal) },
-    back,
     { ...shopNewOrderMail(sampleOrder), subject: `${shopNewOrderMail(sampleOrder).subject} (до магазина)` },
     { ...shopWithdrawalMail(sampleWithdrawal, true), subject: `${shopWithdrawalMail(sampleWithdrawal, true).subject} (до магазина)` },
   ];

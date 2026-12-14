@@ -7,7 +7,6 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { CancelOrderButton } from "@/components/account/CancelOrderButton";
 import { TrackingTimeline } from "@/components/TrackingTimeline";
-import { StockAlertsList } from "@/components/account/StockAlertsList";
 import { OrderProgress } from "@/components/account/OrderProgress";
 import { ReorderButton } from "@/components/account/Reorder";
 import { ProductVisual } from "@/components/product/PackShot";
@@ -51,7 +50,6 @@ async function Orders() {
   const alerts = (
     <>
       {pushConfigured() && <PushToggle publicKey={vapidPublicKey()} className="mb-6" />}
-      <StockAlertsList userId={session.uid} />
     </>
   );
 
@@ -101,7 +99,7 @@ async function Orders() {
                   <div>
                     <p className="font-semibold text-red-950">Поръчката е отказана</p>
                     <p className="mt-0.5 text-red-800">
-                      Тази поръчка е анулирана и артикулите са върнати обратно в наличност.
+                      Тази поръчка е анулирана.
                     </p>
                   </div>
                 </div>

@@ -10,8 +10,8 @@ import { btn } from "@/components/ui";
 import { formatPrice, unitPriceFor } from "@/lib/format";
 import { ColorTag } from "@/components/product/ColorTag";
 import { FreeDeliveryPill } from "@/components/product/FreeDelivery";
-import { StockPill } from "@/components/product/StockPill";
-import { choiceWord, colorChoices, ownColorPrice } from "@/lib/product-colors";
+import { DeliveryPill } from "@/components/product/DeliveryPill";
+import { ownColorPrice } from "@/lib/product-colors";
 import { cartTotals, lineKey, useCart, useHydrated, type CartItem } from "@/lib/store";
 
 export function CartLine({ item, onNavigate }: { item: CartItem; onNavigate?: () => void }) {
@@ -22,8 +22,6 @@ export function CartLine({ item, onNavigate }: { item: CartItem; onNavigate?: ()
   const unit = unitPriceFor(item, together, item.chosenColor);
   const ownPrice = ownColorPrice(item, item.chosenColor);
   const key = lineKey(item);
-  // How many there are of this line: of its colour for a product with colours, otherwise of the product.
-  const left = item.colors?.length ? (colorChoices(item).find((c) => c.name === item.chosenColor)?.stock ?? 0) : item.stock;
   return (
     <li className="flex gap-3 py-4">
       <Link
@@ -49,13 +47,8 @@ export function CartLine({ item, onNavigate }: { item: CartItem; onNavigate?: ()
           {[item.brand, item.unit].filter(Boolean).join(" · ")}
         </p>
         {item.chosenColor && <ColorTag name={item.chosenColor} of={item.colors} className="mt-1" />}
-        <StockPill product={item} notable className="mt-1 self-start" />
+        <DeliveryPill product={item} className="mt-1 self-start" />
         <FreeDeliveryPill product={item} className="mt-1 self-start" />
-        {left < item.qty && (
-          <p className="mt-1 text-xs font-semibold text-tomato" role="status">
-            {left <= 0 ? (item.chosenColor ? `Този ${choiceWord(item.colors?.length ? item.colors : [item.chosenColor])} е изчерпан — махни го, за да поръчаш.` : "Изчерпан — махни го, за да поръчаш.") : `Остават само ${left} бр.`}
-          </p>
-        )}
         <div className="mt-auto flex items-center justify-between pt-2">
           <QtyStepper size="sm" qty={item.qty} onChange={(q) => setQty(key, q)} label={item.name} />
           <div className="text-right leading-tight">

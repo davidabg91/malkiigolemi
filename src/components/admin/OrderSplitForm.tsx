@@ -9,7 +9,7 @@ type Line = { id: number; name: string; qty: number; color: string | null };
 
 /**
  * "Раздели поръчката" under an order's products: tick what to take out, then either move it into a new order
- * of the same customer (e.g. the goods that have arrived) or remove it and return it to stock.
+ * of the same customer (e.g. the goods that have arrived) or remove it.
  */
 export function OrderSplitForm({ orderId, lines }: { orderId: number; lines: Line[] }) {
   const [state, action, pending] = useActionState(editOrderItems.bind(null, orderId), undefined);
@@ -24,7 +24,7 @@ export function OrderSplitForm({ orderId, lines }: { orderId: number; lines: Lin
       </summary>
       <form action={action} className="px-5 pb-5">
         <p className="text-sm text-ink-soft">
-          Отбележи продуктите (и колко броя от тях). „Отдели“ ги мести в нова поръчка на същия клиент, например стоката, която вече е дошла. „Махни“ ги изважда от поръчката и ги връща в наличност.
+          Отбележи продуктите (и колко броя от тях). „Отдели“ ги мести в нова поръчка на същия клиент, например стоката, която вече е дошла. „Махни“ ги изважда от поръчката.
         </p>
         <ul className="mt-3 divide-y divide-line rounded-2xl border border-line">
           {lines.map((l) => (

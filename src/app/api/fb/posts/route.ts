@@ -2,9 +2,7 @@ import { and, gte, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { fbPosts } from "@/db/schema";
 import { FB_COLLECT_DAYS, fbScanDepth, isFbExtensionRequest } from "@/lib/fb-ingest";
-import { revalidateTag } from "next/cache";
 import { getFbOrderSettings, rereadFbClaims } from "@/lib/fb-orders";
-import { CATALOG_TAG } from "@/lib/queries";
 import { isFbBotPaused } from "@/lib/fb-bot";
 import { inPeriods, periodBounds } from "@/lib/fb-since";
 import { site } from "@/lib/site";
@@ -16,7 +14,7 @@ import { site } from "@/lib/site";
 export async function GET(request: Request) {
   if (!isFbExtensionRequest(request)) return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
   // The reading of comments has learnt something since the last run: the saved comments are read once more.
-  if (await rereadFbClaims().catch((e) => (console.error("reread of fb claims failed", e), false))) revalidateTag(CATALOG_TAG, "max");
+  await rereadFbClaims().catch((e) => console.error("reread of fb claims failed", e));
   const byItself = new URL(request.url).searchParams.get("run") === "auto";
   // The bot is stopped from the site: a run that starts by itself gets no list, so it opens nothing. One the admin starts by hand goes on.
   if (byItself && (await isFbBotPaused())) return Response.json({ ok: false, error: "paused" }, { headers: { "Cache-Control": "private, no-store" } });

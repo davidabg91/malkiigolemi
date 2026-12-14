@@ -2,32 +2,29 @@
 
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { discountPercent, formatPrice } from "@/lib/format";
-import { colorChoices, ownColorPrice, priceRange } from "@/lib/product-colors";
+import { ownColorPrice, priceRange } from "@/lib/product-colors";
 import type { ProductCardData } from "@/lib/queries";
 
 type Choice = [color: string | null, setColor: (color: string | null) => void];
 
 const ChoiceContext = createContext<Choice | null>(null);
 
-/** With one colour left there is nothing to choose; with several the customer has to. */
-function onlyColorLeft(product: ProductCardData) {
-  const available = colorChoices(product).filter((c) => c.stock > 0);
-  return available.length === 1 ? available[0].name : null;
-}
+/** With one colour there is nothing to choose; with several the customer has to. */
+const onlyColor = (product: ProductCardData) => (product.colors?.length === 1 ? product.colors[0] : null);
 
 /**
  * The colour (or size) chosen on a product's page, shared by the buy box, where it is chosen, and the
  * price, which follows it when the colour has a price of its own.
  */
 export function ColorChoiceProvider({ product, children }: { product: ProductCardData; children: ReactNode }) {
-  const choice = useState<string | null>(() => onlyColorLeft(product));
+  const choice = useState<string | null>(() => onlyColor(product));
   return <ChoiceContext.Provider value={choice}>{children}</ChoiceContext.Provider>;
 }
 
 /** The chosen colour and its setter; on its own (outside a product's page) a component keeps the choice itself. */
 export function useColorChoice(product: ProductCardData): Choice {
   const shared = useContext(ChoiceContext);
-  const own = useState<string | null>(() => onlyColorLeft(product));
+  const own = useState<string | null>(() => onlyColor(product));
   return shared ?? own;
 }
 

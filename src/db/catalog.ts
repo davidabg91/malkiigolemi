@@ -367,7 +367,6 @@ export async function seedCatalog(db: Db) {
       pack,
       color,
       origin: o.origin ?? brand.country,
-      stock: 20 + ((i * 37) % 180),
       isNew: o.isNew ?? false,
       isFeatured: o.feat ?? false,
       // Spread creation dates so "newest" sorting looks natural.

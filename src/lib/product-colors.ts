@@ -80,35 +80,32 @@ export function cleanColors(input: unknown): string[] {
   return out;
 }
 
-/** A colour with how many of it there are and, when it does not cost what the product does, its regular price in cents. */
-export type ColorChoice = { name: string; stock: number; price?: number | null };
-
-const wholeNumber = (v: unknown) => Math.min(99_999, Math.max(0, Math.floor(Number(v) || 0)));
+/** A colour and, when it does not cost what the product does, its regular price in cents. */
+export type ColorChoice = { name: string; price?: number | null };
 
 /** A price of its own in cents, or null: nothing, zero and anything that is not a sum mean "as the product". */
 const ownPrice = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 && v <= 10_000_000 ? v : null);
 
-/** A product's colours with their quantities and own prices. A colour without a recorded quantity counts as none left. */
+/** A product's colours with their own prices. */
 export function colorChoices(p: {
   colors?: readonly string[] | null;
-  colorStock?: readonly number[] | null;
   colorPrices?: readonly (number | null)[] | null;
 }): ColorChoice[] {
-  return (p.colors ?? []).map((name, i) => ({ name, stock: wholeNumber(p.colorStock?.[i]), price: ownPrice(p.colorPrices?.[i]) }));
+  return (p.colors ?? []).map((name, i) => ({ name, price: ownPrice(p.colorPrices?.[i]) }));
 }
 
-/** The product form's list (`[{ name, stock, price }]`), tidied the way `cleanColors` tidies names. */
+/** The product form's list (`[{ name, price }]`), tidied the way `cleanColors` tidies names. */
 export function cleanColorChoices(input: unknown): ColorChoice[] {
   if (!Array.isArray(input)) return [];
   const rows = input.filter(
-    (r): r is { name: string; stock?: unknown; price?: unknown } => typeof r === "object" && r !== null && typeof (r as { name?: unknown }).name === "string",
+    (r): r is { name: string; price?: unknown } => typeof r === "object" && r !== null && typeof (r as { name?: unknown }).name === "string",
   );
-  const first = new Map<string, { stock: number; price: number | null }>();
+  const first = new Map<string, number | null>();
   for (const r of rows) {
     const k = key(r.name.replace(/\s+/g, " ").trim().slice(0, MAX_COLOR_LENGTH));
-    if (!first.has(k)) first.set(k, { stock: wholeNumber(r.stock), price: ownPrice(r.price) });
+    if (!first.has(k)) first.set(k, ownPrice(r.price));
   }
-  return cleanColors(rows.map((r) => r.name)).map((name) => ({ name, stock: first.get(key(name))?.stock ?? 0, price: first.get(key(name))?.price ?? null }));
+  return cleanColors(rows.map((r) => r.name)).map((name) => ({ name, price: first.get(key(name)) ?? null }));
 }
 
 /** What the price helpers need of a product: a card (`colors`) or a row of the table (`colorOptions`). */

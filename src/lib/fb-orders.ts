@@ -2,9 +2,9 @@ import "server-only";
 import { and, asc, desc, eq, getTableColumns, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { type FbClaim, fbClaims, fbContacts, fbMessages, type FbPost, fbPosts, type Order, type OrderItem, orderItems, orders, products, settings } from "@/db/schema";
-import { availabilityOf, deliveryNote } from "./availability";
+import { deliveryNote } from "./availability";
 import { fbContactKey } from "./fb-contacts";
-import { goodsOfLine, type LineBase, openFbOrder, putPieces, stockLeft, takeSpare } from "./fb-supply";
+import { goodsOfLine, type LineBase, openFbOrder, putPieces, takeSpare } from "./fb-supply";
 import { choiceIn, hasSkipWord, quantityOf, statedInPost } from "./fb-parse";
 import type { FbPeriod } from "./fb-since";
 import { savedOffice } from "./courier-offices";
@@ -16,7 +16,6 @@ import { choiceWord } from "./product-colors";
 import { freeOffersOfProducts, pricedColumns } from "./pricing";
 import { notifyAdmins } from "./push";
 import { shippingFor, site, STORE } from "./site";
-import { moveStock, takeStock } from "./stock";
 
 /**
  * Orders gathered from the Facebook group, one per person: whatever somebody asks for under the posts is added
@@ -29,12 +28,6 @@ type Tx = Parameters<Parameters<(typeof db)["transaction"]>[0]>[0];
 export type FbOrderSettings = {
   /** Claims with a clear quantity (and colour or size, where the product has them) go into the person's order by themselves. */
   auto: boolean;
-  /**
-   * They go in also when the site's stock does not cover them: the goods are ordered from the supplier after the
-   * comments are collected, so the stock is taken down to zero and the rest shows in "Колко да се поръча".
-   * Off: a claim past the stock waits for a person, as a hand-picked limited batch needs.
-   */
-  overStock: boolean;
   /** "Готова за взимане" writes to the customer's Facebook chat. Off: the order becomes ready and nobody is written to. */
   notify: boolean;
   /** The message for "Готова за взимане"; {име}, {продукти}, {сума} and {адрес} are filled in. */
@@ -58,8 +51,6 @@ export type FbOrderSettings = {
 
 export const DEFAULT_FB_ORDERS: FbOrderSettings = {
   auto: true,
-  // The owner asked on 2026-11-30 that clear comments go in even when the site shows no stock.
-  overStock: true,
   notify: true,
   // The owner asked on this day for only the posts from then on: the earlier ones were already written down by hand.
   periods: [{ from: "2026-11-18", to: null }],
@@ -88,7 +79,6 @@ export async function getFbOrderSettings(): Promise<FbOrderSettings> {
     const periods = Array.isArray(raw.periods) ? raw.periods : "since" in raw ? (raw.since ? [{ from: raw.since, to: null }] : []) : DEFAULT_FB_ORDERS.periods;
     const saved: FbOrderSettings = {
       auto: raw.auto ?? DEFAULT_FB_ORDERS.auto,
-      overStock: raw.overStock ?? DEFAULT_FB_ORDERS.overStock,
       notify: raw.notify ?? DEFAULT_FB_ORDERS.notify,
       message: raw.message ?? DEFAULT_FB_ORDERS.message,
       postMessage: raw.postMessage ?? DEFAULT_FB_ORDERS.postMessage,
@@ -225,8 +215,8 @@ const pricedProduct = async (id: number) =>
   )[0];
 
 /**
- * Puts one claim into its person's open order (making the order when there is none) and takes the stock.
- * Throws "ALREADY_DONE" when the claim is no longer waiting and "OUT_OF_STOCK" when the goods ran out meanwhile.
+ * Puts one claim into its person's open order (making the order when there is none).
+ * Throws "ALREADY_DONE" when the claim is no longer waiting.
  */
 async function addClaimToOrder(
   tx: Tx,
@@ -238,8 +228,6 @@ async function addClaimToOrder(
     color: string | null;
     /** An admin adds it: a comment the script had left out is fine too. */
     byHand: boolean;
-    /** Stock may run short: it goes down to what the shop has, never below zero. */
-    overStock: boolean;
   },
 ) {
   const { qty, color, byHand } = take;
@@ -285,18 +273,9 @@ async function addClaimToOrder(
   const price = product ? unitPriceFor(product, qty, color) : postPrice(post, color);
   const name = product ? `${product.name} ${product.unit}`.trim() : post.productName;
   const base: LineBase = { productId: product?.id ?? null, name, sku: product?.sku ?? "FB", price, color, deliveryTime: product ? deliveryNote(product) : null, fbPostId: post.id };
-  // The site's stock covers what it can (never below zero); the rest is ordered from the supplier after collecting.
-  let fromStock = 0;
-  if (product) {
-    const have = Math.min(qty, await stockLeft(tx, product.id, color));
-    if (have > 0 && (await takeStock(tx, product, have, color)) !== null) fromStock = have;
-    if (fromStock < qty && !byHand && !take.overStock) throw new Error("OUT_OF_STOCK");
-  }
-  // On the shelf now: only stock of a product the shop keeps ("Налично"); one ordered in per customer is not there yet.
-  const onShelf = product && availabilityOf(product) === "available" ? fromStock : 0;
-  await putPieces(tx, order.id, base, onShelf, { arrivedAt: new Date() });
-  // The rest comes with goods already ordered from the supplier, when more were ordered than asked for, or waits to be ordered.
-  let rest = qty - onShelf;
+  // The pieces come with goods already ordered from the supplier, when more were ordered than asked for, or wait to be
+  // ordered; ones that are in the shop already the admin marks with „В магазина са“.
+  let rest = qty;
   for (const { supplierOrderId, n } of await takeSpare(tx, goodsOfLine(base), rest)) {
     await putPieces(tx, order.id, base, n, { supplierOrderId });
     rest -= n;
@@ -310,13 +289,12 @@ async function addClaimToOrder(
 /**
  * Goes through a post's waiting claims in the order they were written and puts each into its person's order.
  * Only what needs no person to look at it: the quantity was read with certainty, the comment names one of the product's colours or sizes when it
- * has them ("1 бр голяма"), and the stock covers it unless the shop adds past it (`overStock`). The rest stay
- * waiting for the admin. A post without a product from the site sells under its own name: its title until the
+ * has them ("1 бр голяма"). The rest stay waiting for the admin. A post without a product from the site sells under its own name: its title until the
  * admin types another, and no price until the admin types one (see `refreshPostLines`).
- * Returns how many claims became order lines, and whether stock was taken.
+ * Returns how many claims became order lines.
  */
-export async function autoOrderClaims(postId: number): Promise<{ ordered: number; stockChanged: boolean }> {
-  const none = { ordered: 0, stockChanged: false };
+export async function autoOrderClaims(postId: number): Promise<{ ordered: number }> {
+  const none = { ordered: 0 };
   const settings = await getFbOrderSettings();
   if (!settings.auto) return none;
   const [post] = await db.select().from(fbPosts).where(eq(fbPosts.id, postId)).limit(1);
@@ -339,14 +317,14 @@ export async function autoOrderClaims(postId: number): Promise<{ ordered: number
     const read = quantityOf(claim.comment, color);
     if (!read.sure) continue;
     try {
-      await db.transaction((tx) => addClaimToOrder(tx, claim, post, product, { qty: read.qty, color, byHand: false, overStock: settings.overStock }));
+      await db.transaction((tx) => addClaimToOrder(tx, claim, post, product, { qty: read.qty, color, byHand: false }));
       ordered++;
     } catch (e) {
-      // Out of stock or taken by another reading: it stays (or is already) where it should be.
-      if (!(e instanceof Error) || !["OUT_OF_STOCK", "ALREADY_DONE"].includes(e.message)) console.error("auto order from claim failed", claim.id, e);
+      // Taken by another reading: it is already where it should be.
+      if (!(e instanceof Error) || e.message !== "ALREADY_DONE") console.error("auto order from claim failed", claim.id, e);
     }
   }
-  return { ordered, stockChanged: ordered > 0 && Boolean(product) };
+  return { ordered };
 }
 
 /**
@@ -358,11 +336,11 @@ const READING_VERSION = 3;
 /**
  * Comments with one of the shop's "never an order" words (a giveaway's entry word) leave the lists: the ones
  * waiting or not made out are put aside without a person looking, and the ones the script put into an order by
- * itself come out of it (the pieces go back to stock; an order left empty is cancelled). Comments an admin added
+ * itself come out of it (an order left empty is cancelled). Comments an admin added
  * by hand stay, and so do orders that can no longer be changed (sent, paid by card).
  */
-export async function dropSkippedClaims(): Promise<{ dropped: number; removed: number; restocked: boolean }> {
-  const done = { dropped: 0, removed: 0, restocked: false };
+export async function dropSkippedClaims(): Promise<{ dropped: number; removed: number }> {
+  const done = { dropped: 0, removed: 0 };
   const { skipWords } = await getFbOrderSettings();
   if (skipWords.length === 0) return done;
   const rows = await db
@@ -389,7 +367,6 @@ export async function dropSkippedClaims(): Promise<{ dropped: number; removed: n
       if (picks.length > 0) {
         const out = await removeOrderItems(claim.orderId, picks);
         if (!out.ok) continue;
-        done.restocked = done.restocked || Boolean(out.restocked);
       }
       done.removed++;
     }
@@ -419,7 +396,7 @@ export async function rereadFbClaims() {
     .onConflictDoUpdate({ target: settings.key, set: { value: String(READING_VERSION), updatedAt: new Date() } });
 
   // First what is never an order, so it is neither read again nor put into one.
-  let stockChanged = (await dropSkippedClaims()).restocked;
+  await dropSkippedClaims();
 
   const unclear = await db
     .select({ claim: fbClaims, post: fbPosts })
@@ -438,23 +415,22 @@ export async function rereadFbClaims() {
     .from(fbClaims)
     .innerJoin(fbPosts, eq(fbPosts.id, fbClaims.postId))
     .where(and(eq(fbClaims.status, "pending"), isNull(fbPosts.closedAt)));
-  for (const { postId } of waiting) stockChanged = (await autoOrderClaims(postId)).stockChanged || stockChanged;
-  return stockChanged;
+  for (const { postId } of waiting) await autoOrderClaims(postId);
 }
 
 /**
  * Brings the post's lines in open orders in step with the post, after the admin named its product: a product
- * from the site picked for it (the lines become that product, priced by the site and taken from its stock), or
+ * from the site picked for it (the lines become that product, priced by the site), or
  * a name and price (or variants with their prices) typed in for it or read from the post. Lines of orders
  * already marked "Готова за взимане" are left alone: their
  * customer has been told the sum. A product sold in colours is not put on lines that do not say which colour.
  * Returns how many lines changed.
  */
-export async function refreshPostLines(postId: number): Promise<{ lines: number; stockChanged: boolean }> {
+export async function refreshPostLines(postId: number): Promise<{ lines: number }> {
   const [post] = await db.select().from(fbPosts).where(eq(fbPosts.id, postId)).limit(1);
-  if (!post) return { lines: 0, stockChanged: false };
+  if (!post) return { lines: 0 };
   const product = post.productId ? await pricedProduct(post.productId) : undefined;
-  if (post.productId && (!product || product.colorOptions.length > 0)) return { lines: 0, stockChanged: false };
+  if (post.productId && (!product || product.colorOptions.length > 0)) return { lines: 0 };
 
   return db.transaction(async (tx) => {
     const rows = await tx
@@ -464,7 +440,6 @@ export async function refreshPostLines(postId: number): Promise<{ lines: number;
       .where(and(eq(orderItems.fbPostId, postId), isNull(orderItems.productId), isNull(orders.readyAt)));
     const touched = new Set<number>();
     let changed = 0;
-    let stockChanged = false;
     // Variants known now for an order whose lines of the post were taken without one: rebuilt from what each of
     // its comments under the post asks for ("1 бр 120/160" → "120 × 160 см" at its own price). Only when every
     // comment names one and they add up to the pieces in the order (a split order or a hand-picked colour is left as it is).
@@ -496,11 +471,6 @@ export async function refreshPostLines(postId: number): Promise<{ lines: number;
     for (const { line, order } of rows) {
       if (!isEditableOrder(order) || rebuilt.has(order.id)) continue;
       if (product) {
-        // Picked by the admin for goods already promised: as when adding by hand, stock goes down to what there is.
-        const took = (await takeStock(tx, product, line.qty, null)) !== null;
-        if (!took) await moveStock(tx, product.id, -line.qty, null);
-        // Taken from the shelf of a product the shop keeps: those pieces are in the shop now.
-        const onShelf = took && availabilityOf(product) === "available" && !line.arrivedAt && !line.supplierOrderId;
         await tx
           .update(orderItems)
           .set({
@@ -509,10 +479,8 @@ export async function refreshPostLines(postId: number): Promise<{ lines: number;
             sku: product.sku,
             price: unitPriceFor(product, line.qty, null),
             deliveryTime: deliveryNote(product),
-            ...(onShelf ? { arrivedAt: new Date() } : {}),
           })
           .where(eq(orderItems.id, line.id));
-        stockChanged = true;
       } else {
         const price = postPrice(post, line.color);
         if (line.name === post.productName && line.price === price) continue;
@@ -525,7 +493,7 @@ export async function refreshPostLines(postId: number): Promise<{ lines: number;
       changed++;
     }
     for (const id of touched) await recalc(tx, id);
-    return { lines: changed, stockChanged };
+    return { lines: changed };
   });
 }
 
@@ -533,7 +501,7 @@ export async function refreshPostLines(postId: number): Promise<{ lines: number;
  * An admin puts a comment into its person's order by hand: one the script was not sure about, or one it did not
  * take for an order at all. `color` is needed for a product sold in several colours.
  */
-export async function addClaimByHand(claimId: number, qty: number, color: string | null): Promise<{ ok: true; orderId: number; stockChanged: boolean } | { ok: false; error: string; field?: "qty" | "color" }> {
+export async function addClaimByHand(claimId: number, qty: number, color: string | null): Promise<{ ok: true; orderId: number } | { ok: false; error: string; field?: "qty" | "color" }> {
   const [claim] = await db.select().from(fbClaims).where(eq(fbClaims.id, claimId)).limit(1);
   if (!claim) return { ok: false, error: "Коментарът не е намерен." };
   if (claim.status === "ordered") return { ok: false, error: "Този коментар вече е в поръчка." };
@@ -549,8 +517,8 @@ export async function addClaimByHand(claimId: number, qty: number, color: string
     if (!picked) return { ok: false, error: `Избери ${choiceWord(choices)}.`, field: "color" };
   }
   try {
-    const orderId = await db.transaction((tx) => addClaimToOrder(tx, claim, post, product, { qty, color: picked, byHand: true, overStock: true }));
-    return { ok: true, orderId, stockChanged: Boolean(product) };
+    const orderId = await db.transaction((tx) => addClaimToOrder(tx, claim, post, product, { qty, color: picked, byHand: true }));
+    return { ok: true, orderId };
   } catch (e) {
     if (e instanceof Error && e.message === "ALREADY_DONE") return { ok: false, error: "Този коментар вече е обработен." };
     console.error("adding a claim by hand failed", claimId, e);
@@ -650,10 +618,10 @@ export async function splitOrder(orderId: number, picks: ItemPick[]): Promise<Or
 }
 
 /**
- * Takes the picked pieces out of the order (the customer gave them up) and returns them to stock.
+ * Takes the picked pieces out of the order (the customer gave them up).
  * An order left with nothing is cancelled.
  */
-export async function removeOrderItems(orderId: number, picks: ItemPick[]): Promise<OrderEditResult & { restocked?: boolean }> {
+export async function removeOrderItems(orderId: number, picks: ItemPick[]): Promise<OrderEditResult> {
   const result = await db.transaction(async (tx) => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).limit(1);
     if (!order) return { ok: false, error: "Поръчката не е намерена." } as const;
@@ -661,7 +629,6 @@ export async function removeOrderItems(orderId: number, picks: ItemPick[]): Prom
     const lines = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId));
     const removing = validPicks(lines, picks);
     if (removing.length === 0) return { ok: false, error: "Отбележи кои продукти да се махнат." } as const;
-    let restocked = false;
     for (const { line, qty } of removing) {
       if (qty === line.qty) await tx.delete(orderItems).where(eq(orderItems.id, line.id));
       else
@@ -669,13 +636,12 @@ export async function removeOrderItems(orderId: number, picks: ItemPick[]): Prom
           .update(orderItems)
           .set({ qty: line.qty - qty })
           .where(eq(orderItems.id, line.id));
-      if (line.productId != null && (await moveStock(tx, line.productId, qty, line.color)) !== null) restocked = true;
     }
     await recalc(tx, orderId);
     const [{ left }] = await tx.select({ left: sql<number>`count(*)` }).from(orderItems).where(eq(orderItems.orderId, orderId));
-    return { ok: true, orderId, restocked, empty: Number(left) === 0 } as const;
+    return { ok: true, orderId, empty: Number(left) === 0 } as const;
   });
-  // Nothing left in it: the lines are gone, so cancelling returns no stock a second time.
+  // Nothing left in it.
   if (result.ok && result.empty) await changeOrderStatus(orderId, "cancelled", { note: "Всички продукти са махнати от поръчката." });
   return result;
 }

@@ -34,9 +34,8 @@ const FROM_LABELS = {
 /** Contact and delivery details for one Facebook claim, then "Създай поръчка". */
 /**
  * `colors` is set for a post about a product sold in several colours: the order then has to name one.
- * `stockless` for the variants of a product typed in by hand, which have no stock to show.
  */
-export function ClaimOrderForm({ claimId, qty, prefill, colors = [], stockless = false }: { claimId: number; qty: number; prefill: ClaimPrefill; colors?: ColorChoice[]; stockless?: boolean }) {
+export function ClaimOrderForm({ claimId, qty, prefill, colors = [] }: { claimId: number; qty: number; prefill: ClaimPrefill; colors?: ColorChoice[] }) {
   const [state, action, pending] = useActionState(orderFromClaim.bind(null, claimId), undefined);
   const [delivery, setDelivery] = useState<DeliveryId>(prefill.delivery);
   const [courier, setCourier] = useState<CourierId>(prefill.courier || "speedy");
@@ -91,18 +90,12 @@ export function ClaimOrderForm({ claimId, qty, prefill, colors = [], stockless =
               <option value="" disabled>
                 Избери…
               </option>
-              {colors.map((c) =>
-                stockless ? (
-                  <option key={c.name} value={c.name}>
-                    {c.name}
-                  </option>
-                ) : (
-                  <option key={c.name} value={c.name} disabled={c.stock <= 0}>
-                    {c.name} — {c.stock > 0 ? `${c.stock} бр` : "изчерпан"}
-                    {c.price ? ` · ${formatPrice(c.price)}` : ""}
-                  </option>
-                ),
-              )}
+              {colors.map((c) => (
+                <option key={c.name} value={c.name}>
+                  {c.name}
+                  {c.price ? ` · ${formatPrice(c.price)}` : ""}
+                </option>
+              ))}
             </select>
             {state?.fieldErrors?.color && <p role="alert" className="mt-1.5 text-sm font-medium text-tomato">{state.fieldErrors.color}</p>}
           </div>

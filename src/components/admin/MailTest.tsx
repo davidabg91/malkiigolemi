@@ -45,7 +45,7 @@ export function MailSamples({ defaultTo }: { defaultTo: string }) {
       <label htmlFor={`${uid}-to`} className="text-sm font-semibold">
         Примерни имейли
       </label>
-      <p className="mt-0.5 text-sm text-ink-soft">По един от всеки вид: поръчка, изпращане, отказ, наличност и известията до магазина.</p>
+      <p className="mt-0.5 text-sm text-ink-soft">По един от всеки вид: поръчка, изпращане, отказ и известията до магазина.</p>
       <div className="mt-2 flex gap-2">
         <input id={`${uid}-to`} name="to" type="email" required defaultValue={defaultTo} className="field h-10 min-w-0 flex-1 text-sm" />
         <button type="submit" disabled={pending} className={`${btn.smPrimary} shrink-0`}>

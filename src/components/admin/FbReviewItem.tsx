@@ -19,7 +19,6 @@ export type ReviewRow = {
   colors: string[];
   /** The colour or size the comment names, chosen in advance. */
   picked: string | null;
-  stock: number | null;
   why: string;
   unclear: boolean;
   when: string;
@@ -89,7 +88,6 @@ export function FbReviewItem({ row }: { row: ReviewRow }) {
             <X className="h-4 w-4" aria-hidden />
             Не е поръчка
           </button>
-          {row.stock != null && <span className="text-xs text-ink-soft">наличност в сайта: {row.stock} бр</span>}
           {state?.error && (
             <p role="alert" className="w-full text-sm font-medium text-tomato">
               {state.error}
