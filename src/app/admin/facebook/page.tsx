@@ -89,9 +89,9 @@ function PostInfo({ post: p, look, toCheck, notice, q }: { post: DashboardPost; 
   return (
     <div className="flex items-start gap-3">
       {/* Ticked together with others in front of a post somebody still waits for; an empty place keeps the names in line. */}
-      <div className="w-5 shrink-0 pt-0.5">{notice && notice.todo > 0 && <FbPostTick postId={p.id} name={p.productName} />}</div>
+      <div className="w-5 shrink-0 pt-1">{notice && notice.todo > 0 && <FbPostTick postId={p.id} name={p.productName} />}</div>
       <div className="min-w-0 flex-1">
-      <Link href={`/admin/facebook/${p.id}`} className="break-words font-semibold hover:text-forest">
+      <Link href={`/admin/facebook/${p.id}`} className="break-words font-display text-lg font-bold leading-snug hover:text-forest hover:underline sm:text-xl">
         {p.productName}
       </Link>
       {look && (
@@ -99,7 +99,9 @@ function PostInfo({ post: p, look, toCheck, notice, q }: { post: DashboardPost; 
           {look === "price" ? "въведи цена" : `${toCheck} ${toCheck === 1 ? "коментар чака" : "коментара чакат"} теб`}
         </span>
       )}
-      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-soft">
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-ink-soft">
+        <span>добавен на {formatDate(p.createdAt)}</span>
+        <span aria-hidden>·</span>
         {p.productId ? (
           <span>продукт от сайта</span>
         ) : (
@@ -667,10 +669,10 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
               {found && found.total > 0 ? (
                 <p className="mt-2 text-sm text-ink-soft" role="status">
                   {found.total === 1 ? "Намерен е" : "Намерени са"} <span className="font-semibold text-ink">{plural(found.total, "пост", "поста")}</span> с „{q}“
-                  {found.total > listed.length && `, показани са най-новите ${listed.length}`}.
+                  {found.total > listed.length && `, показани са последно добавените ${listed.length}`}.
                 </p>
               ) : (
-                !found && data.posts.length >= FB_POSTS_SHOWN && <p className="mt-2 text-sm text-ink-soft">Показани са последните {FB_POSTS_SHOWN} поста. Търсачката намира и по-старите.</p>
+                !found && data.posts.length >= FB_POSTS_SHOWN && <p className="mt-2 text-sm text-ink-soft">Показани са последно добавените {FB_POSTS_SHOWN} поста. Търсачката намира и по-старите.</p>
               )}
             </div>
           )}
