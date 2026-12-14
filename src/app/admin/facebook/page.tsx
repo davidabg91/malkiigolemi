@@ -1,5 +1,5 @@
-import { AlertTriangle, BarChart3, CheckCircle2, CircleHelp, CircleSlash, ExternalLink, ListChecks, Newspaper, PencilLine, RefreshCw, Settings, Timer, XCircle } from "lucide-react";
-import { FacebookIcon } from "@/components/ui";
+import { AlertTriangle, BarChart3, CheckCircle2, CircleHelp, CircleSlash, ExternalLink, ListChecks, Newspaper, PencilLine, RefreshCw, Search, Settings, Timer, X, XCircle } from "lucide-react";
+import { btn, FacebookIcon } from "@/components/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { type ComponentType, type ReactNode, Suspense } from "react";
@@ -23,7 +23,8 @@ import { FbReviewItem } from "@/components/admin/FbReviewItem";
 import { requireAdmin } from "@/lib/auth";
 import { isFbBotPaused } from "@/lib/fb-bot";
 import { fbExtensionToken } from "@/lib/fb-ingest";
-import { ago, FB_PERIODS, fbDashboard, fbHealth, type FbPeriodId, runProblem } from "@/lib/fb-monitor";
+import { postSnippet } from "@/lib/fb-post-search";
+import { ago, FB_PERIODS, FB_POSTS_SHOWN, fbDashboard, fbHealth, type FbPeriodId, runProblem, searchFbPosts } from "@/lib/fb-monitor";
 import { fbMessageError, getFbOrderSettings, postFormValues, postHasPrice, postNotices, postPriceText, priceWaitsInText } from "@/lib/fb-orders";
 import { FB_REPLY_LIMITS, getFbReplySettings } from "@/lib/fb-reply";
 import { formatDate, formatPrice } from "@/lib/format";
@@ -83,7 +84,7 @@ type PostNotice = { people: number; written: number; todo: number; last: Date | 
  * A post in "Постове": its name and the badge for what it needs, its product and price, links, and for one without a
  * product from the site the form to name and price it. The same in the table (computer) and in the cards (phone).
  */
-function PostInfo({ post: p, look, toCheck, notice }: { post: DashboardPost; look: Attention | null; toCheck: number; notice?: PostNotice }) {
+function PostInfo({ post: p, look, toCheck, notice, q }: { post: DashboardPost; look: Attention | null; toCheck: number; notice?: PostNotice; q: string }) {
   return (
     <>
       <Link href={`/admin/facebook/${p.id}`} className="break-words font-semibold hover:text-forest">
@@ -115,6 +116,7 @@ function PostInfo({ post: p, look, toCheck, notice }: { post: DashboardPost; loo
           </a>
         )}
       </p>
+      {q && p.text && <p className="mt-1 max-w-xl break-words text-sm text-ink-soft">{postSnippet(p.text, q)}</p>}
       {notice && <FbPostReadyButton postId={p.id} name={p.productName} people={notice.people} written={notice.written} todo={notice.todo} last={notice.last?.getTime() ?? null} />}
       {!p.productId && (
         <details className="mt-2">
@@ -222,8 +224,10 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
   const tab: TabId = TABS.some((t) => t.id === askedTab) ? (askedTab as TabId) : "todo";
   const asked = String(query.period ?? "");
   const period: FbPeriodId = FB_PERIODS.some((p) => p.id === asked) ? (asked as FbPeriodId) : "7";
-  const [data, reply, orderSettings, shareSettings, shares, notices, paused] = await Promise.all([
+  const q = tab === "posts" ? String(query.q ?? "").trim().slice(0, 100) : "";
+  const [data, found, reply, orderSettings, shareSettings, shares, notices, paused] = await Promise.all([
     fbDashboard(period),
+    searchFbPosts(q),
     getFbReplySettings(),
     getFbOrderSettings(),
     getFbShareSettings(),
@@ -232,6 +236,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
     isFbBotPaused(),
   ]);
   const { now, state, lastRun, stats } = data;
+  const listed = found?.posts ?? data.posts;
   const failedMessages = data.openMessages.filter((m) => m.message.status === "failed").length;
   const waitingMessages = data.openMessages.filter((m) => m.message.status === "pending").length;
   const working = fbHealth({ state, lastRun, latestVersion: extension.version, failedMessages, waitingMessages, now });
@@ -629,18 +634,51 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
             )}
             {pricesWaiting > 0 && <FbStatedPricesButton waiting={pricesWaiting} />}
             </div>
-          {data.posts.length === 0 ? (
-            <p className="px-5 py-10 text-center text-ink-soft">Ботът още не е прочел нито един пост.</p>
+          {data.posts.length > 0 && (
+            <div className="mt-4 px-5 sm:px-6">
+              {/* A new key per search: the field follows the address, also after "Изчисти". */}
+              <form key={q} action="/admin/facebook" role="search" className="flex flex-wrap gap-2">
+                <input type="hidden" name="tab" value="posts" />
+                <label htmlFor="fb-posts-q" className="sr-only">
+                  Търсене в постовете
+                </label>
+                <div className="relative min-w-0 flex-1 basis-56">
+                  <Search className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink-soft" aria-hidden />
+                  <input id="fb-posts-q" name="q" type="search" defaultValue={q} maxLength={100} placeholder="Търси по думи от поста…" autoComplete="off" className="field h-11 bg-paper pl-11" />
+                </div>
+                <button type="submit" className={`${btn.primary} h-11 px-5`}>
+                  Търси
+                </button>
+                {q && (
+                  <Link href={tabHref("posts")} className={`${btn.ghost} h-11 px-4`} aria-label="Изчисти търсенето">
+                    <X className="h-4 w-4" aria-hidden />
+                  </Link>
+                )}
+              </form>
+              {found && found.total > 0 ? (
+                <p className="mt-2 text-sm text-ink-soft" role="status">
+                  {found.total === 1 ? "Намерен е" : "Намерени са"} <span className="font-semibold text-ink">{plural(found.total, "пост", "поста")}</span> с „{q}“
+                  {found.total > listed.length && `, показани са най-новите ${listed.length}`}.
+                </p>
+              ) : (
+                !found && data.posts.length >= FB_POSTS_SHOWN && <p className="mt-2 text-sm text-ink-soft">Показани са последните {FB_POSTS_SHOWN} поста. Търсачката намира и по-старите.</p>
+              )}
+            </div>
+          )}
+          {listed.length === 0 ? (
+            <p className="px-5 py-10 text-center text-ink-soft" role="status">
+              {q ? `Няма пост с „${q}“. Опитай с по-малко думи или само с началото на думата.` : "Ботът още не е прочел нито един пост."}
+            </p>
           ) : (
             <>
             {/* On a phone: a card per post, its numbers in a row and its form full width. */}
             <ul className="mt-3 divide-y divide-line border-t border-line md:hidden">
-              {data.posts.map((p) => {
+              {listed.map((p) => {
                 const toCheck = p.pending + p.unclear;
                 const look = attentionOf(p);
                 return (
                   <li key={p.id} className={`px-5 py-4 ${look ? `${ATTENTION[look].row} ${ATTENTION[look].bar}` : ""}`}>
-                    <PostInfo post={p} look={look} toCheck={toCheck} notice={notices.get(p.id)} />
+                    <PostInfo post={p} look={look} toCheck={toCheck} notice={notices.get(p.id)} q={q} />
                     <dl className="mt-3 grid grid-cols-4 gap-1.5 text-center text-xs">
                       {[
                         { label: "Коментари", value: String(p.comments) },
@@ -671,13 +709,13 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {data.posts.map((p) => {
+                  {listed.map((p) => {
                     const toCheck = p.pending + p.unclear;
                     const look = attentionOf(p);
                     return (
                       <tr key={p.id} className={`transition ${look ? ATTENTION[look].row : "hover:bg-sand/60"}`}>
                         <td className={`${td} ${look ? ATTENTION[look].bar : ""}`}>
-                          <PostInfo post={p} look={look} toCheck={toCheck} notice={notices.get(p.id)} />
+                          <PostInfo post={p} look={look} toCheck={toCheck} notice={notices.get(p.id)} q={q} />
                         </td>
                         <td className={`${td} text-right tabular-nums`}>{p.comments}</td>
                         <td className={`${td} text-right tabular-nums`}>
