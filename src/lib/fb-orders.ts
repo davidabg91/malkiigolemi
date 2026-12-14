@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { type FbClaim, fbClaims, fbContacts, fbMessages, type FbPost, fbPosts, type Order, type OrderItem, orderItems, orders, products, settings } from "@/db/schema";
 import { deliveryNote } from "./availability";
 import { fbContactKey } from "./fb-contacts";
-import { goodsOfLine, type LineBase, openFbOrder, putPieces, takeSpare } from "./fb-supply";
+import { type LineBase, openFbOrder, putPieces } from "./fb-supply";
 import { choiceIn, hasSkipWord, quantityOf, statedInPost } from "./fb-parse";
 import type { FbPeriod } from "./fb-since";
 import { savedOffice } from "./courier-offices";
@@ -47,7 +47,23 @@ export type FbOrderSettings = {
    * is not shown for approval either.
    */
   skipWords: string[];
+  /** The line about Econt was put into a wording saved before there was one; from then on the admin decides. */
+  econtLine: boolean;
 };
+
+/** For people who are not from the town (the owner asked for it on 2026-12-14). They answer in the chat. */
+const ECONT_LINE = "Ако не сте от Плевен и нямате възможност да вземете поръчката от магазина, напишете ни тук данни за доставка с Еконт: име, телефон, град и офис на Еконт (или адрес).";
+/** The same in the message that links to the order's own page, where delivery is chosen. */
+const ECONT_LINK_LINE = "Ако не сте от Плевен и нямате възможност да я вземете от магазина, оставете данни за доставка с Еконт на същия линк.";
+const HAS_ECONT = /еконт/i;
+
+/** Puts a line into a message, above its closing thanks (or at the end). */
+function withLine(text: string, line: string) {
+  const lines = text.trimEnd().split("\n");
+  const thanks = lines.findLastIndex((l) => /^\s*благодар/i.test(l));
+  lines.splice(thanks > 0 ? thanks : lines.length, 0, line);
+  return lines.join("\n");
+}
 
 export const DEFAULT_FB_ORDERS: FbOrderSettings = {
   auto: true,
@@ -57,13 +73,15 @@ export const DEFAULT_FB_ORDERS: FbOrderSettings = {
   // The owner said on 2026-12-10 that "Коледа" is the entry word of the group's giveaway post, never an order.
   skipWords: ["коледа"],
   message:
-    "Здравейте, {име}! Пристигнаха продуктите от Вашата поръчка:\n{продукти}\nОбщо: {сума}\nВижте поръчката си тук: {линк}\nМоже да я вземете от магазина ({адрес}) или на същия линк да оставите данни за доставка с куриер.\nРаботно време: Вторник - Петък / 11:30-18:30ч\nБлагодарим Ви!",
+    "Здравейте, {име}! Пристигнаха продуктите от Вашата поръчка:\n{продукти}\nОбщо: {сума}\nВижте поръчката си тук: {линк}\nМоже да я вземете от магазина: {адрес}\nРаботно време: Вторник - Петък / 11:30-18:30ч\n" + `${ECONT_LINK_LINE}\nБлагодарим Ви!`,
   // The owner asked on 2026-12-14 that a message sent from a post links to the post in the group instead of the site.
-  postMessage: "Здравейте, {име}! В магазина Ви чакат:\n{продукти}\nОбщо: {сума}\nАдрес: {адрес}\nРаботно време: Вторник - Петък / 11:30-18:30ч\nБлагодарим Ви!",
+  postMessage: "Здравейте, {име}! В магазина Ви чакат:\n{продукти}\nОбщо: {сума}\nАдрес: {адрес}\nРаботно време: Вторник - Петък / 11:30-18:30ч\n" + `${ECONT_LINE}\nБлагодарим Ви!`,
+  econtLine: true,
 };
 
 /** The wordings the shop was given before (without the order's link, then without the opening hours): one that was never changed gets the current one. */
 const EARLIER_MESSAGES = [
+  "Здравейте, {име}! Пристигнаха продуктите от Вашата поръчка:\n{продукти}\nОбщо: {сума}\nВижте поръчката си тук: {линк}\nМоже да я вземете от магазина ({адрес}) или на същия линк да оставите данни за доставка с куриер.\nРаботно време: Вторник - Петък / 11:30-18:30ч\nБлагодарим Ви!",
   "Здравейте, {име}! Поръчката Ви е в магазина и може да я вземете:\n{продукти}\nОбщо: {сума}\nАдрес: {адрес}\nБлагодарим Ви!",
   "Здравейте, {име}! Пристигнаха продуктите от Вашата поръчка:\n{продукти}\nОбщо: {сума}\nВижте поръчката си тук: {линк}\nМоже да я вземете от магазина ({адрес}) или на същия линк да оставите данни за доставка с куриер.\nБлагодарим Ви!",
 ];
@@ -83,9 +101,13 @@ export async function getFbOrderSettings(): Promise<FbOrderSettings> {
       message: raw.message ?? DEFAULT_FB_ORDERS.message,
       postMessage: raw.postMessage ?? DEFAULT_FB_ORDERS.postMessage,
       periods,
+      econtLine: true,
       skipWords: Array.isArray(raw.skipWords) ? raw.skipWords.filter((w): w is string => typeof w === "string") : DEFAULT_FB_ORDERS.skipWords,
     };
-    return EARLIER_MESSAGES.includes(saved.message.replace(/\r\n/g, "\n").trim()) ? { ...saved, message: DEFAULT_FB_ORDERS.message } : saved;
+    if (!raw.econtLine && !HAS_ECONT.test(saved.postMessage)) saved.postMessage = withLine(saved.postMessage, ECONT_LINE);
+    if (EARLIER_MESSAGES.includes(saved.message.replace(/\r\n/g, "\n").trim())) saved.message = DEFAULT_FB_ORDERS.message;
+    else if (!raw.econtLine && !HAS_ECONT.test(saved.message)) saved.message = withLine(saved.message, ECONT_LINK_LINE);
+    return saved;
   } catch {
     return { ...DEFAULT_FB_ORDERS };
   }
@@ -273,14 +295,7 @@ async function addClaimToOrder(
   const price = product ? unitPriceFor(product, qty, color) : postPrice(post, color);
   const name = product ? `${product.name} ${product.unit}`.trim() : post.productName;
   const base: LineBase = { productId: product?.id ?? null, name, sku: product?.sku ?? "FB", price, color, deliveryTime: product ? deliveryNote(product) : null, fbPostId: post.id };
-  // The pieces come with goods already ordered from the supplier, when more were ordered than asked for, or wait to be
-  // ordered; ones that are in the shop already the admin marks with „В магазина са“.
-  let rest = qty;
-  for (const { supplierOrderId, n } of await takeSpare(tx, goodsOfLine(base), rest)) {
-    await putPieces(tx, order.id, base, n, { supplierOrderId });
-    rest -= n;
-  }
-  await putPieces(tx, order.id, base, rest, {});
+  await putPieces(tx, order.id, base, qty);
   await tx.update(fbClaims).set({ orderId: order.id }).where(eq(fbClaims.id, claim.id));
   await recalc(tx, order.id);
   return order.id;
@@ -449,7 +464,7 @@ export async function refreshPostLines(postId: number): Promise<{ lines: number 
       for (const { line, order } of rows) if (isEditableOrder(order)) byOrder.set(order.id, [...(byOrder.get(order.id) ?? []), line]);
       for (const [orderId, lines] of byOrder) {
         // Lines already ordered from the supplier or in the shop keep what they are.
-        if (!lines.some((l) => l.color == null) || lines.some((l) => l.supplierOrderId != null || l.arrivedAt != null)) continue;
+        if (!lines.some((l) => l.color == null) || lines.some((l) => l.arrivedAt != null)) continue;
         const claims = await tx
           .select({ comment: fbClaims.comment, qty: fbClaims.qty })
           .from(fbClaims)
@@ -996,8 +1011,18 @@ export async function dropAutomaticMessages() {
  * "Готова за взимане" switched off only the ones asked for by a button are left.
  */
 export async function pendingFbMessages(limit = 10) {
-  if (!(await getFbOrderSettings()).notify) await dropAutomaticMessages();
-  return db.select().from(fbMessages).where(eq(fbMessages.status, "pending")).orderBy(asc(fbMessages.id)).limit(limit);
+  const { notify, postMessage } = await getFbOrderSettings();
+  if (!notify) await dropAutomaticMessages();
+  const list = await db.select().from(fbMessages).where(eq(fbMessages.status, "pending")).orderBy(asc(fbMessages.id)).limit(limit);
+  // A message of a post written before the wording had the line about Econt (or sent again after a failure) gets it too.
+  // The other message links to the order's page, where delivery is chosen.
+  const line = postMessage.split("\n").find((l) => HAS_ECONT.test(l));
+  for (const m of list) {
+    if (!line || HAS_ECONT.test(m.body) || m.body.includes("/porachka/")) continue;
+    m.body = withLine(m.body, line.trim());
+    await db.update(fbMessages).set({ body: m.body }).where(eq(fbMessages.id, m.id));
+  }
+  return list;
 }
 
 /** The short reason in a stored error ("no-type" from "no-type (focus 0, swaps 2)"), and the details after it. */

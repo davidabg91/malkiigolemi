@@ -288,6 +288,13 @@
       "when": 1796732843209,
       "tag": "0040_fb_message_by_hand",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1797279434598,
+      "tag": "0041_fb_events",
+      "breakpoints": true
     }
   ]
 }

@@ -272,7 +272,7 @@
     // A short pause so the pages are not opened faster than a person would open them.
     await sleep(2000);
     // "Готова за взимане" was pressed in the meantime: those messages go out between two posts, in their own window.
-    while (auto && !stopped && (await send({ type: "messagesFirst" })).wait) {
+    while (!stopped && (await send({ type: "messagesFirst" })).wait) {
       barText.textContent = "На пауза: първо пиша на клиентите, че поръчките им са готови.";
       await sleep(3000);
     }
@@ -294,8 +294,8 @@
       let beat = Date.now();
       const scan = await globalThis.mgScrape.scanFeed(({ count, stamp }) => {
         barText.textContent = `${looking}: ${count}${stamp ? `, стигнах до „${stamp}“` : ""}. ${keep}`;
-        // The extension takes a run that says nothing for a long while as stuck.
-        if (Date.now() - beat > 60000) {
+        // The site shows where the run is, and the extension takes one that says nothing for a long while as stuck.
+        if (Date.now() - beat > 3000) {
           beat = Date.now();
           send({ type: "scanning", count });
         }
@@ -340,6 +340,14 @@
 
   /* ---------- writing to customers (only in the window the extension opened for it) ---------- */
 
+  const STEPS = {
+    "msg-button": "Търся бутона „Съобщение“…",
+    "msg-chat": "Отварям чата…",
+    "msg-type": "Пиша текста…",
+    "msg-send": "Изпращам…",
+    "msg-reload": "Презареждам страницата…",
+  };
+
   /**
    * This page is a customer's page inside the group, opened to tell them their order waits in the shop
    * (the admin pressed "Готова за взимане" in the site). Writes the message in the chat, reports it, and
@@ -358,11 +366,16 @@
     showBar("Пиша на клиентите", `${head}. Прозорецът се затваря сам.`, { onButton: halt });
 
     let outcome;
-    // A page that reloaded in the middle of writing may have sent it already: never write the same message twice.
+    // Every step goes to the site too („Какво прави ботът сега“).
+    globalThis.mgScrape.step = (code, detail) => {
+      if (STEPS[code]) barText.textContent = `${head}. ${STEPS[code]}`;
+      send({ type: "step", code, detail });
+    };
+    // A page that reloaded after the send button was pressed may have sent it already: never write the same message twice.
     const mark = `mg-fb-message-${message.id}`;
+    globalThis.mgScrape.beforeSend = () => sessionStorage.setItem(mark, "1");
     if (sessionStorage.getItem(mark)) outcome = "unsure";
     else {
-      sessionStorage.setItem(mark, "1");
       try {
         outcome = await Promise.race([globalThis.mgScrape.message(message.userId, message.name, message.text), giveUpAfter(90000)]);
       } catch (e) {
@@ -370,12 +383,27 @@
       }
     }
     if (stopped) return;
+    // Facebook sometimes shows a person's page without its buttons: it is loaded once more before giving up.
+    const again = `mg-fb-again-${message.id}`;
+    if ((outcome === "no-button" || outcome === "not-loaded") && !sessionStorage.getItem(again)) {
+      sessionStorage.setItem(again, "1");
+      globalThis.mgScrape.step("msg-reload");
+      await sleep(500);
+      location.reload();
+      return;
+    }
     const reply = await send({ type: "messageDone", id: message.id, outcome, detail: outcome === "sent" ? "" : (globalThis.mgScrape.note ?? "") });
     if (stopped) return;
     if (reply.ok && reply.next) {
       barText.textContent = `${outcome === "sent" ? "Изпратено" : "Не се получи"}. Следващото съобщение е след малко…`;
       await sleep(reply.pauseMs);
-      if (!stopped) location.href = reply.next.profileUrl;
+      if (stopped) return;
+      await send({ type: "messageNext" });
+      location.href = reply.next.profileUrl;
+      return;
+    }
+    if (reply.ok && reply.waits === "as-page") {
+      showBar("Чакам", "Facebook изглежда отворен като Страница, а от Страница не може да се пише на хора. Превключи към личния си профил и съобщенията тръгват сами.", { button: "Затвори", onButton: () => (bar.hidden = true) });
       return;
     }
     const sent = reply.ok ? reply.sent : outcome === "sent" ? 1 : 0;

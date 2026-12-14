@@ -8,6 +8,7 @@ import { deleteFbPost, setClaimStatus, setFbPostClosed, setFbPostProduct } from 
 import { AdminSkeleton, Panel } from "@/components/admin/bits";
 import { ClaimOrderForm, type ClaimPrefill } from "@/components/admin/ClaimOrderForm";
 import { FbHandProductForm } from "@/components/admin/FbHandProductForm";
+import { FbLivePanel } from "@/components/admin/FbLivePanel";
 import { FbPostReadyPicker } from "@/components/admin/FbPostReadyPicker";
 import { FlagBadge } from "@/components/admin/Flag";
 import { btn } from "@/components/ui";
@@ -211,6 +212,8 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
         <ArrowLeft className="h-4 w-4" />
         Всички постове
       </Link>
+
+      <FbLivePanel />
 
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>

@@ -290,9 +290,8 @@ export const orderItems = sqliteTable(
      */
     fbPostId: integer("fb_post_id").references(() => fbPosts.id, { onDelete: "set null" }),
     /**
-     * For an order from the Facebook group, where the goods of the line are: in the shop since `arrivedAt`;
-     * ordered from the supplier (`supplierOrderId`) and on their way; or neither, waiting to be ordered
-     * (lib/fb-supply.ts).
+     * For an order from the Facebook group: the goods of the line are in the shop since `arrivedAt` (lib/fb-supply.ts).
+     * `supplierOrderId` is not used any more (see supplierOrders).
      */
     supplierOrderId: integer("supplier_order_id").references(() => supplierOrders.id, { onDelete: "set null" }),
     arrivedAt: integer("arrived_at", { mode: "timestamp" }),
@@ -306,9 +305,8 @@ export const orderItems = sqliteTable(
 );
 
 /**
- * Goods the shop ordered from its supplier for the orders gathered in the Facebook group ("Поръчах" under
- * Админ → От Facebook, "Колко да се поръча"): which product (a product of the site, or a group post without
- * one) and colour, how many, and when they arrived ("Пристигна") and how many really came.
+ * Not used since December 2026: the admins follow what is ordered from the supplier themselves. The table (and
+ * `orderItems.supplierOrderId`) stays with what was written in it.
  */
 export const supplierOrders = sqliteTable("supplier_orders", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -487,6 +485,19 @@ export const fbMessages = sqliteTable(
   },
   (t) => [index("fb_messages_order_idx").on(t.orderId), index("fb_messages_status_idx").on(t.status)],
 );
+
+/**
+ * Every step the bot (the browser extension) takes, as it takes it: "opening this person's page", "typing", "sent",
+ * or what went wrong. The window „Какво прави ботът сега“ in Админ → От Facebook shows the last ones; only a few
+ * hundred are kept. `code` is a short word and `data` fills in its sentence (lib/fb-live-text.ts).
+ */
+export const fbEvents = sqliteTable("fb_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  code: text("code").notNull(),
+  data: text("data", { mode: "json" }).$type<{ name?: string; n?: number; of?: number; detail?: string }>().notNull(),
+  /** Milliseconds: the window counts the seconds of a step. */
+  at: integer("at").notNull(),
+});
 
 /**
  * One time the browser extension went through the group ("auto": by itself, "manual": "Събери от всички постове")

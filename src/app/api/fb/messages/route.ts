@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isFbExtensionRequest } from "@/lib/fb-ingest";
 import { pendingFbMessages, reportFbMessage } from "@/lib/fb-orders";
 import { isFbBotPaused } from "@/lib/fb-bot";
+import { fbBotSeen, fbGoStamp } from "@/lib/fb-live";
 import { site } from "@/lib/site";
 
 /**
@@ -12,7 +13,8 @@ export async function GET(request: Request) {
   if (!isFbExtensionRequest(request)) return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
   const group = site.facebookUrl.replace(/\/+$/, "");
   // The bot is stopped from the site: the messages wait, and go out when it is started again.
-  const waiting = (await isFbBotPaused()) ? [] : await pendingFbMessages();
+  const [paused, go] = await Promise.all([isFbBotPaused(), fbGoStamp(), fbBotSeen()]);
+  const waiting = paused ? [] : await pendingFbMessages();
   const messages = waiting.map((m) => ({
     id: m.id,
     userId: m.fbUserId,
@@ -21,7 +23,8 @@ export async function GET(request: Request) {
     // The person's page inside the group: its "Съобщение" button opens the chat with them.
     profileUrl: `${group}/user/${m.fbUserId}/`,
   }));
-  return Response.json({ ok: true, messages }, { headers: { "Cache-Control": "private, no-store" } });
+  // `go` changes when an admin asks for the messages now: the extension then drops whatever it was waiting for.
+  return Response.json({ ok: true, messages, go }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 const schema = z.object({

@@ -19,6 +19,9 @@
     }
   };
 
+  const toldShare = {};
+  let toldOutbox = null;
+
   function look() {
     const key = document.getElementById("fb-extension-key");
     if (key && !key.dataset.connected && !key.dataset.asked) {
@@ -29,8 +32,9 @@
       });
     }
     const outbox = document.getElementById("fb-extension-outbox");
-    if (outbox && !outbox.dataset.told) {
-      outbox.dataset.told = "1";
+    if (outbox && (outbox.dataset.stamp ?? "") !== toldOutbox) {
+      // A new stamp for every press of a button that asks for messages: told again each time.
+      toldOutbox = outbox.dataset.stamp ?? "";
       tell({ type: "outbox" });
     }
     // Products wait to go up in the group ("fb-extension-share" on the page, "-now" right after a button press):
@@ -43,9 +47,8 @@
       }
     }
   }
-  const toldShare = {};
   window.addEventListener("fb-extension-open-extensions", () => tell({ type: "openExtensions" }));
   // The admin panel changes pages without reloading, so watch for the elements to appear.
-  new MutationObserver(look).observe(document.documentElement, { childList: true, subtree: true });
+  new MutationObserver(look).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-stamp"] });
   look();
 })();
