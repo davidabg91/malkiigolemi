@@ -14,7 +14,7 @@ const nextId = (rows: Row[]) => rows.reduce((max, r) => Math.max(max, r.id), -1)
  * Админ → От Facebook: the days collecting covers and the wording of the message "Готова за взимане" sends to
  * the person's chat. Whether claims go into orders by themselves is switched in FbSwitches.
  */
-export function FbOrdersForm({ message, periods, skipWords }: { message: string; periods: FbPeriod[]; skipWords: string[] }) {
+export function FbOrdersForm({ message, postMessage, periods, skipWords }: { message: string; postMessage: string; periods: FbPeriod[]; skipWords: string[] }) {
   const [state, onSubmit, pending] = useKeptForm(saveFbOrders);
   // The days collecting covers, one row per period; an empty "to" is "from that day on".
   const [rows, setRows] = useState<Row[]>(() => periods.map((p, id) => ({ id, from: p.from, to: p.to ?? "" })));
@@ -112,6 +112,18 @@ export function FbOrdersForm({ message, periods, skipWords }: { message: string;
         <p className="mt-1.5 text-sm text-ink-soft">
           Вместо {"{име}"}, {"{продукти}"}, {"{сума}"}, {"{адрес}"} и {"{линк}"} се слагат името на човека, продуктите от поръчката, сумата, адресът на магазина и линкът към поръчката му. На този линк човекът вижда какво е поръчал
           и избира дали да я вземе от магазина, или да остави данни за доставка. Ако в текста няма {"{линк}"}, линкът се добавя накрая. Разширението го пише в чата на човека във Facebook от профила, с който си влязъл.
+        </p>
+      </div>
+
+      <div className="mt-5">
+        <label htmlFor="fb-post-message" className="mb-1.5 block text-sm font-medium">
+          Съобщение, пуснато от пост („Пиши, че е за взимане“)
+        </label>
+        <textarea id="fb-post-message" name="postMessage" defaultValue={postMessage} rows={6} maxLength={1000} className="field h-auto py-3 leading-relaxed" aria-invalid={Boolean(state?.fieldErrors?.postMessage)} />
+        {state?.fieldErrors?.postMessage && <p className="mt-1.5 text-sm font-medium text-tomato">{state.fieldErrors.postMessage}</p>}
+        <p className="mt-1.5 text-sm text-ink-soft">
+          Пише се на хората, когато натиснеш бутона при пост или при няколко отбелязани поста. На мястото на {"{продукти}"} под всеки продукт стои линкът към поста му в групата, а не към сайта. {"{име}"}, {"{сума}"} и{" "}
+          {"{адрес}"} работят и тук; сумата е само за изброените продукти. Ако човекът чака и други продукти, ботът сам добавя, че те още се очакват.
         </p>
       </div>
 
