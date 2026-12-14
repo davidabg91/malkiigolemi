@@ -17,6 +17,7 @@ import {
   dropSkippedClaims,
   markOrderReady,
   notifyPostReady,
+  type PostReadyResult,
   postHasPrice,
   postPrice,
   readyWhenComplete,
@@ -360,10 +361,22 @@ export async function notifyPostPeople(postId: number, orderIds?: number[]): Pro
   // From the post's page: only the people ticked there.
   const only = orderIds === undefined ? undefined : Array.isArray(orderIds) ? orderIds.filter((id) => Number.isInteger(id) && id > 0).slice(0, 500) : [];
   if (only && only.length === 0) return { ok: false, message: "Не е избран никой." };
-  const r = await notifyPostReady(postId, only);
+  return { ok: true, message: postReadyMessage(await notifyPostReady([postId], only)) || "Няма отворени поръчки с продукта от този пост." };
+}
+
+/** „Постове“ with several posts ticked: the products of all of them are in the shop. One message to each person. */
+export async function notifyPostsPeople(postIds: number[]): Promise<{ ok: boolean; message: string }> {
+  await assertAdmin();
+  const ids = Array.isArray(postIds) ? [...new Set(postIds)].filter((id) => Number.isInteger(id) && id > 0).slice(0, 500) : [];
+  if (ids.length === 0) return { ok: false, message: "Не е отбелязан нито един пост." };
+  return { ok: true, message: postReadyMessage(await notifyPostReady(ids)) || "Няма отворени поръчки с продуктите от тези постове." };
+}
+
+/** What „Пиши, че е за взимане“ did, in words for the admin; the pages show the new state. */
+function postReadyMessage(r: PostReadyResult) {
   refresh();
   const people = (n: number) => (n === 1 ? "1 човек" : `${n} души`);
-  const message = [
+  return [
     r.written ? `Съобщение чака да тръгне към ${people(r.written)}${r.ready ? ` (${ordersWord(r.ready)} ${r.ready === 1 ? "стана" : "станаха"} „Готова за взимане“)` : ""}. Тръгва, щом Chrome с разширението е отворен.` : "",
     r.already ? `На ${people(r.already)} вече е писано.` : "",
     r.noProfile ? `${people(r.noProfile)} ${r.noProfile === 1 ? "няма" : "нямат"} профил във Facebook, на който да се пише: обади се.` : "",
@@ -371,7 +384,6 @@ export async function notifyPostPeople(postId: number, orderIds?: number[]): Pro
   ]
     .filter(Boolean)
     .join(" ");
-  return { ok: true, message: message || "Няма отворени поръчки с продукта от този пост." };
 }
 
 /** Takes back a „Пристигна“ just pressed by mistake (see lineBack). */
@@ -412,6 +424,9 @@ export async function saveFbOrders(_prev: FbFormState, formData: FormData): Prom
   await assertAdmin();
   const message = String(formData.get("message") ?? "").replace(/\r\n/g, "\n").trim();
   if (message.length < 10 || message.length > 1000) return { error: "Напиши съобщението (до 1000 знака).", fieldErrors: { message: "Напиши съобщението (до 1000 знака)." } };
+  const postMessage = String(formData.get("postMessage") ?? "").replace(/\r\n/g, "\n").trim();
+  if (postMessage.length < 10 || postMessage.length > 1000 || !postMessage.includes("{продукти}"))
+    return { error: "Провери съобщението от пост.", fieldErrors: { postMessage: "Напиши съобщението (до 1000 знака) и остави {продукти} в него: там се слагат продуктите и линковете към постовете." } };
   // The days collecting covers: rows of "from" and "to"; a row left empty is not a period.
   const froms = formData.getAll("from").map((v) => String(v).trim());
   const tos = formData.getAll("to").map((v) => String(v).trim());
@@ -430,7 +445,7 @@ export async function saveFbOrders(_prev: FbFormState, formData: FormData): Prom
   periods.sort((a, b) => a.from.localeCompare(b.from));
   const skipWords = parseSkipWords(String(formData.get("skipWords") ?? ""));
   // The two switches of the orders are flipped in "Какво прави ботът" (setFbSwitch), not in this form.
-  await saveFbOrderSettings({ ...(await getFbOrderSettings()), message, periods, skipWords });
+  await saveFbOrderSettings({ ...(await getFbOrderSettings()), message, postMessage, periods, skipWords });
   // The comments already saved with such a word leave the lists and the orders now.
   if ((await dropSkippedClaims()).restocked) updateTag(CATALOG_TAG);
   refresh();

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { type FbClaim, fbClaims, fbContacts, fbMessages, type FbPost, fbPosts, type Order, type OrderItem, orderItems, orders, products, settings } from "@/db/schema";
 import { availabilityOf, deliveryNote } from "./availability";
@@ -40,6 +40,11 @@ export type FbOrderSettings = {
   /** The message for "Готова за взимане"; {име}, {продукти}, {сума} and {адрес} are filled in. */
   message: string;
   /**
+   * The message of „Пиши, че е за взимане“ on a post (or on several ticked ones): each product comes with the link to
+   * its post in the group, not to the shop's site. {име}, {продукти}, {сума} and {адрес} are filled in.
+   */
+  postMessage: string;
+  /**
    * The days collecting covers: posts published outside these periods are left alone when the script goes
    * through the group, because their orders were taken by hand. No periods collects from every post.
    */
@@ -62,6 +67,8 @@ export const DEFAULT_FB_ORDERS: FbOrderSettings = {
   skipWords: ["коледа"],
   message:
     "Здравейте, {име}! Пристигнаха продуктите от Вашата поръчка:\n{продукти}\nОбщо: {сума}\nВижте поръчката си тук: {линк}\nМоже да я вземете от магазина ({адрес}) или на същия линк да оставите данни за доставка с куриер.\nРаботно време: Вторник - Петък / 11:30-18:30ч\nБлагодарим Ви!",
+  // The owner asked on 2026-12-14 that a message sent from a post links to the post in the group instead of the site.
+  postMessage: "Здравейте, {име}! В магазина Ви чакат:\n{продукти}\nОбщо: {сума}\nАдрес: {адрес}\nРаботно време: Вторник - Петък / 11:30-18:30ч\nБлагодарим Ви!",
 };
 
 /** The wordings the shop was given before (without the order's link, then without the opening hours): one that was never changed gets the current one. */
@@ -84,6 +91,7 @@ export async function getFbOrderSettings(): Promise<FbOrderSettings> {
       overStock: raw.overStock ?? DEFAULT_FB_ORDERS.overStock,
       notify: raw.notify ?? DEFAULT_FB_ORDERS.notify,
       message: raw.message ?? DEFAULT_FB_ORDERS.message,
+      postMessage: raw.postMessage ?? DEFAULT_FB_ORDERS.postMessage,
       periods,
       skipWords: Array.isArray(raw.skipWords) ? raw.skipWords.filter((w): w is string => typeof w === "string") : DEFAULT_FB_ORDERS.skipWords,
     };
@@ -693,20 +701,57 @@ export function pickupMessage(template: string, order: Pick<Order, "name" | "tot
 }
 
 /**
+ * The message sent from a post („Пиши, че е за взимане“): under each product stands the link to its post in the group,
+ * where the person asked for it. `waiting`: other products of the order have not come yet, and the message says so.
+ */
+export function postPickupMessage(template: string, name: string, items: Pick<OrderItem, "name" | "qty" | "color" | "price" | "fbPostId">[], links: Map<number, string>, waiting: boolean) {
+  const linkOf = (i: { fbPostId: number | null }) => (i.fbPostId != null ? links.get(i.fbPostId) : undefined);
+  // Things from one post stand together, with its link once.
+  const groups = new Map<string, typeof items>();
+  for (const i of items) groups.set(linkOf(i) ?? "", [...(groups.get(linkOf(i) ?? "") ?? []), i]);
+  const list = (withLinks: boolean) =>
+    [...groups]
+      .flatMap(([link, of]) => [...of.map((i) => `• ${i.name}${i.color ? ` (${i.color})` : ""} × ${i.qty} бр`), ...(link && withLinks ? [link] : [])])
+      .concat(waiting ? ["Останалите продукти от поръчката Ви още се очакват."] : [])
+      .join("\n");
+  const write = (products: string) =>
+    template
+      .replaceAll("{име}", name.trim().split(/\s+/)[0] ?? "")
+      .replaceAll("{продукти}", products)
+      .replaceAll("{сума}", formatPrice(items.reduce((sum, i) => sum + i.price * i.qty, 0)))
+      .replaceAll("{адрес}", STORE.address)
+      // The links are under the products; the order's link of the other message has no place here.
+      .replaceAll("{линк}", "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  const full = write(list(true));
+  // Facebook takes so much in one message: a very long order goes without the links rather than cut in the middle of one.
+  return full.length <= 1900 ? full : write(list(false)).slice(0, 1900);
+}
+
+/**
  * Queues the pickup message for the extension. False when the customer's Facebook profile is not known.
  * `only`: the message is about these lines of the order (the part of it that is in the shop), not about all of it.
  * `byHand`: the admin pressed a button for it, so it goes out whatever the switch of the message says.
+ * `fromPost`: the button was on a post, so the message links to the posts in the group (`template` is then `postMessage`).
  */
-async function queuePickupMessage(tx: Tx, order: Order, template: string, byHand: boolean, only?: OrderItem[]) {
+async function queuePickupMessage(tx: Tx, order: Order, template: string, byHand: boolean, { only, fromPost = false }: { only?: OrderItem[]; fromPost?: boolean } = {}) {
   if (!order.fbUserId) return false;
-  const items = only ?? (await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id)));
+  const all = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+  const items = only ?? all;
   if (items.length === 0) return false;
+  let body: string;
+  if (fromPost) {
+    const postIds = items.flatMap((i) => i.fbPostId ?? []);
+    const posts = postIds.length ? await tx.select({ id: fbPosts.id, url: fbPosts.url }).from(fbPosts).where(inArray(fbPosts.id, postIds)) : [];
+    body = postPickupMessage(template, order.name, items, new Map(posts.flatMap((p) => (p.url ? [[p.id, p.url] as const] : []))), items.length < all.length);
+  } else body = pickupMessage(template, order, items);
   // The chat is recognised by the person's name on Facebook, which is the one on their comments: the name on
   // the order may since have become the one they gave for the courier.
   const [comment] = await tx.select({ name: fbClaims.name }).from(fbClaims).where(eq(fbClaims.fbUserId, order.fbUserId)).orderBy(desc(fbClaims.id)).limit(1);
   // One waiting message per order: pressing again replaces it with the current products.
   await tx.delete(fbMessages).where(and(eq(fbMessages.orderId, order.id), eq(fbMessages.status, "pending")));
-  await tx.insert(fbMessages).values({ orderId: order.id, fbUserId: order.fbUserId, name: comment?.name ?? order.name, body: pickupMessage(template, order, items), byHand });
+  await tx.insert(fbMessages).values({ orderId: order.id, fbUserId: order.fbUserId, name: comment?.name ?? order.name, body, byHand });
   // Each product the message names is written about from now.
   await tx
     .update(orderItems)
@@ -722,13 +767,6 @@ async function queuePickupMessage(tx: Tx, order: Order, template: string, byHand
     );
   return true;
 }
-
-/**
- * What a customer is written when only part of their order is in the shop ("Пиши на всички" on a post). The admin's
- * own wording for "Готова за взимане" speaks of the whole order and its total, so it does not fit here.
- */
-const PART_READY_MESSAGE =
-  "Здравейте, {име}! Част от Вашата поръчка вече е в магазина и може да я вземете:\n{продукти}\nОстаналите продукти още се очакват.\nВижте поръчката си тук: {линк}\nАдрес: {адрес}";
 
 export type PostReadyResult = {
   /** People a message was queued for. */
@@ -746,19 +784,20 @@ export type PostReadyResult = {
 /**
  * "Пиши на всички" on a post in Админ → От Facebook → Постове: the product of the post is in the shop. Its lines
  * in every open order from the group are marked as arrived, and each person who asked for it under the post gets
- * a message in their Facebook chat: the message of "Готова за взимане" when the whole order is here now, or one
- * naming what is here when the order still waits for other products. Every line a message names is stamped
+ * a message in their Facebook chat (`postMessage`, with the links to the posts): about the whole order when it is all
+ * here now, or naming what is here when the order still waits for other products. Every line a message names is stamped
  * (`notifiedAt`), so pressing again writes only to the people not written to yet. `only`: just these orders (the
- * people ticked on the post's page); the others keep waiting, their goods have not come.
+ * people ticked on the post's page); the others keep waiting, their goods have not come. With several posts (ticked in
+ * the list) the goods of all of them are marked first, so a person who waits for more than one gets one message.
  */
-export async function notifyPostReady(postId: number, only?: number[]): Promise<PostReadyResult> {
+export async function notifyPostReady(postIds: number[], only?: number[]): Promise<PostReadyResult> {
   const result: PostReadyResult = { written: 0, ready: 0, already: 0, noProfile: 0, courier: 0 };
-  const { message } = await getFbOrderSettings();
+  const { postMessage } = await getFbOrderSettings();
   const rows = await db
     .select({ orderId: orderItems.orderId })
     .from(orderItems)
     .innerJoin(orders, eq(orders.id, orderItems.orderId))
-    .where(and(eq(orderItems.fbPostId, postId), openFbOrder))
+    .where(and(inArray(orderItems.fbPostId, postIds), openFbOrder))
     .orderBy(asc(orders.createdAt));
   for (const orderId of new Set(rows.map((r) => r.orderId))) {
     if (only && !only.includes(orderId)) continue;
@@ -770,20 +809,20 @@ export async function notifyPostReady(postId: number, only?: number[]): Promise<
       await tx
         .update(orderItems)
         .set({ arrivedAt: now })
-        .where(and(eq(orderItems.orderId, orderId), eq(orderItems.fbPostId, postId), isNull(orderItems.arrivedAt)));
+        .where(and(eq(orderItems.orderId, orderId), inArray(orderItems.fbPostId, postIds), isNull(orderItems.arrivedAt)));
       const lines = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId)).orderBy(asc(orderItems.id));
       if (order.delivery !== "store") return "courier" as const;
       if (!order.fbUserId) return "noProfile" as const;
-      if (lines.filter((l) => l.fbPostId === postId).every((l) => l.notifiedAt)) return "already" as const;
+      if (lines.filter((l) => l.fbPostId != null && postIds.includes(l.fbPostId)).every((l) => l.notifiedAt)) return "already" as const;
       // Already "Готова за взимане" (and maybe never written to, with the message switched off): the whole order's message.
-      if (order.readyAt) return (await queuePickupMessage(tx, order, message, true)) ? ("written" as const) : ("noProfile" as const);
+      if (order.readyAt) return (await queuePickupMessage(tx, order, postMessage, true, { fromPost: true })) ? ("written" as const) : ("noProfile" as const);
       // Everything is here now: it becomes ready below, as when the last product arrives any other way.
       if (lines.every((l) => l.arrivedAt)) return "complete" as const;
       const here = lines.filter((l) => l.arrivedAt);
-      return (await queuePickupMessage(tx, order, PART_READY_MESSAGE, true, here)) ? ("written" as const) : ("noProfile" as const);
+      return (await queuePickupMessage(tx, order, postMessage, true, { only: here, fromPost: true })) ? ("written" as const) : ("noProfile" as const);
     });
     if (step === "complete") {
-      const made = await markOrderReady(orderId, true);
+      const made = await markOrderReady(orderId, true, true);
       if (made.queued) {
         result.written++;
         result.ready++;
@@ -829,22 +868,33 @@ export async function postReadyPeople(postId: number) {
 /**
  * For each post, among the open orders from the group with its product: `people` who can be written to (pickup, with a
  * Facebook profile), how many of them were `written` to about it, and `todo`: orders the button still has work in
- * (somebody to write to, or a line not marked as arrived).
+ * (somebody to write to, or a line not marked as arrived). `orders` are those orders' ids, `write` the ones of them
+ * whose person is still to be written to.
  */
 export async function postNotices() {
+  const canWrite = sql`${orders.delivery} = 'store' and ${orders.fbUserId} is not null`;
+  const ids = (list: string | null) => (list ? list.split(",").map(Number) : []);
   const rows = await db
     .select({
       postId: orderItems.fbPostId,
-      people: sql<number>`count(distinct case when ${orders.delivery} = 'store' and ${orders.fbUserId} is not null then ${orderItems.orderId} end)`,
+      name: fbPosts.productName,
+      people: sql<number>`count(distinct case when ${canWrite} then ${orderItems.orderId} end)`,
       written: sql<number>`count(distinct case when ${orderItems.notifiedAt} is not null then ${orderItems.orderId} end)`,
-      todo: sql<number>`count(distinct case when ${orderItems.arrivedAt} is null or (${orderItems.notifiedAt} is null and ${orders.delivery} = 'store' and ${orders.fbUserId} is not null) then ${orderItems.orderId} end)`,
+      orders: sql<string | null>`group_concat(distinct case when ${orderItems.arrivedAt} is null or (${orderItems.notifiedAt} is null and ${canWrite}) then ${orderItems.orderId} end)`,
+      write: sql<string | null>`group_concat(distinct case when ${orderItems.notifiedAt} is null and ${canWrite} then ${orderItems.orderId} end)`,
       last: sql<number | null>`max(${orderItems.notifiedAt})`,
     })
     .from(orderItems)
     .innerJoin(orders, eq(orders.id, orderItems.orderId))
-    .where(and(isNotNull(orderItems.fbPostId), openFbOrder))
+    .innerJoin(fbPosts, eq(fbPosts.id, orderItems.fbPostId))
+    .where(openFbOrder)
     .groupBy(orderItems.fbPostId);
-  return new Map(rows.map((r) => [r.postId!, { people: Number(r.people), written: Number(r.written), todo: Number(r.todo), last: r.last ? new Date(Number(r.last) * 1000) : null }]));
+  return new Map(
+    rows.map((r) => {
+      const todo = ids(r.orders);
+      return [r.postId!, { name: r.name, people: Number(r.people), written: Number(r.written), todo: todo.length, orders: todo, write: ids(r.write), last: r.last ? new Date(Number(r.last) * 1000) : null }];
+    }),
+  );
 }
 
 /** Whether the customer may still say how they want an order gathered from the group: from the shop or by courier. */
@@ -912,8 +962,8 @@ export async function chooseOrderDelivery(number: string, choice: DeliveryChoice
  * "Готова за взимане": the goods are in the shop. The order takes no more items from now on, and the customer
  * gets a message in their Facebook chat (through the extension) when their profile is known and the message is switched on.
  */
-export async function markOrderReady(orderId: number, always = false): Promise<{ ok: boolean; queued: boolean }> {
-  const { message, notify } = await getFbOrderSettings();
+export async function markOrderReady(orderId: number, always = false, fromPost = false): Promise<{ ok: boolean; queued: boolean }> {
+  const { message, postMessage, notify } = await getFbOrderSettings();
   return db.transaction(async (tx) => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).limit(1);
     if (!order || order.delivery !== "store" || !(OPEN as readonly string[]).includes(order.status)) return { ok: false, queued: false };
@@ -927,7 +977,7 @@ export async function markOrderReady(orderId: number, always = false): Promise<{
         .where(and(eq(orderItems.orderId, orderId), isNull(orderItems.arrivedAt)));
     }
     // `always`: the admin asked for the message by hand ("Пиши на всички" on a post, "Изпрати съобщение" on the order), whatever the switch says.
-    return { ok: true, queued: (notify || always) && (await queuePickupMessage(tx, order, message, always)) };
+    return { ok: true, queued: (notify || always) && (await queuePickupMessage(tx, order, fromPost ? postMessage : message, always, { fromPost })) };
   });
 }
 

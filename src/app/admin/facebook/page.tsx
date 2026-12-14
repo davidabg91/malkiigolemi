@@ -15,6 +15,7 @@ import { FbArrivalForm, FbSupplyForm } from "@/components/admin/FbSupplyForms";
 import { FbOrdersForm } from "@/components/admin/FbOrdersForm";
 import { FbOutboxMarker } from "@/components/admin/FbOutboxMarker";
 import { FbPostReadyButton } from "@/components/admin/FbPostReadyButton";
+import { FbPostsReadyBar, FbPostTick } from "@/components/admin/FbPostsReady";
 import { FbShareList } from "@/components/admin/FbShareList";
 import { FbShareMarker } from "@/components/admin/FbShareMarker";
 import { FbSwitches } from "@/components/admin/FbSwitches";
@@ -78,7 +79,7 @@ const ATTENTION: Record<Attention, { row: string; bar: string; badge: string; le
 };
 
 type DashboardPost = Awaited<ReturnType<typeof fbDashboard>>["posts"][number];
-type PostNotice = { people: number; written: number; todo: number; last: Date | null };
+type PostNotice = { name: string; orders: number[]; write: number[]; people: number; written: number; todo: number; last: Date | null };
 
 /**
  * A post in "Постове": its name and the badge for what it needs, its product and price, links, and for one without a
@@ -86,7 +87,10 @@ type PostNotice = { people: number; written: number; todo: number; last: Date | 
  */
 function PostInfo({ post: p, look, toCheck, notice, q }: { post: DashboardPost; look: Attention | null; toCheck: number; notice?: PostNotice; q: string }) {
   return (
-    <>
+    <div className="flex items-start gap-3">
+      {/* Ticked together with others in front of a post somebody still waits for; an empty place keeps the names in line. */}
+      <div className="w-5 shrink-0 pt-0.5">{notice && notice.todo > 0 && <FbPostTick postId={p.id} name={p.productName} />}</div>
+      <div className="min-w-0 flex-1">
       <Link href={`/admin/facebook/${p.id}`} className="break-words font-semibold hover:text-forest">
         {p.productName}
       </Link>
@@ -138,7 +142,8 @@ function PostInfo({ post: p, look, toCheck, notice, q }: { post: DashboardPost; 
           </div>
         </details>
       )}
-    </>
+      </div>
+    </div>
   );
 }
 /** The parts of the page: what waits for the admin first, the rest behind the other tabs. */
@@ -610,8 +615,12 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
               <p>„Спрян“ пост вече не се чете. Ботът следи един пост 14 дни.</p>
               <p>
                 „Пиши на всички, че е за взимане“ се натиска, когато продуктът от поста е в магазина. Ботът го отбелязва като пристигнал във всяка отворена поръчка и пише на всеки човек в чата му във Facebook. Ако с това
-                цялата поръчка на човека е тук, тя става „Готова за взимане“ и той получава твоето съобщение от „Настройки“; ако чака и други продукти, получава кратко съобщение кое вече може да вземе. До бутона остава
+                цялата поръчка на човека е тук, тя става „Готова за взимане“; ако чака и други продукти, в съобщението пише, че те още се очакват. Под всеки продукт в съобщението стои линкът към поста му в групата, а текстът се сменя в „Настройки“. До бутона остава
                 на колко души е писано, а в самата поръчка до продукта пише „писано на клиента“. Ако продуктът е дошъл само за част от хората, отвори поста (натисни името му): там избираш с отметки на кого да се пише.
+              </p>
+              <p>
+                Дошли са продукти от няколко поста? Сложи отметка пред всеки и натисни „Пиши, че е за взимане“ в лентата, която се появява долу. Отметките се пазят, докато търсиш други постове. Човек, който чака продукти от
+                няколко отбелязани поста, получава едно съобщение за всички.
               </p>
               {data.periods.length > 0 && (
                 <p>
@@ -734,6 +743,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
             </div>
             </>
           )}
+            <FbPostsReadyBar posts={[...notices].filter(([, n]) => n.todo > 0).map(([id, n]) => ({ id, name: n.name, orders: n.orders, write: n.write }))} />
           </Panel>
 
           {/* Products of the site the bot posted in the group */}
@@ -880,7 +890,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
           <FbAutoReplyForm text={reply.text} pauseSeconds={FB_REPLY_LIMITS.pauseMs / 1000} perRun={FB_REPLY_LIMITS.perRun} maxAgeHours={FB_REPLY_LIMITS.maxAgeHours} />
         </div>
         <div className="min-w-0">
-          <FbOrdersForm message={orderSettings.message} periods={orderSettings.periods} skipWords={orderSettings.skipWords} />
+          <FbOrdersForm message={orderSettings.message} postMessage={orderSettings.postMessage} periods={orderSettings.periods} skipWords={orderSettings.skipWords} />
         </div>
       </div>
       </div>
