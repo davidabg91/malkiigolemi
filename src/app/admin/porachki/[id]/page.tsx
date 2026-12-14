@@ -19,7 +19,7 @@ import { ShareButton } from "@/components/ShareButton";
 import { StatusPill } from "@/components/StatusPill";
 import { btn } from "@/components/ui";
 import { db } from "@/db";
-import { brands, fbMessages, fbPosts, ORDER_STATUSES, orders, products, supplierOrders, withdrawals } from "@/db/schema";
+import { brands, fbMessages, fbPosts, ORDER_STATUSES, orders, products, withdrawals } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { boxnowConfig, boxnowTrackingUrl } from "@/lib/boxnow";
 import { getBoxNowSettings, missingBoxNowFields } from "@/lib/boxnow-settings";
@@ -35,26 +35,13 @@ import { DELIVERY_METHODS, orderStatusLabel, site } from "@/lib/site";
 import { ColorDot } from "@/components/product/ColorTag";
 import { choiceTitle, lineName } from "@/lib/product-colors";
 import { ZoomPicture } from "@/components/admin/ZoomPicture";
+import { fbGoStamp } from "@/lib/fb-live";
+import { MESSAGE_PROBLEMS } from "@/lib/fb-live-text";
 import { supplyCount, supplyOf } from "@/lib/fb-supply";
 import { SupplyBadge } from "@/components/SupplyBadge";
 import { LineArrivedButton } from "@/components/admin/LineArrivedButton";
 
 export const metadata: Metadata = { title: "Поръчка" };
-
-/** Why the extension could not write the pickup message, in the admin's words (the codes come from extension/scrape.js). */
-const FB_MESSAGE_ERRORS: Record<string, string> = {
-  "no-button": "в профила на човека няма бутон „Съобщение“ (не приема съобщения от този профил).",
-  "no-box": "чатът с човека не се отвори.",
-  "wrong-person": "отвори се чат с друг човек, затова нищо не е написано.",
-  draft: "в чата вече има започнато, неизпратено съобщение. Довърши го или го изтрий и опитай пак.",
-  "no-type": "текстът не можа да се напише в чата.",
-  "no-focus": "текстът не можа да се напише в чата, защото прозорецът на бота остана зад друг прозорец.",
-  "no-send": "бутонът за изпращане не се появи.",
-  "not-sent": "Facebook не прие съобщението.",
-  "no-profile": "профилът на човека в групата не се отвори.",
-  timeout: "страницата на човека не се зареди навреме.",
-  unsure: "страницата се презареди по средата и не е сигурно дали е тръгнало. Провери в чата, преди да пратиш пак.",
-};
 
 async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "params">) {
   await requireAdmin();
@@ -68,10 +55,11 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
   const pickup = order.delivery === "store" && order.status !== "cancelled";
   const collected = order.status === "delivered";
   const waitingInShop = !collected && (order.readyAt != null || order.status === "shipped");
-  const [[message], waiting, pickupSettings] = await Promise.all([
+  const [[message], waiting, pickupSettings, goStamp] = await Promise.all([
     db.select().from(fbMessages).where(eq(fbMessages.orderId, order.id)).orderBy(desc(fbMessages.id)).limit(1),
     pendingFbMessages(1),
     pickup ? getFbOrderSettings() : null,
+    fbGoStamp(),
   ]);
 
   // The products' pictures. Hand-typed Facebook items have no product, and a product may have been deleted since.
@@ -92,10 +80,6 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
   // Products still on their way can be marked as come one by one („Пристигна“ on their line).
   const waitsForGoods = fromGroup && open && !order.trackingNumber && !order.readyAt;
   const missingLines = order.items.filter((i) => !i.arrivedAt).length;
-  const supplierIds = [...new Set(order.items.map((i) => i.supplierOrderId).filter((v): v is number => v != null))];
-  const orderedOn = new Map(
-    (supplierIds.length ? await db.select({ id: supplierOrders.id, createdAt: supplierOrders.createdAt }).from(supplierOrders).where(inArray(supplierOrders.id, supplierIds)) : []).map((s) => [s.id, s.createdAt]),
-  );
   // The Facebook group posts the lines were ordered under.
   const postIds = [...new Set(order.items.map((i) => i.fbPostId).filter((v): v is number => v != null))];
   const postOf = new Map(
@@ -191,7 +175,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
           {order.source === "facebook" && " · от Facebook групата"}
         </p>
       </header>
-      <FbOutboxMarker pending={waiting.length} />
+      <FbOutboxMarker pending={waiting.length} stamp={goStamp} />
 
       {partlyHere && supply && (
         <div className="mb-6 flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-line bg-sun/25 p-4 text-sm">
@@ -200,9 +184,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
             <div>
               <p className="text-base font-semibold">Поръчката е пристигнала частично</p>
               <p className="mt-1">
-                В магазина са {supply.arrived} от {supply.total} бр
-                {supply.ordered > 0 && ` · ${supply.ordered} бр са на път`}
-                {supply.waiting > 0 && ` · ${supply.waiting} бр още не са поръчани`}. Поръчката чака да дойде всичко. Ако клиентът иска да вземе пристигналото сега, отдели го в нова поръчка: тя става
+                В магазина са {supply.arrived} от {supply.total} бр. Поръчката чака да дойде всичко. Ако клиентът иска да вземе пристигналото сега, отдели го в нова поръчка: тя става
                 „Готова за взимане“ и клиентът получава съобщение.
               </p>
             </div>
@@ -289,7 +271,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                             )}
                             {fromGroup && order.status !== "cancelled" && (
                               <p className="mt-1 flex flex-wrap items-center gap-2">
-                                <SupplyBadge state={supplyOf(i)} since={i.arrivedAt ?? (i.supplierOrderId != null ? orderedOn.get(i.supplierOrderId) : undefined)} />
+                                <SupplyBadge state={supplyOf(i)} since={i.arrivedAt} />
                                 {i.notifiedAt && (
                                   <span className="inline-flex items-center gap-1 rounded-full bg-[#cdebd3] px-2.5 py-0.5 text-xs font-semibold text-[#0f3d26]" title="Съобщение във Facebook, че продуктът е в магазина">
                                     <MessageCircle className="h-3.5 w-3.5" aria-hidden />
@@ -394,10 +376,10 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                       {message.status === "sent"
                         ? `Съобщението е изпратено в чата на ${message.name} на ${formatDate(message.sentAt ?? message.createdAt)}.`
                         : message.status === "failed"
-                          ? `Съобщението не беше изпратено: ${FB_MESSAGE_ERRORS[fbMessageError(message.error).code] ?? `нещо не се получи (${message.error})`}${
+                          ? `Съобщението не беше изпратено: ${MESSAGE_PROBLEMS[fbMessageError(message.error).code] ?? `нещо не се получи (${message.error})`}${
                               fbMessageError(message.error).detail ? ` [${fbMessageError(message.error).detail}]` : ""
                             }`
-                          : "Съобщението чака разширението. То го изпраща, щом Chrome с разширението е отворен (обикновено до минута-две)."}
+                          : "Съобщението чака разширението. То го изпраща, щом Chrome с разширението е отворен (до няколко секунди). Какво прави ботът в момента се вижда най-горе в „От Facebook“."}
                     </p>
                   ) : (
                     <p className="mt-3 rounded-2xl bg-sand px-4 py-3 text-sm text-ink-soft">
@@ -440,26 +422,13 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                       Готова за взимане
                     </button>
                   </form>
-                  {supply && supply.waiting > 0 && (
-                    <p className="mt-2 rounded-2xl bg-sand px-4 py-3 text-sm text-ink-soft">
-                      {supply.waiting} бр от тази поръчка не са отбелязани като поръчани. „Готова за взимане“ значи, че ги имаш в магазина: те излизат от „Колко да се поръча“ и не се поръчват.
-                    </p>
-                  )}
-                  {/* The customer is here already: nothing is on its way from the supplier, so it can be closed without the message. */}
-                  {!supply || supply.ordered === 0 ? (
-                    <form action={setOrderCollected.bind(null, order.id)} className="mt-2">
-                      <button type="submit" className={`${btn.ghost} w-full`}>
-                        <Check className="h-5 w-5" aria-hidden />
-                        Клиентът я взе сега
-                      </button>
-                    </form>
-                  ) : (
-                    supply.arrived > 0 && (
-                      <p className="mt-3 rounded-2xl bg-sand px-4 py-3 text-sm text-ink-soft">
-                        Клиентът е тук за пристигналото? Натисни „Отдели пристигналото“ горе, а в новата поръчка — „Клиентът я взе“.
-                      </p>
-                    )
-                  )}
+                  {/* The customer is here already: it can be closed without the message. */}
+                  <form action={setOrderCollected.bind(null, order.id)} className="mt-2">
+                    <button type="submit" className={`${btn.ghost} w-full`}>
+                      <Check className="h-5 w-5" aria-hidden />
+                      Клиентът я взе сега
+                    </button>
+                  </form>
                   {order.fbUserId && !pickupSettings.notify && (
                     <p className="mt-3 rounded-2xl bg-sand px-4 py-3 text-sm text-ink-soft">
                       Съобщението при „Готова за взимане“ е изключено (Админ → От Facebook → Настройки): клиентът няма да получи нищо.

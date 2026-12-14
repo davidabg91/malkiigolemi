@@ -16,6 +16,11 @@
  *   unseen  new claims since the popup was last opened (the number on the icon)
  *   outbox { tabId, windowId, list, index, sent, failed, done }   a round of messages to customers ("Готова за
  *            взимане" in the site's admin): list holds { id, userId, name, text, profileUrl } from the site
+ *   outboxHold { until, why }   nothing is written to customers before this moment, and why (Facebook refused a
+ *            message, "Спри", the window was closed, Facebook is open as a Page)
+ *   goSeen   the site's stamp of the last "write now" of an admin: a new one ends the hold
+ *   asPage { account, message }   the account of a Page that has no "Съобщение" button, and the message it was met on
+ *   wroteAs [account]   accounts other than the person's own profile that did write to somebody
  *   unreported [{ id, outcome }]   messages whose outcome the site has not been told yet (it was unreachable)
  *   share  { tabId, windowId, job, startedAt, done }   a product being put up as a post in the group: job holds
  *            { id, name, text, photo, fileName } from the site
@@ -59,10 +64,13 @@ const SHARE_MAX_RUN_MS = 12 * 60000;
 
 const OUTBOX_ALARM = "outbox-check";
 const OUTBOX_WATCHDOG = "outbox-watchdog";
-const OUTBOX_EVERY_MINUTES = 1;
-const OUTBOX_MAX_RUN_MS = 12 * 60000;
-/** Between two messages, so a long list does not go out in one burst: 8 to 15 seconds. */
-const outboxPause = () => 8000 + Math.round(Math.random() * 7000);
+/** The clock rings every half a minute (Chrome allows no less) and the site is asked twice each time. */
+const OUTBOX_EVERY_MINUTES = 0.5;
+const OUTBOX_SECOND_LOOK_MS = 15000;
+/** A round in which nothing moves for this long is stuck; every message moves the limit on. */
+const OUTBOX_MAX_RUN_MS = 5 * 60000;
+/** Between two messages, so a long list does not go out in one burst: 3 to 6 seconds. */
+const outboxPause = () => 3000 + Math.round(Math.random() * 3000);
 /** After Facebook refuses a message, or a person stops the writing, nothing more is written for this long. */
 const OUTBOX_HOLD_MS = 15 * 60000;
 
@@ -84,6 +92,35 @@ async function api(path, init = {}) {
   const data = await response.json().catch(() => null);
   if (!data?.ok) throw new Error(data?.error ?? `http-${response.status}`);
   return data;
+}
+
+/**
+ * Tells the site what is being done at this moment (Админ → От Facebook, „Какво прави ботът сега“; the words for the
+ * codes are in the site, lib/fb-live-text.ts). Sent in order and never waited for: work does not stop for it.
+ */
+let liveQueue = [];
+let liveSending = null;
+let liveLast = "";
+function live(code, data = {}) {
+  const event = { code };
+  if (data.name) event.name = String(data.name).slice(0, 120);
+  if (data.detail) event.detail = String(data.detail).slice(0, 200);
+  for (const key of ["n", "of"]) if (Number.isInteger(data[key]) && data[key] >= 0) event[key] = data[key];
+  liveLast = code === "blocked" ? `${code} ${event.detail}` : code;
+  liveQueue.push(event);
+  liveSending ??= (async () => {
+    while (liveQueue.length) {
+      const events = liveQueue.splice(0, 30);
+      await api("/api/fb/live", { method: "POST", body: JSON.stringify({ events }) }).catch(() => {});
+    }
+    liveSending = null;
+  })();
+}
+/** Why messages wait: said once, not at every look. */
+async function liveBlocked(why) {
+  if (liveLast === `blocked ${why}` || (await store.get("saidBlocked")) === why) return;
+  await store.set("saidBlocked", why);
+  live("blocked", { detail: why });
 }
 
 const ingest = (post) => api("/api/fb/ingest", { method: "POST", body: JSON.stringify(post) });
@@ -113,6 +150,8 @@ async function reportRun(crawl, problem = null) {
   await store.set("crawl", crawl);
   const results = crawl.results ?? [];
   const total = (key) => results.reduce((sum, r) => sum + (r[key] ?? 0), 0);
+  if (problem || crawl.stopped) live("crawl-stop", { detail: problem ?? "stopped" });
+  else live("crawl-done", { n: total("added"), of: results.length });
   await report({
     kind: crawl.auto ? "auto" : "manual",
     startedAt: crawl.startedAt,
@@ -235,7 +274,7 @@ async function closeAutoWindow(crawl) {
 }
 
 /** Opens a small window of its own, next to the corner of the window the admin is using, without taking the keyboard. */
-async function openWindow(url) {
+async function openWindow(url, focused = false) {
   const near = await chrome.windows.getLastFocused().catch(() => null);
   const place = { ...AUTO_WINDOW };
   if (near?.width && near?.height && near.state !== "minimized") {
@@ -245,10 +284,10 @@ async function openWindow(url) {
     place.top = Math.max(0, (near.top ?? 0) + near.height - place.height);
   }
   try {
-    return await chrome.windows.create({ url, type: "popup", focused: false, ...place });
+    return await chrome.windows.create({ url, type: "popup", focused, ...place });
   } catch {
     // The place we worked out is off the screen (another monitor was unplugged): let Chrome choose.
-    return chrome.windows.create({ url, type: "popup", focused: false, ...AUTO_WINDOW });
+    return chrome.windows.create({ url, type: "popup", focused, ...AUTO_WINDOW });
   }
 }
 
@@ -301,44 +340,89 @@ async function reportMessages(extra = []) {
   return left;
 }
 
+/** Which account Facebook is open with in this Chrome: nobody's, a person's, or another one the person switched to (a Page). */
+async function facebookAccount() {
+  const read = async (name) => (await chrome.cookies.get({ url: "https://www.facebook.com/", name }).catch(() => null))?.value ?? null;
+  const [person, other] = await Promise.all([read("c_user"), read("i_user")]);
+  return { person, other };
+}
+
+const hold = (why) => store.set("outboxHold", { until: Date.now() + OUTBOX_HOLD_MS, why });
+
 /**
- * Asks the site for messages that wait and, when there are some and nothing else is going on, opens the first
+ * Asks the site for messages that wait and, when there are some and nothing else is being written, opens the first
  * person's page inside the group in a window of its own. fb.js writes the message there and asks for the next.
- * `crawlWaits`: the run that is collecting stands still between two posts, so it is no obstacle.
+ * A run that is collecting is no obstacle: it has its own window and stands still between two posts meanwhile.
+ * `pressed`: an admin pressed the button in this very Chrome, so the window opens in front.
  * Answers whether a round was started.
  */
 let outboxStarting = false;
-async function startOutbox(crawlWaits = false) {
+async function startOutbox(pressed = false) {
   // Asked from several places at once (the clock, the site's page, a window that closed): one round, one window.
   if (outboxStarting) return false;
   outboxStarting = true;
   try {
-    return await openOutbox(crawlWaits);
+    return await openOutbox(pressed);
   } finally {
     outboxStarting = false;
   }
 }
 
-async function openOutbox(crawlWaits) {
+async function openOutbox(pressed) {
   if (!(await store.get("conn"))) return false;
-  if (Date.now() < ((await store.get("outboxHold")) ?? 0)) return false;
-  if (await busy(crawlWaits)) return false;
   // A message that went out but could not be reported must not be written a second time.
   const unreported = new Set((await reportMessages()).map((r) => r.id));
   let list;
   try {
-    list = (await api("/api/fb/messages")).messages.filter((m) => !unreported.has(m.id));
+    // Asked also while something else is going on: it is how the site knows this Chrome is open.
+    const answer = await api("/api/fb/messages");
+    list = answer.messages.filter((m) => !unreported.has(m.id));
+    if (answer.go && answer.go !== (await store.get("goSeen"))) {
+      await store.set("goSeen", answer.go);
+      await store.set("outboxHold", null);
+      await store.set("saidBlocked", null);
+    }
   } catch {
     return false;
   }
-  if (!list.length) return false;
+  if (!list.length) {
+    await store.set("saidBlocked", null);
+    return false;
+  }
+  if (await outboxTab(await store.get("outbox"))) return false;
+  if (await shareTab(await store.get("share"))) {
+    await liveBlocked("share");
+    return false;
+  }
+  const { person, other } = await facebookAccount();
+  if (!person) {
+    await liveBlocked("signed-out");
+    return false;
+  }
+  const held = await store.get("outboxHold");
+  // Switched to another account since: that is what it was waiting for.
+  if (held?.why === "as-page" && (await store.get("asPage"))?.account !== other) await store.set("outboxHold", null);
+  else if (Date.now() < (held?.until ?? 0)) {
+    await liveBlocked(held.why);
+    return false;
+  }
   // The window of the round before may still be showing its result.
   const last = await store.get("outbox");
   if (last?.windowId != null) await chrome.windows.remove(last.windowId).catch(() => {});
-  const win = await openWindow(list[0].profileUrl);
+  let win;
+  try {
+    win = await openWindow(list[0].profileUrl, pressed);
+  } catch {
+    await liveBlocked("window");
+    return false;
+  }
+  await store.set("saidBlocked", null);
   const startedAt = Date.now();
   await store.set("outbox", { tabId: win.tabs[0].id, windowId: win.id, list, index: 0, sent: 0, failed: 0, startedAt, done: false });
+  live("msg-start", { of: list.length });
+  live("msg-open", { name: list[0].name, n: 1, of: list.length });
   await chrome.alarms.create(OUTBOX_WATCHDOG, { when: startedAt + OUTBOX_MAX_RUN_MS });
+  await armWatchdog(await store.get("crawl"));
   return true;
 }
 
@@ -349,7 +433,7 @@ async function endOutbox(outbox, close) {
   if (close && outbox.windowId != null) await chrome.windows.remove(outbox.windowId).catch(() => {});
 }
 
-/** The site is asked every minute, so a button pressed on a phone still reaches this browser. */
+/** The site is asked every 15 seconds, so a button pressed on a phone still reaches this browser. */
 async function watchOutbox() {
   // An alarm left by an older version rings more rarely: it is set anew.
   if ((await chrome.alarms.get(OUTBOX_ALARM))?.periodInMinutes !== OUTBOX_EVERY_MINUTES) await chrome.alarms.create(OUTBOX_ALARM, { delayInMinutes: 1, periodInMinutes: OUTBOX_EVERY_MINUTES });
@@ -364,9 +448,9 @@ async function shareTab(share) {
 }
 
 /** Something already runs in a window of the extension's own: collecting, messages or a post. One at a time. */
-async function busy(crawlWaits = false) {
+async function busy() {
   const [crawl, outbox, share] = await Promise.all([store.get("crawl"), store.get("outbox"), store.get("share")]);
-  return Boolean((!crawlWaits && (await runningTab(crawl))) || (await outboxTab(outbox)) || (await shareTab(share)));
+  return Boolean((await runningTab(crawl)) || (await outboxTab(outbox)) || (await shareTab(share)));
 }
 
 /** Tells the site how posts ended; the ones it could not be told about are kept and told next time. */
@@ -403,6 +487,7 @@ async function startShare() {
   const win = await openWindow(answer.group);
   const startedAt = Date.now();
   await store.set("share", { tabId: win.tabs[0].id, windowId: win.id, job, startedAt, done: false });
+  live("share-start", { name: job.name });
   await chrome.alarms.create(SHARE_WATCHDOG, { when: startedAt + SHARE_MAX_RUN_MS });
 }
 
@@ -441,18 +526,28 @@ async function startWork() {
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === AUTO_ALARM) return autoRun();
-  if (alarm.name === OUTBOX_ALARM) return startWork();
+  if (alarm.name === OUTBOX_ALARM) {
+    await startWork();
+    // And once more before the clock rings again. Shorter than the time after which Chrome puts this script to sleep.
+    await new Promise((r) => setTimeout(r, OUTBOX_SECOND_LOOK_MS));
+    return startOutbox();
+  }
   if (alarm.name === SHARE_WATCHDOG) {
     const share = await store.get("share");
     if (share && !share.done) {
       await endShare(share, true);
+      live("share-failed", { name: share.job.name, detail: "timeout" });
       await reportShares([{ id: share.job.id, outcome: "timeout" }]);
     }
     return;
   }
   if (alarm.name === OUTBOX_WATCHDOG) {
     const outbox = await store.get("outbox");
-    if (outbox && !outbox.done) await endOutbox(outbox, true);
+    if (outbox && !outbox.done) {
+      live("msg-late");
+      await endOutbox(outbox, true);
+      await startOutbox();
+    }
     return;
   }
   if (alarm.name !== AUTO_WATCHDOG) return;
@@ -477,10 +572,16 @@ chrome.runtime.onStartup.addListener(async () => {
     await reportShares([{ id: share.job.id, outcome: "stopped" }]);
   }
   await watchOutbox();
+  live("start");
   await restore(true);
 });
 chrome.runtime.onInstalled.addListener(async () => {
   await watchOutbox();
+  // A new version: the waits of the old one do not count, and the site learns the number at once.
+  await store.set("outboxHold", null);
+  await store.set("saidBlocked", null);
+  await report();
+  live("start");
   await restore(false);
 });
 
@@ -586,6 +687,7 @@ const handlers = {
     const report = { id, outcome };
     if (postUrl) report.postUrl = String(postUrl).slice(0, 300);
     if (detail) report.detail = String(detail).slice(0, 120);
+    live(outcome === "posted" ? "share-done" : "share-failed", { name: share.job.name, detail: outcome === "posted" ? "" : outcome });
     await reportShares([report]);
     await endShare(share, false);
     return {};
@@ -602,7 +704,15 @@ const handlers = {
 
   /** site.js saw that messages wait (the admin just pressed "Готова за взимане"), or the popup asked. */
   async outbox() {
-    await startOutbox();
+    await startOutbox(true);
+    return {};
+  },
+
+  /** fb.js in the window that writes to customers: the step it is at, for „Какво прави ботът сега“. */
+  async step({ code, detail }, sender) {
+    const outbox = await store.get("outbox");
+    if (!outbox || outbox.done || !sender.tab || outbox.tabId !== sender.tab.id || !/^msg-[a-z]{3,12}$/.test(code ?? "")) return {};
+    live(code, { name: outbox.list[outbox.index]?.name, n: outbox.index + 1, of: outbox.list.length, detail });
     return {};
   },
 
@@ -611,16 +721,58 @@ const handlers = {
     const outbox = await store.get("outbox");
     if (!outbox || outbox.done || !sender.tab || outbox.tabId !== sender.tab.id) return { next: null };
     if (outbox.list[outbox.index]?.id !== id) return { next: null };
-    await reportMessages([detail ? { id, outcome, detail: String(detail).slice(0, 120) } : { id, outcome }]);
-    if (outcome === "sent") outbox.sent += 1;
-    else outbox.failed += 1;
+    const person = { name: outbox.list[outbox.index].name, n: outbox.index + 1, of: outbox.list.length };
+    const { other } = await facebookAccount();
+    const wroteAs = (await store.get("wroteAs")) ?? [];
+    // No "Съобщение" button, and Facebook is open with an account that never wrote to anybody: most likely a Page, which
+    // cannot write to people at all. Nobody is marked as failed; the messages wait for the admin to switch to their own
+    // profile. Met a second time on the same message (the admin asked to go on), it counts as the person's own setting.
+    if (outcome === "no-button" && other && !wroteAs.includes(other)) {
+      const met = await store.get("asPage");
+      if (met?.account !== other || met?.message !== id) {
+        await store.set("asPage", { account: other, message: id });
+        await hold("as-page");
+        await endOutbox(outbox, false);
+        await liveBlocked("as-page");
+        return { next: null, waits: "as-page", sent: outbox.sent, failed: outbox.failed };
+      }
+    }
+    const note = detail ? String(detail).slice(0, 120) : "";
+    await reportMessages([note ? { id, outcome, detail: note } : { id, outcome }]);
+    if (outcome === "sent") {
+      outbox.sent += 1;
+      live("msg-sent", person);
+      if (other && !wroteAs.includes(other)) await store.set("wroteAs", [...wroteAs, other].slice(-10));
+    } else {
+      outbox.failed += 1;
+      live("msg-failed", { ...person, detail: note ? `${outcome} (${note})` : outcome });
+    }
     outbox.index += 1;
-    // Facebook refusing a message ends the round: the rest wait for a later one instead of piling up refusals.
-    if (outcome === "not-sent") await store.set("outboxHold", Date.now() + OUTBOX_HOLD_MS);
     const more = outbox.index < outbox.list.length && outcome !== "not-sent";
-    if (!more) await endOutbox(outbox, false);
-    else await store.set("outbox", outbox);
-    return { next: more ? outbox.list[outbox.index] : null, pauseMs: outboxPause(), sent: outbox.sent, failed: outbox.failed };
+    if (!more) {
+      await endOutbox(outbox, false);
+      live("msg-done", { n: outbox.sent, of: outbox.sent + outbox.failed });
+    } else await store.set("outbox", outbox);
+    // Facebook refusing a message ends the round: the rest wait for a later one instead of piling up refusals.
+    if (outcome === "not-sent") {
+      await hold("refused");
+      if (outbox.index < outbox.list.length) await liveBlocked("refused");
+    }
+    const pauseMs = outboxPause();
+    if (more) {
+      await chrome.alarms.create(OUTBOX_WATCHDOG, { when: Date.now() + OUTBOX_MAX_RUN_MS });
+      await armWatchdog(await store.get("crawl"));
+      live("msg-pause", { n: Math.round(pauseMs / 1000) });
+    }
+    return { next: more ? outbox.list[outbox.index] : null, pauseMs, sent: outbox.sent, failed: outbox.failed };
+  },
+
+  /** fb.js is about to open the next person's page. */
+  async messageNext(_message, sender) {
+    const outbox = await store.get("outbox");
+    if (!outbox || outbox.done || !sender.tab || outbox.tabId !== sender.tab.id) return {};
+    live("msg-open", { name: outbox.list[outbox.index].name, n: outbox.index + 1, of: outbox.list.length });
+    return {};
   },
 
   /** The window that wrote to customers showed its result, or "Спри" was pressed in it. */
@@ -628,21 +780,24 @@ const handlers = {
     const outbox = await store.get("outbox");
     if (!outbox || !sender.tab || outbox.tabId !== sender.tab.id) return {};
     await endOutbox(outbox, !keep);
-    // "Спри" was pressed: the next check, a minute from now, must not start it all over.
-    if (keep) await store.set("outboxHold", Date.now() + OUTBOX_HOLD_MS);
+    // "Спри" was pressed: the next check, seconds from now, must not start it all over.
+    if (keep) {
+      await hold("stopped");
+      await liveBlocked("stopped");
+    }
     // More people than one round takes (the site hands out ten at a time): the next ones follow at once.
     if (!keep && !(await startOutbox())) await startShare();
     return {};
   },
 
   /**
-   * An automatic run is about to open its next post: customers come first. While messages wait (or are being
-   * written) the run's page stands still and asks again every few seconds.
+   * A run is about to open its next post: customers come first. While messages wait (or are being written) the run's
+   * page stands still and asks again every few seconds.
    */
   async messagesFirst(_message, sender) {
     const crawl = await store.get("crawl");
-    if (!crawl?.auto || crawl.stage !== "posts" || !sender.tab || crawl.tabId !== sender.tab.id) return { wait: false };
-    const wait = Boolean(await outboxTab(await store.get("outbox"))) || (await startOutbox(true));
+    if (!crawl || crawl.stage !== "posts" || !sender.tab || crawl.tabId !== sender.tab.id) return { wait: false };
+    const wait = Boolean(await outboxTab(await store.get("outbox"))) || (await startOutbox());
     if (wait) await armWatchdog(crawl);
     return { wait };
   },
@@ -681,10 +836,13 @@ const handlers = {
     return {};
   },
 
-  /** Still walking down the group (a page says so every minute or so): an automatic run is not stuck. */
-  async scanning(_message, sender) {
+  /** Still walking down the group (a page says so every few seconds): an automatic run is not stuck. */
+  async scanning({ count }, sender) {
     const crawl = await store.get("crawl");
-    if (crawl && sender.tab && crawl.tabId === sender.tab.id && crawl.stage === "scan") await armWatchdog(crawl);
+    if (crawl && sender.tab && crawl.tabId === sender.tab.id && crawl.stage === "scan") {
+      await armWatchdog(crawl);
+      live("scan", { n: count ?? 0 });
+    }
     return {};
   },
 
@@ -713,7 +871,10 @@ const handlers = {
     crawl.index = 0;
     crawl.stage = "posts";
     if (crawl.queue.length === 0) await finish(crawl);
-    else await store.set("crawl", crawl);
+    else {
+      await store.set("crawl", crawl);
+      live("post", { n: 1, of: crawl.queue.length });
+    }
     return { crawl: await view(crawl) };
   },
 
@@ -749,11 +910,13 @@ const handlers = {
       result.error = error ?? "unknown";
     }
     crawl.results.push(result);
+    if (result.error) live("post-failed", { n: crawl.index + 1, detail: result.error });
     crawl.index += 1;
     if (crawl.index >= crawl.queue.length) await finish(crawl);
     else {
       await store.set("crawl", crawl);
       await armWatchdog(crawl);
+      live("post", { n: crawl.index + 1, of: crawl.queue.length });
     }
     return { crawl: await view(crawl), reply };
   },
@@ -801,8 +964,13 @@ const handlers = {
     const windowId =
       own(crawl) && crawl.auto && crawl.stage !== "done" ? crawl.windowId : own(outbox) && !outbox.done ? outbox.windowId : own(share) && !share.done ? share.windowId : null;
     if (windowId == null) return {};
+    const writing = own(outbox) && !outbox.done;
+    // The run that collects gives way to the window that writes to customers.
+    if (!writing && own(crawl) && (await outboxTab(outbox))) return {};
     const state = await chrome.idle.queryState(15);
-    if (state === "idle") await chrome.windows.update(windowId, { focused: true, state: "normal" }).catch(() => {});
+    // Messages an admin asked for do not wait for the computer to be free: people wait for them.
+    if (writing) live("msg-hidden", { detail: state === "locked" ? "locked" : "covered" });
+    if (state === "idle" || (writing && state !== "locked")) await chrome.windows.update(windowId, { focused: true, state: "normal" }).catch(() => {});
     return { state };
   },
 
@@ -845,7 +1013,8 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   const outbox = await store.get("outbox");
   if (outbox && outbox.tabId === tabId && !outbox.done) {
     await endOutbox(outbox, false);
-    await store.set("outboxHold", Date.now() + OUTBOX_HOLD_MS);
+    await hold("closed");
+    await liveBlocked("closed");
   }
   const share = await store.get("share");
   if (share && share.tabId === tabId && !share.done) {

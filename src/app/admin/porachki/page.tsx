@@ -73,16 +73,13 @@ function searchWhere(q: string): SQL | undefined {
 
 /** How many lines of the order are in a state; `i` is the order's lines. */
 const linesWhere = (cond: string) => sql<number>`(select count(*) from order_items i where i.order_id = ${orders.id} and ${sql.raw(cond)})`;
-const WAITING = linesWhere("i.arrived_at is null and i.supplier_order_id is null");
-const ORDERED = linesWhere("i.arrived_at is null and i.supplier_order_id is not null");
+const WAITING = linesWhere("i.arrived_at is null");
 const ARRIVED = linesWhere("i.arrived_at is not null");
 
-/** Orders from the Facebook group by where their goods are (lib/fb-supply.ts). */
+/** Orders from the Facebook group by which of their goods are in the shop (lib/fb-supply.ts). */
 const SUPPLY_FILTERS = {
-  waiting: { label: "Чакат поръчка от доставчика", where: sql`${WAITING} > 0` },
-  ordered: { label: "Има поръчано, на път", where: sql`${ORDERED} > 0` },
-  partial: { label: "Пристигнали частично", where: sql`${ARRIVED} > 0 and ${WAITING} + ${ORDERED} > 0` },
-  arrived: { label: "Всичко е в магазина", where: sql`${ARRIVED} > 0 and ${WAITING} + ${ORDERED} = 0` },
+  partial: { label: "Част от продуктите са тук", where: sql`${ARRIVED} > 0 and ${WAITING} > 0` },
+  arrived: { label: "Всичко е тук", where: sql`${ARRIVED} > 0 and ${WAITING} = 0` },
 } as const;
 type SupplyFilter = keyof typeof SUPPLY_FILTERS;
 
@@ -90,7 +87,7 @@ type SupplyFilter = keyof typeof SUPPLY_FILTERS;
  * Store pickup orders waiting for their customer: marked "Готова за взимане", in "Чака в магазина", or from the group
  * with all their goods in the shop.
  */
-const READY_FOR_PICKUP = sql`${orders.delivery} = 'store' and ${orders.status} in ('new', 'confirmed', 'shipped') and ${orders.trackingNumber} is null and (${orders.readyAt} is not null or ${orders.status} = 'shipped' or (${orders.source} = 'facebook' and ${ARRIVED} > 0 and ${WAITING} + ${ORDERED} = 0))`;
+const READY_FOR_PICKUP = sql`${orders.delivery} = 'store' and ${orders.status} in ('new', 'confirmed', 'shipped') and ${orders.trackingNumber} is null and (${orders.readyAt} is not null or ${orders.status} = 'shipped' or (${orders.source} = 'facebook' and ${ARRIVED} > 0 and ${WAITING} = 0))`;
 /** Since when such an order waits: marked ready, else when the last of its goods came, else when it was made. */
 const READY_SINCE = sql`coalesce(${orders.readyAt}, (select max(i.arrived_at) from order_items i where i.order_id = ${orders.id}), ${orders.createdAt})`;
 
@@ -113,9 +110,9 @@ const waited = (ms: number) => {
   return days === 1 ? "1 ден" : `${days} дни`;
 };
 
-type ListLine = { name: string; color: string | null; qty: number; arrivedAt: Date | null; supplierOrderId: number | null };
-const DOT = { arrived: "bg-[#2f8a4c]", ordered: "bg-[#3b6fd1]", waiting: "bg-[#b9b2a3]" } as const;
-const DOT_TITLE = { arrived: "в магазина", ordered: "поръчано, на път", waiting: "чака поръчка" } as const;
+type ListLine = { name: string; color: string | null; qty: number; arrivedAt: Date | null };
+const DOT = { arrived: "bg-[#2f8a4c]", waiting: "bg-[#b9b2a3]" } as const;
+const DOT_TITLE = { arrived: "в магазина", waiting: "очаква се" } as const;
 
 /** The products of an order in the list: up to four, then how many more; for an order from the group, a dot says where each is. */
 function OrderProducts({ lines, fromGroup }: { lines: ListLine[]; fromGroup: boolean }) {
@@ -147,11 +144,7 @@ function OrderStatusBits({ order: o, supply: n }: { order: Order; supply: Return
         ? "всичко е в магазина"
         : n.arrived > 0
           ? `в магазина ${n.arrived} от ${n.total} бр`
-          : n.waiting === 0
-            ? "поръчано, на път"
-            : n.ordered > 0
-              ? `${n.waiting} бр чакат поръчка`
-              : "чака поръчка";
+          : null;
   const tone = n && n.arrived === n.total ? "text-[#0f3d26]" : n && n.arrived > 0 ? "text-[#7a4b00]" : "text-ink-soft";
   return (
     <div>
@@ -258,7 +251,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
   const listedIds = list.map((o) => o.id);
   const allLines = listedIds.length
     ? await db
-        .select({ orderId: orderItems.orderId, name: orderItems.name, color: orderItems.color, qty: orderItems.qty, arrivedAt: orderItems.arrivedAt, supplierOrderId: orderItems.supplierOrderId })
+        .select({ orderId: orderItems.orderId, name: orderItems.name, color: orderItems.color, qty: orderItems.qty, arrivedAt: orderItems.arrivedAt })
         .from(orderItems)
         .where(inArray(orderItems.orderId, listedIds))
         .orderBy(asc(orderItems.id))

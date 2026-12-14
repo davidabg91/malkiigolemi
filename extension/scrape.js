@@ -56,7 +56,7 @@
   const SEND = /(публикуване|^comment$|post)/i;
   // A person's page inside the group has a "Съобщение" button; the chat it opens has a field labelled
   // "Пишете на <име>", a send button "Натиснете Enter, за да изпратите" and "Затваряне на чата".
-  const MESSAGE_BUTTON = /^(съобщение|message)$/i;
+  const MESSAGE_BUTTON = /^(съобщение|изпращане на съобщение|изпрати съобщение|message|send message)$/i;
   const SEND_MESSAGE = /(enter.{0,12}изпрат|press enter to send)/i;
   const CLOSE_CHAT = /^(затваряне на чата|close chat)$/i;
   // A date as Facebook writes it next to a post: "Току-що", "16 ч", "3 д", "Вчера в 10:30", "14 ноември", "November 14".
@@ -378,30 +378,74 @@
   /**
    * Writes a private message to the person whose page inside the group is open (/groups/<group>/user/<number>/),
    * the way a person does: "Съобщение", the text in the chat that opens, send.
-   * Returns "sent", or what stopped it: "no-profile" (this is not that person's page), "no-button" (no "Съобщение"
-   * button: the person takes no messages from this profile), "no-box", "wrong-person" (the chat that opened is
-   * labelled with another name: nothing is written), "draft" (somebody already started a message there),
-   * "no-type" (the text would not go into the field), "no-focus" (the same, with the window behind another one),
-   * "no-send", "not-sent".
+   * Returns "sent", or what stopped it: "no-profile" (this is not that person's page), "not-loaded" (the page stayed
+   * empty), "no-button" (no "Съобщение" button: the person takes no messages from this profile), "no-box",
+   * "wrong-person" (the chat that opened is another person's: nothing is written), "draft" (somebody already started a
+   * message there), "no-type" (the text would not go into the field), "no-focus" (the same, with the window behind
+   * another one), "no-send", "not-sent". `mgScrape.step` is told each step, `mgScrape.note` holds what was seen on a failure.
    */
   async function message(userId, name, words) {
+    const step = (code, detail) => globalThis.mgScrape.step?.(code, detail);
+    globalThis.mgScrape.note = "";
     await gate();
     if (!new RegExp(`/user/${userId}(/|$)`).test(location.pathname)) return "no-profile";
-    const open = await waitFor(() => buttons(document).find((b) => MESSAGE_BUTTON.test(b.getAttribute("aria-label") ?? "")), 20000);
-    if (!open) return "no-button";
+    step("msg-button");
+    const messageButton = () => buttons(document).find((b) => MESSAGE_BUTTON.test((b.getAttribute("aria-label") || text(b)).trim()));
+    // Only the time the page is on the screen counts: behind another window Facebook does not finish loading it.
+    // Once the page's other buttons are there, the missing one is not coming: half the wait is enough.
+    const loaded = () => buttons(document.querySelector('[role="main"]') ?? document.createElement("div")).length > 1;
+    let open = null;
+    for (let left = 20000; (left > 10000 || (left > 0 && !loaded())) && !(open = messageButton()); left -= 250) {
+      await gate();
+      await sleep(250);
+    }
+    // The name on top of the person's page: "(3) Име Фамилия | Facebook".
+    const title = document.title.replace(/^\(\d+\+?\)\s*/, "").replace(/\s*\|\s*Facebook\s*$/i, "").trim();
+    if (!open) {
+      const main = document.querySelector('[role="main"]');
+      const labels = main ? buttons(main).map((b) => (b.getAttribute("aria-label") || text(b)).replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 4) : [];
+      globalThis.mgScrape.note = `page ${title.slice(0, 40) || "без име"}, buttons ${labels.join(" / ").slice(0, 60) || "няма"}`;
+      return main && labels.length > 0 ? "no-button" : "not-loaded";
+    }
 
     // The chat's writing field is labelled "Пишете на <име>". Fields for comments on the page are not it.
     const label = (box) => (box.getAttribute("aria-label") ?? "").trim().toLowerCase();
     const chatField = (box) => !COMMENT_FIELD.test(label(box));
-    const same = (box) => chatField(box) && label(box).endsWith(name.trim().toLowerCase());
+    const wordsOf = (s) => s.toLowerCase().normalize("NFC").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const LABEL_WORDS = new Set(["пишете", "на", "до", "съобщение", "напишете", "message", "to", "write", "a", "aa"]);
+    const people = [wordsOf(name), wordsOf(title)].filter((w) => w.length > 0);
+    const holds = (all, some) => some.every((w) => all.includes(w));
+    /** The chat window around a field: the nearest part of the page that also holds its close button. */
+    const windowOf = (box) => {
+      let el = box.parentElement;
+      while (el && el !== document.body && !buttons(el).some((b) => CLOSE_CHAT.test(b.getAttribute("aria-label") ?? ""))) el = el.parentElement;
+      return el && el !== document.body ? el : null;
+    };
+    /** Whether a field is this person's chat: their whole name is in its label or, when the label has no name or just the first one, on top of its window. */
+    const same = (box) => {
+      if (!chatField(box)) return false;
+      const named = wordsOf(label(box)).filter((w) => !LABEL_WORDS.has(w));
+      if (people.some((p) => holds(named, p) || (named.length > 1 && holds(p, named)))) return true;
+      // Only part of the name is in the label (or none): the top of the chat decides. Another name is another person.
+      if (!people.some((p) => holds(p, named))) return false;
+      const chat = windowOf(box);
+      const top = chat ? wordsOf([chat.getAttribute("aria-label") ?? "", ...[...chat.querySelectorAll("h1, h2, h3, h4, a[aria-label]")].map((e) => `${e.getAttribute("aria-label") ?? ""} ${text(e)}`)].join(" ")) : [];
+      return people.some((p) => holds(top, p));
+    };
     const boxes = () => [...document.querySelectorAll('[role="textbox"][contenteditable="true"]')];
     const before = new Set(boxes());
+    step("msg-chat");
     open.click();
     // The chat opens as a small window at the bottom of the page; one left open from before is reused.
     const field = () => boxes().find(same);
-    const first = await waitFor(field, 15000);
+    const first = await waitFor(field, 20000);
     // A chat did open, but it is labelled with another name: nothing is written there.
-    if (!first) return boxes().some((b) => !before.has(b) && chatField(b)) ? "wrong-person" : "no-box";
+    if (!first) {
+      const other = boxes().find((b) => !before.has(b) && chatField(b));
+      if (!other) return "no-box";
+      globalThis.mgScrape.note = `chat ${label(other).slice(0, 60)}, page ${title.slice(0, 40)}`;
+      return "wrong-person";
+    }
     // While the chat loads Facebook may put a new field in place of the first one: wait until it stays the same.
     let box = first;
     let swaps = 0;
@@ -415,6 +459,7 @@
     if (!field()) return "no-box";
     if (text(field())) return "draft";
 
+    step("msg-type");
     // The text goes in whole and must be there exactly, lines apart or not, before anything is sent.
     const squash = (s) => s.replace(/\s+/g, " ").trim();
     const whole = (b) => squash(text(b)) === squash(words);
@@ -422,18 +467,23 @@
       // What the page looked like, kept with the failure so the cause can be found afterwards.
       const now = field();
       globalThis.mgScrape.note = `focus ${Number(document.hasFocus())}, visible ${Number(document.visibilityState === "visible")}, swaps ${swaps}, field ${now ? (text(now) ? `holds ${text(now).length} of ${words.length}` : "empty") : "gone"}`;
+      // What did go in is taken out again: the field was empty before, and a half-written text would stop the next try.
+      if (now && text(now)) {
+        now.focus();
+        document.execCommand("selectAll");
+        document.execCommand("delete");
+      }
       return document.hasFocus() ? "no-type" : "no-focus";
     }
     box = field();
 
-    // The chat window: the nearest part of the page around the field that also holds its close button.
-    let chat = box.parentElement;
-    while (chat && chat !== document.body && !buttons(chat).some((b) => CLOSE_CHAT.test(b.getAttribute("aria-label") ?? ""))) chat = chat.parentElement;
-    const scope = chat && chat !== document.body ? chat : document;
+    const scope = windowOf(box) ?? document;
     const send = await waitFor(() => [...scope.querySelectorAll("[aria-label]")].find((b) => SEND_MESSAGE.test(b.getAttribute("aria-label") ?? "")), 5000);
     if (!send) return "no-send";
     // Nothing but the message may be in the field at the moment it goes.
     if (!field() || !whole(field())) return "no-type";
+    step("msg-send");
+    globalThis.mgScrape.beforeSend?.();
     send.click();
     // Sent when the field is empty again (or the chat closed itself).
     const sent = await waitFor(() => !field() || !text(field()), 15000);
