@@ -100,7 +100,7 @@ function PostInfo({ post: p, look, toCheck, notice, q }: { post: DashboardPost; 
         </span>
       )}
       <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-ink-soft">
-        <span>добавен на {formatDate(p.createdAt)}</span>
+        <span>{p.syncedAt ? `събран на ${formatDate(p.syncedAt)}` : `добавен на ${formatDate(p.createdAt)}`}</span>
         <span aria-hidden>·</span>
         {p.productId ? (
           <span>продукт от сайта</span>
@@ -669,10 +669,10 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
               {found && found.total > 0 ? (
                 <p className="mt-2 text-sm text-ink-soft" role="status">
                   {found.total === 1 ? "Намерен е" : "Намерени са"} <span className="font-semibold text-ink">{plural(found.total, "пост", "поста")}</span> с „{q}“
-                  {found.total > listed.length && `, показани са последно добавените ${listed.length}`}.
+                  {found.total > listed.length && `, показани са последно събраните ${listed.length}`}.
                 </p>
               ) : (
-                !found && data.posts.length >= FB_POSTS_SHOWN && <p className="mt-2 text-sm text-ink-soft">Показани са последно добавените {FB_POSTS_SHOWN} поста. Търсачката намира и по-старите.</p>
+                !found && data.posts.length >= FB_POSTS_SHOWN && <p className="mt-2 text-sm text-ink-soft">Показани са последно събраните {FB_POSTS_SHOWN} поста. Търсачката намира и по-старите.</p>
               )}
             </div>
           )}
