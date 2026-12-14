@@ -1,4 +1,4 @@
-import { AlertTriangle, BarChart3, CheckCircle2, CircleHelp, CircleSlash, ExternalLink, ListChecks, Newspaper, PencilLine, RefreshCw, Search, Settings, Timer, X, XCircle } from "lucide-react";
+import { AlertTriangle, BarChart3, CheckCircle2, CircleHelp, CircleSlash, ListChecks, Newspaper, PencilLine, RefreshCw, Search, Settings, Timer, X, XCircle } from "lucide-react";
 import { btn, FacebookIcon } from "@/components/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -116,16 +116,24 @@ function PostInfo({ post: p, look, toCheck, notice, q }: { post: DashboardPost; 
           </span>
         )}
         {p.closedAt && <span className="rounded bg-sand px-1.5 py-0.5 font-semibold">спрян</span>}
-        {p.url && (
-          <a href={p.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">
-            във Facebook <ExternalLink className="h-3 w-3" aria-hidden />
-          </a>
-        )}
       </p>
       {q && p.text && <p className="mt-1 max-w-xl break-words text-sm text-ink-soft">{postSnippet(p.text, q)}</p>}
-      {notice && <FbPostReadyButton postId={p.id} name={p.productName} people={notice.people} written={notice.written} todo={notice.todo} last={notice.last?.getTime() ?? null} />}
+      <div className="mt-2 flex flex-wrap items-start gap-2 empty:hidden">
+      {p.url && (
+        <a
+          href={p.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Виж поста „${p.productName}“ във Facebook (нов раздел)`}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[#1664d9] px-3.5 py-1 text-xs font-semibold text-white transition hover:bg-[#0f52b5]"
+        >
+          <FacebookIcon className="h-4 w-4" />
+          Виж във Facebook
+        </a>
+      )}
+      {/* Opened, the form takes a line of its own. */}
       {!p.productId && (
-        <details className="mt-2">
+        <details className="min-w-0 open:w-full">
           <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1 text-xs font-semibold text-forest transition hover:border-ink [&::-webkit-details-marker]:hidden">
             <PencilLine className="h-3.5 w-3.5" aria-hidden />
             {postHasPrice(p) ? "Промени име и цена" : "Смени името, въведи цена"}
@@ -144,6 +152,8 @@ function PostInfo({ post: p, look, toCheck, notice, q }: { post: DashboardPost; 
           </div>
         </details>
       )}
+      </div>
+      {notice && <FbPostReadyButton postId={p.id} name={p.productName} people={notice.people} written={notice.written} todo={notice.todo} last={notice.last?.getTime() ?? null} />}
       </div>
     </div>
   );
