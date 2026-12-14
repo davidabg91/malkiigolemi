@@ -271,6 +271,12 @@
     if (crawl.stage === "done") return showSummary(crawl);
     // A short pause so the pages are not opened faster than a person would open them.
     await sleep(2000);
+    // "Готова за взимане" was pressed in the meantime: those messages go out between two posts, in their own window.
+    while (auto && !stopped && (await send({ type: "messagesFirst" })).wait) {
+      barText.textContent = "На пауза: първо пиша на клиентите, че поръчките им са готови.";
+      await sleep(3000);
+    }
+    if (stopped) return;
     location.href = crawl.current.url;
   }
 

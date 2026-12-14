@@ -59,10 +59,12 @@ const SHARE_MAX_RUN_MS = 12 * 60000;
 
 const OUTBOX_ALARM = "outbox-check";
 const OUTBOX_WATCHDOG = "outbox-watchdog";
-const OUTBOX_EVERY_MINUTES = 5;
+const OUTBOX_EVERY_MINUTES = 1;
 const OUTBOX_MAX_RUN_MS = 12 * 60000;
-/** Between two messages: a different pause each time, the way a person would not write ten chats in a minute. */
-const outboxPause = () => 15000 + Math.round(Math.random() * 20000);
+/** Between two messages, so a long list does not go out in one burst: 8 to 15 seconds. */
+const outboxPause = () => 8000 + Math.round(Math.random() * 7000);
+/** After Facebook refuses a message, or a person stops the writing, nothing more is written for this long. */
+const OUTBOX_HOLD_MS = 15 * 60000;
 
 const store = {
   get: async (key) => (await chrome.storage.local.get(key))[key] ?? null,
@@ -302,23 +304,42 @@ async function reportMessages(extra = []) {
 /**
  * Asks the site for messages that wait and, when there are some and nothing else is going on, opens the first
  * person's page inside the group in a window of its own. fb.js writes the message there and asks for the next.
+ * `crawlWaits`: the run that is collecting stands still between two posts, so it is no obstacle.
+ * Answers whether a round was started.
  */
-async function startOutbox() {
-  if (!(await store.get("conn"))) return;
-  if (await busy()) return;
+let outboxStarting = false;
+async function startOutbox(crawlWaits = false) {
+  // Asked from several places at once (the clock, the site's page, a window that closed): one round, one window.
+  if (outboxStarting) return false;
+  outboxStarting = true;
+  try {
+    return await openOutbox(crawlWaits);
+  } finally {
+    outboxStarting = false;
+  }
+}
+
+async function openOutbox(crawlWaits) {
+  if (!(await store.get("conn"))) return false;
+  if (Date.now() < ((await store.get("outboxHold")) ?? 0)) return false;
+  if (await busy(crawlWaits)) return false;
   // A message that went out but could not be reported must not be written a second time.
   const unreported = new Set((await reportMessages()).map((r) => r.id));
   let list;
   try {
     list = (await api("/api/fb/messages")).messages.filter((m) => !unreported.has(m.id));
   } catch {
-    return;
+    return false;
   }
-  if (!list.length) return;
+  if (!list.length) return false;
+  // The window of the round before may still be showing its result.
+  const last = await store.get("outbox");
+  if (last?.windowId != null) await chrome.windows.remove(last.windowId).catch(() => {});
   const win = await openWindow(list[0].profileUrl);
   const startedAt = Date.now();
   await store.set("outbox", { tabId: win.tabs[0].id, windowId: win.id, list, index: 0, sent: 0, failed: 0, startedAt, done: false });
   await chrome.alarms.create(OUTBOX_WATCHDOG, { when: startedAt + OUTBOX_MAX_RUN_MS });
+  return true;
 }
 
 async function endOutbox(outbox, close) {
@@ -328,9 +349,10 @@ async function endOutbox(outbox, close) {
   if (close && outbox.windowId != null) await chrome.windows.remove(outbox.windowId).catch(() => {});
 }
 
-/** The site is asked every few minutes, so a button pressed on a phone still reaches this browser. */
+/** The site is asked every minute, so a button pressed on a phone still reaches this browser. */
 async function watchOutbox() {
-  if (!(await chrome.alarms.get(OUTBOX_ALARM))) await chrome.alarms.create(OUTBOX_ALARM, { delayInMinutes: 1, periodInMinutes: OUTBOX_EVERY_MINUTES });
+  // An alarm left by an older version rings more rarely: it is set anew.
+  if ((await chrome.alarms.get(OUTBOX_ALARM))?.periodInMinutes !== OUTBOX_EVERY_MINUTES) await chrome.alarms.create(OUTBOX_ALARM, { delayInMinutes: 1, periodInMinutes: OUTBOX_EVERY_MINUTES });
 }
 
 /* ---------- posts of products in the group („Публикувай в групата“ in the site's admin) ---------- */
@@ -342,9 +364,9 @@ async function shareTab(share) {
 }
 
 /** Something already runs in a window of the extension's own: collecting, messages or a post. One at a time. */
-async function busy() {
+async function busy(crawlWaits = false) {
   const [crawl, outbox, share] = await Promise.all([store.get("crawl"), store.get("outbox"), store.get("share")]);
-  return Boolean((await runningTab(crawl)) || (await outboxTab(outbox)) || (await shareTab(share)));
+  return Boolean((!crawlWaits && (await runningTab(crawl))) || (await outboxTab(outbox)) || (await shareTab(share)));
 }
 
 /** Tells the site how posts ended; the ones it could not be told about are kept and told next time. */
@@ -593,7 +615,8 @@ const handlers = {
     if (outcome === "sent") outbox.sent += 1;
     else outbox.failed += 1;
     outbox.index += 1;
-    // Facebook refusing a message ends the round: the rest wait for the next one instead of piling up refusals.
+    // Facebook refusing a message ends the round: the rest wait for a later one instead of piling up refusals.
+    if (outcome === "not-sent") await store.set("outboxHold", Date.now() + OUTBOX_HOLD_MS);
     const more = outbox.index < outbox.list.length && outcome !== "not-sent";
     if (!more) await endOutbox(outbox, false);
     else await store.set("outbox", outbox);
@@ -605,8 +628,23 @@ const handlers = {
     const outbox = await store.get("outbox");
     if (!outbox || !sender.tab || outbox.tabId !== sender.tab.id) return {};
     await endOutbox(outbox, !keep);
-    if (!keep) await startShare();
+    // "Спри" was pressed: the next check, a minute from now, must not start it all over.
+    if (keep) await store.set("outboxHold", Date.now() + OUTBOX_HOLD_MS);
+    // More people than one round takes (the site hands out ten at a time): the next ones follow at once.
+    if (!keep && !(await startOutbox())) await startShare();
     return {};
+  },
+
+  /**
+   * An automatic run is about to open its next post: customers come first. While messages wait (or are being
+   * written) the run's page stands still and asks again every few seconds.
+   */
+  async messagesFirst(_message, sender) {
+    const crawl = await store.get("crawl");
+    if (!crawl?.auto || crawl.stage !== "posts" || !sender.tab || crawl.tabId !== sender.tab.id) return { wait: false };
+    const wait = Boolean(await outboxTab(await store.get("outbox"))) || (await startOutbox(true));
+    if (wait) await armWatchdog(crawl);
+    return { wait };
   },
 
   async collectOne({ post }) {
@@ -805,7 +843,10 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
     await reportRun(crawl);
   }
   const outbox = await store.get("outbox");
-  if (outbox && outbox.tabId === tabId && !outbox.done) await endOutbox(outbox, false);
+  if (outbox && outbox.tabId === tabId && !outbox.done) {
+    await endOutbox(outbox, false);
+    await store.set("outboxHold", Date.now() + OUTBOX_HOLD_MS);
+  }
   const share = await store.get("share");
   if (share && share.tabId === tabId && !share.done) {
     await endShare(share, false);
