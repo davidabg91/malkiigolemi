@@ -236,23 +236,24 @@ function byProduct<T extends ProductDemand>(rows: T[]) {
   );
 }
 
-/** How many posts "Постове" lists at once, the last added; older ones are reached by the search. */
+/** How many posts "Постове" lists at once, the last collected; older ones are reached by the search. */
 export const FB_POSTS_SHOWN = 60;
 
 /**
- * The order of "Постове": what was added for collecting last comes first. Posts added by one run stand as in the group,
- * newest on top: the script reads them in that order, so the first one it read (the lowest id) leads. A post outside
- * every known run (one is still going on) counts with the others added since the last run that ended.
+ * The order of "Постове": what was collected last comes first, also a post known for long that was read again. Posts
+ * read by one walk through the group stand as in the group, newest on top: the script reads them in that order, so the
+ * first one it read leads. A post collected by itself counts with its own time.
  */
-const LAST_ADDED = [
+const LAST_COLLECTED = [
   sql`coalesce(
-    (select max(r.started_at) from fb_runs r where fb_posts.created_at between r.started_at and r.finished_at),
-    (select max(r.finished_at) from fb_runs r where r.finished_at < fb_posts.created_at),
-    0) desc`,
+    (select max(r.started_at) from fb_runs r where r.kind != 'post' and coalesce(fb_posts.synced_at, fb_posts.created_at) between r.started_at and r.finished_at),
+    fb_posts.synced_at,
+    fb_posts.created_at) desc`,
+  sql`coalesce(fb_posts.synced_at, fb_posts.created_at) asc`,
   asc(fbPosts.id),
 ];
 
-/** The last added posts (of these ids, if given) with what their comments turned into. */
+/** The last collected posts (of these ids, if given) with what their comments turned into. */
 async function postRows(ids?: number[]) {
   const rows = await db
     .select({
@@ -278,7 +279,7 @@ async function postRows(ids?: number[]) {
     .leftJoin(fbClaims, eq(fbClaims.postId, fbPosts.id))
     .where(ids && inArray(fbPosts.id, ids))
     .groupBy(fbPosts.id)
-    .orderBy(...LAST_ADDED)
+    .orderBy(...LAST_COLLECTED)
     .limit(FB_POSTS_SHOWN);
   return rows.map((p) => ({ ...p, comments: Number(p.comments), ordered: Number(p.ordered), orderedQty: Number(p.orderedQty), pending: Number(p.pending), unclear: Number(p.unclear) }));
 }
@@ -286,7 +287,7 @@ async function postRows(ids?: number[]) {
 /** The posts with the typed words in their name, text or variants, among all ever collected; null without a search. */
 export async function searchFbPosts(q: string) {
   if (!q.trim()) return null;
-  const all = await db.select({ id: fbPosts.id, name: fbPosts.productName, text: fbPosts.text, options: fbPosts.options }).from(fbPosts).orderBy(...LAST_ADDED);
+  const all = await db.select({ id: fbPosts.id, name: fbPosts.productName, text: fbPosts.text, options: fbPosts.options }).from(fbPosts).orderBy(...LAST_COLLECTED);
   const match = postMatcher(q);
   const ids = all.filter((p) => match(p.name, p.text, ...p.options)).map((p) => p.id);
   return { total: ids.length, posts: ids.length ? await postRows(ids.slice(0, FB_POSTS_SHOWN)) : [] };
