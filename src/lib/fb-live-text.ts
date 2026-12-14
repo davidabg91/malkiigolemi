@@ -7,6 +7,7 @@
 /** Why a message was not written, by the code the extension reports (extension/scrape.js). */
 export const MESSAGE_PROBLEMS: Record<string, string> = {
   "no-button": "на страницата на човека няма бутон „Съобщение“ (не приема съобщения от този профил)",
+  "not-allowed": "човекът приема съобщения само от приятели във Facebook. Отговори му под коментара или му се обади",
   "not-loaded": "страницата на човека не се зареди",
   "no-box": "чатът не се отвори",
   "wrong-person": "отвори се чат с друго име, затова нищо не е написано",
