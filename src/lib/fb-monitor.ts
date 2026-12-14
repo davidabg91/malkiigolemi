@@ -1,6 +1,7 @@
 import "server-only";
 import { and, desc, eq, gte, inArray, isNotNull, lt, notInArray, or, sql, type AnyColumn } from "drizzle-orm";
 import { z } from "zod";
+import { postMatcher } from "./fb-post-search";
 import { db } from "@/db";
 import { fbClaims, fbMessages, fbPosts, fbRuns, orderItems, orders, products, settings, type FbClaim, type FbRun } from "@/db/schema";
 import { choicesOf, getFbOrderSettings } from "./fb-orders";
@@ -235,6 +236,49 @@ function byProduct<T extends ProductDemand>(rows: T[]) {
   );
 }
 
+/** How many posts "Постове" lists at once, the newest; older ones are reached by the search. */
+export const FB_POSTS_SHOWN = 60;
+
+/** The newest posts (of these ids, if given) with what their comments turned into. */
+async function postRows(ids?: number[]) {
+  const rows = await db
+    .select({
+      id: fbPosts.id,
+      productName: fbPosts.productName,
+      productId: fbPosts.productId,
+      price: fbPosts.price,
+      options: fbPosts.options,
+      optionPrices: fbPosts.optionPrices,
+      text: fbPosts.text,
+      url: fbPosts.url,
+      fbId: fbPosts.fbId,
+      closedAt: fbPosts.closedAt,
+      syncedAt: fbPosts.syncedAt,
+      createdAt: fbPosts.createdAt,
+      comments: sql<number>`count(${fbClaims.id})`,
+      ordered: sql<number>`coalesce(sum(case when ${fbClaims.status} = 'ordered' then 1 else 0 end), 0)`,
+      orderedQty: sql<number>`coalesce(sum(case when ${fbClaims.status} = 'ordered' then ${fbClaims.qty} else 0 end), 0)`,
+      pending: sql<number>`coalesce(sum(case when ${fbClaims.status} = 'pending' then 1 else 0 end), 0)`,
+      unclear: sql<number>`coalesce(sum(case when ${fbClaims.status} = 'rejected' and ${fbClaims.skipReason} = 'unclear' then 1 else 0 end), 0)`,
+    })
+    .from(fbPosts)
+    .leftJoin(fbClaims, eq(fbClaims.postId, fbPosts.id))
+    .where(ids && inArray(fbPosts.id, ids))
+    .groupBy(fbPosts.id)
+    .orderBy(desc(fbPosts.createdAt))
+    .limit(FB_POSTS_SHOWN);
+  return rows.map((p) => ({ ...p, comments: Number(p.comments), ordered: Number(p.ordered), orderedQty: Number(p.orderedQty), pending: Number(p.pending), unclear: Number(p.unclear) }));
+}
+
+/** The posts with the typed words in their name, text or variants, among all ever collected; null without a search. */
+export async function searchFbPosts(q: string) {
+  if (!q.trim()) return null;
+  const all = await db.select({ id: fbPosts.id, name: fbPosts.productName, text: fbPosts.text, options: fbPosts.options }).from(fbPosts).orderBy(desc(fbPosts.createdAt));
+  const match = postMatcher(q);
+  const ids = all.filter((p) => match(p.name, p.text, ...p.options)).map((p) => p.id);
+  return { total: ids.length, posts: ids.length ? await postRows(ids.slice(0, FB_POSTS_SHOWN)) : [] };
+}
+
 export async function fbDashboard(period: FbPeriodId) {
   const days = FB_PERIODS.find((p) => p.id === period)?.days ?? null;
   const since = days == null ? null : startOfDay(days - 1);
@@ -267,31 +311,7 @@ export async function fbDashboard(period: FbPeriodId) {
       .from(fbClaims)
       .where(and(isNotNull(fbClaims.repliedAt), sql`${fbClaims.status} != 'rejected'`, since ? gte(fbClaims.repliedAt, since) : undefined)),
     // Every post the script knows, newest first, with what its comments turned into.
-    db
-      .select({
-        id: fbPosts.id,
-        productName: fbPosts.productName,
-        productId: fbPosts.productId,
-        price: fbPosts.price,
-        options: fbPosts.options,
-        optionPrices: fbPosts.optionPrices,
-        text: fbPosts.text,
-        url: fbPosts.url,
-        fbId: fbPosts.fbId,
-        closedAt: fbPosts.closedAt,
-        syncedAt: fbPosts.syncedAt,
-        createdAt: fbPosts.createdAt,
-        comments: sql<number>`count(${fbClaims.id})`,
-        ordered: sql<number>`coalesce(sum(case when ${fbClaims.status} = 'ordered' then 1 else 0 end), 0)`,
-        orderedQty: sql<number>`coalesce(sum(case when ${fbClaims.status} = 'ordered' then ${fbClaims.qty} else 0 end), 0)`,
-        pending: sql<number>`coalesce(sum(case when ${fbClaims.status} = 'pending' then 1 else 0 end), 0)`,
-        unclear: sql<number>`coalesce(sum(case when ${fbClaims.status} = 'rejected' and ${fbClaims.skipReason} = 'unclear' then 1 else 0 end), 0)`,
-      })
-      .from(fbPosts)
-      .leftJoin(fbClaims, eq(fbClaims.postId, fbPosts.id))
-      .groupBy(fbPosts.id)
-      .orderBy(desc(fbPosts.createdAt))
-      .limit(60),
+    postRows(),
     db.select().from(fbRuns).orderBy(desc(fbRuns.finishedAt)).limit(12),
     getFbExtensionState(),
     // Comments a person should look at: still waiting, or left out because no quantity was found in them.
@@ -458,7 +478,7 @@ export async function fbDashboard(period: FbPeriodId) {
       total: Number(orderStats[0]?.total ?? 0),
       readyOrders: Number(orderStats[0]?.ready ?? 0),
     },
-    posts: posts.map((p) => ({ ...p, comments: Number(p.comments), ordered: Number(p.ordered), orderedQty: Number(p.orderedQty), pending: Number(p.pending), unclear: Number(p.unclear) })),
+    posts,
     review: items,
     demand: byProduct([...demand.values()]),
     /** Goods ordered from the supplier and on their way. */
