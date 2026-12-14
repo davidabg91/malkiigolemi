@@ -727,7 +727,7 @@ const handlers = {
     // No "Съобщение" button, and Facebook is open with an account that never wrote to anybody: most likely a Page, which
     // cannot write to people at all. Nobody is marked as failed; the messages wait for the admin to switch to their own
     // profile. Met a second time on the same message (the admin asked to go on), it counts as the person's own setting.
-    if (outcome === "no-button" && other && !wroteAs.includes(other)) {
+    if ((outcome === "no-button" || outcome === "not-loaded") && other && !wroteAs.includes(other)) {
       const met = await store.get("asPage");
       if (met?.account !== other || met?.message !== id) {
         await store.set("asPage", { account: other, message: id });
