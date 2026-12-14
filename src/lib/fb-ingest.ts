@@ -89,9 +89,8 @@ export type FbIngestResult = {
   added: number;
   /** Claims of the post still waiting to be turned into orders. */
   pending: number;
-  /** Claims this reading put into their person's order by itself (stock was taken for them). */
+  /** Claims this reading put into their person's order by itself. */
   ordered: number;
-  stockChanged: boolean;
   /** Comments the extension should now answer on Facebook; null when there are none or answering is off. */
   reply: FbReplyPlan | null;
   /** True when nothing was taken because the post is from before the day collecting starts. */
@@ -105,8 +104,7 @@ const chunks = <T,>(list: T[], size = 400) => Array.from({ length: Math.ceil(lis
 
 /**
  * Which of the post's comments get the automatic answer: claims still waiting, read with certainty, recent,
- * not answered yet, naming the colour or size when the product has them, and, unless the shop adds orders past
- * its stock, only while the product's stock covers them in the order they were written.
+ * not answered yet, naming the colour or size when the product has them.
  */
 async function replyPlan(postId: number, input: FbIngest): Promise<FbReplyPlan | null> {
   const settings = await getFbReplySettings();
@@ -114,22 +112,13 @@ async function replyPlan(postId: number, input: FbIngest): Promise<FbReplyPlan |
   if (!settings.enabled || !text) return null;
   const [post] = await db.select().from(fbPosts).where(eq(fbPosts.id, postId)).limit(1);
   if (!post || post.closedAt) return null;
-  const { overStock } = await getFbOrderSettings();
 
-  // How many pieces can still be promised. A hand-typed product has no stock to run out of, and neither has
-  // one the shop orders in after collecting.
-  let left = Infinity;
-  let choices: string[] = [];
+  // Sold under the post's own name when there is no product: maybe with variants to choose from.
+  let choices = post.options;
   if (post.productId) {
-    const [product] = await db.select({ stock: products.stock, colorOptions: products.colorOptions }).from(products).where(eq(products.id, post.productId)).limit(1);
+    const [product] = await db.select({ colorOptions: products.colorOptions }).from(products).where(eq(products.id, post.productId)).limit(1);
     if (!product) return null;
     choices = product.colorOptions;
-    // Each colour has its own stock: without adding past it, that is for a person to check.
-    if (choices.length > 0 && !overStock) return null;
-    if (!overStock) left = product.stock;
-  } else {
-    // Sold under the post's own name: no stock, but maybe variants to choose from.
-    choices = post.options;
   }
 
   const seen = new Map(input.comments.filter((c) => c.id).map((c) => [c.id as string, c]));
@@ -140,12 +129,6 @@ async function replyPlan(postId: number, input: FbIngest): Promise<FbReplyPlan |
     .orderBy(asc(fbClaims.id));
   const ids: string[] = [];
   for (const claim of claims) {
-    // A claim already in an order has its stock; one still waiting has to fit in what is left.
-    if (claim.status === "pending") {
-      if (claim.qty > left) continue;
-      // Counted even when it gets no automatic answer: the admin may still turn it into an order.
-      left -= claim.qty;
-    }
     if (claim.repliedAt || !claim.fbCommentId) continue;
     const comment = seen.get(claim.fbCommentId);
     if (!comment || comment.answered || comment.reply) continue;
@@ -336,7 +319,7 @@ export async function ingestFbPost(input: FbIngest): Promise<FbIngestResult> {
   if (post && !post.postedAt && posted !== null) await db.update(fbPosts).set({ postedAt: new Date(posted) }).where(eq(fbPosts.id, post.id));
   if (input.crawl !== false) {
     if (span && within === null) {
-      return { saved: false, postId: post?.id ?? null, product: null, added: 0, pending: 0, ordered: 0, stockChanged: false, reply: null, old: true };
+      return { saved: false, postId: post?.id ?? null, product: null, added: 0, pending: 0, ordered: 0, reply: null, old: true };
     }
   }
 
@@ -377,7 +360,7 @@ export async function ingestFbPost(input: FbIngest): Promise<FbIngestResult> {
   const product = post?.productId ? null : await productOf(input);
   if (!post) {
     // Announcements and posts nobody ordered from yet are not worth a row.
-    if (!product && added === 0) return { saved: false, postId: null, product: null, added: 0, pending: 0, ordered: 0, stockChanged: false, reply: null };
+    if (!product && added === 0) return { saved: false, postId: null, product: null, added: 0, pending: 0, ordered: 0, reply: null };
     const values = {
       fbId: input.fbId,
       url: input.url,
@@ -434,5 +417,5 @@ export async function ingestFbPost(input: FbIngest): Promise<FbIngestResult> {
   const waiting = await db.select({ id: fbClaims.id }).from(fbClaims).where(and(eq(fbClaims.postId, post.id), eq(fbClaims.status, "pending")));
   const [saved] = await db.select({ productId: fbPosts.productId, productName: fbPosts.productName }).from(fbPosts).where(eq(fbPosts.id, post.id)).limit(1);
   const reply = await replyPlan(post.id, input);
-  return { saved: true, postId: post.id, product: saved?.productId ? saved.productName : null, added, pending: waiting.length, ordered: auto.ordered, stockChanged: auto.stockChanged, reply };
+  return { saved: true, postId: post.id, product: saved?.productId ? saved.productName : null, added, pending: waiting.length, ordered: auto.ordered, reply };
 }

@@ -6,7 +6,7 @@ import { startTransition, useActionState, useId, useState, type ReactNode } from
 import { saveProduct, type AdminFormState } from "@/actions/admin";
 import { PackShot } from "@/components/product/PackShot";
 import { btn } from "@/components/ui";
-import { StockPill } from "@/components/product/StockPill";
+import { DeliveryPill } from "@/components/product/DeliveryPill";
 import { CategoryPicker } from "./CategoryPicker";
 import { ColorOptions } from "./ColorOptions";
 import type { Brand, Product } from "@/db/schema";
@@ -66,9 +66,7 @@ function ProductFields({ product, brands, categories, couriers, returnUrl, share
   const [color, setColor] = useState(product?.color ?? "#1F5C3F");
   const [brandId, setBrandId] = useState(product?.brandId ? String(product.brandId) : "");
   const [newBrand, setNewBrand] = useState("");
-  const [initialColors] = useState(() => colorChoices({ colors: product?.colorOptions, colorStock: product?.colorStock, colorPrices: product?.colorPrices }));
-  // With colours the product has as many as its colours together; null = no colours, the number is typed.
-  const [colorTotal, setColorTotal] = useState<number | null>(() => (initialColors.length > 0 ? initialColors.reduce((sum, c) => sum + c.stock, 0) : null));
+  const [initialColors] = useState(() => colorChoices({ colors: product?.colorOptions, colorPrices: product?.colorPrices }));
   const [availability, setAvailability] = useState<Availability>(() => (product ? availabilityOf(product) : "available"));
   const [deliveryTime, setDeliveryTime] = useState(product?.deliveryTime ?? "");
   // Free delivery of its own: the couriers it ships free with (none = usual prices) and whether a street address is covered too.
@@ -182,27 +180,13 @@ function ProductFields({ product, brands, categories, couriers, returnUrl, share
           </div>
         </Group>
 
-        <Group title="Цена и наличност">
+        <Group title="Цена и срок за доставка">
           {input("price", "Цена (€)", { required: true, inputMode: "decimal", defaultValue: euros(product?.price), placeholder: "0.00" })}
           {input("oldPrice", "Стара цена (€) — за промоция", { inputMode: "decimal", defaultValue: euros(product?.oldPrice), placeholder: "празно = без промо" })}
           {input("bulkMinQty", "Цена за количество — от брой", { inputMode: "numeric", defaultValue: product?.bulkMinQty ?? "", placeholder: "напр. 3" })}
           {input("bulkPrice", "Цена за количество (€/бр)", { inputMode: "decimal", defaultValue: euros(product?.bulkPrice) })}
-          {colorTotal === null ? (
-            input("stock", "Наличност (бр)", { inputMode: "numeric", defaultValue: product?.stock ?? 100 })
-          ) : (
-            // Its own key: the typed field above and this read-only sum must not share one input.
-            <div key="stock-sum">
-              <label htmlFor={`${uid}-stock`} className="mb-1.5 block text-sm font-medium">
-                Наличност (бр)
-              </label>
-              <input id={`${uid}-stock`} name="stock" readOnly value={colorTotal} className="field bg-sand/60 text-ink-soft" aria-describedby={`${uid}-stock-hint`} />
-              <p id={`${uid}-stock-hint`} className="mt-1.5 text-xs text-ink-soft">
-                Сбор от цветовете — променя се от раздел „Цветове и размери“ по-долу.
-              </p>
-            </div>
-          )}
           <fieldset className="min-w-0 sm:col-span-2">
-            <legend className="mb-1.5 block text-sm font-medium">Статус за клиента</legend>
+            <legend className="mb-1.5 block text-sm font-medium">Кога го получава клиентът</legend>
             <div className="grid gap-2 sm:grid-cols-3">
               {AVAILABILITY_OPTIONS.map((o) => (
                 <label
@@ -211,7 +195,7 @@ function ProductFields({ product, brands, categories, couriers, returnUrl, share
                 >
                   <input type="radio" name="availability" value={o.id} checked={availability === o.id} onChange={() => setAvailability(o.id)} className="sr-only" />
                   <span className="min-w-0">
-                    <StockPill product={{ stock: 1, availability: o.id, deliveryTime: o.id === "delivery" ? deliveryTime.trim() || "7 дни" : null }} />
+                    <DeliveryPill always product={{ availability: o.id, deliveryTime: o.id === "delivery" ? deliveryTime.trim() || "7 дни" : null }} />
                     <span className="mt-1.5 block text-xs text-ink-soft">{o.hint}</span>
                   </span>
                 </label>
@@ -251,14 +235,13 @@ function ProductFields({ product, brands, categories, couriers, returnUrl, share
               </div>
             )}
             <p id={`${uid}-deliveryTime-hint`} className="mt-2 text-xs text-ink-soft">
-              Клиентът вижда статуса при продукта, а срокът се записва и в поръчката. Статусът е само информация: дали продуктът може да се поръча, зависи от
-              наличността по-горе. „Очаква се“ с 0 броя показва на клиента бутон „Уведоми ме“.
+              Клиентът вижда срока при продукта, а той се записва и в поръчката. Всеки показан продукт може да се поръча. Ако в момента не го предлагаш, скрий го от клиентите.
             </p>
           </fieldset>
         </Group>
 
         <Group title="Цветове и размери">
-          <ColorOptions initial={initialColors} onTotal={setColorTotal} />
+          <ColorOptions initial={initialColors} />
         </Group>
 
         <Group title="Безплатна доставка">

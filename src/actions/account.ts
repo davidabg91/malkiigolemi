@@ -14,7 +14,7 @@ import { savedOffice } from "@/lib/courier-offices";
 import { isCourierId } from "@/lib/couriers";
 import { CATALOG_TAG, getLiveCards, type ProductCardData } from "@/lib/queries";
 import { DELIVERY_METHODS } from "@/lib/site";
-import { colorChoices, lineName, matchColor } from "@/lib/product-colors";
+import { lineName, matchColor } from "@/lib/product-colors";
 
 export type AccountFormState = { ok?: boolean; error?: string; fieldErrors?: Record<string, string> } | undefined;
 
@@ -153,10 +153,10 @@ export async function changePassword(_prev: AccountFormState, formData: FormData
 }
 
 export type ReorderResult =
-  | { ok: true; items: (ProductCardData & { qty: number; chosenColor: string | null })[]; missing: string[]; reduced: string[] }
+  | { ok: true; items: (ProductCardData & { qty: number; chosenColor: string | null })[]; missing: string[] }
   | { ok: false; error: string };
 
-/** Looks up a past order's products at today's prices and stock; the client then adds them to the cart. */
+/** Looks up a past order's products at today's prices; the client then adds them to the cart. */
 export async function reorder(orderId: number): Promise<ReorderResult> {
   const session = await getSession();
   if (!session) return { ok: false, error: "Влез в профила си, за да поръчаш отново." };
@@ -174,22 +174,17 @@ export async function reorder(orderId: number): Promise<ReorderResult> {
 
   const items: (ProductCardData & { qty: number; chosenColor: string | null })[] = [];
   const missing: string[] = [];
-  const reduced: string[] = [];
   for (const l of lines) {
     const p = l.productId == null ? undefined : byId.get(l.productId);
     // A colour the product is no longer sold in cannot be ordered again.
     const chosenColor = p?.colors?.length ? matchColor(p.colors, l.color) : null;
-    // With colours, what counts is how many are left of that colour.
-    const left = !p ? 0 : p.colors?.length ? (colorChoices(p).find((c) => c.name === chosenColor)?.stock ?? 0) : p.stock;
-    if (!p || left <= 0) {
+    if (!p || (p.colors?.length && !chosenColor)) {
       missing.push(lineName(l.name, l.color));
       continue;
     }
-    const qty = Math.min(l.qty, left);
-    if (qty < l.qty) reduced.push(p.name);
-    items.push({ ...p, qty, chosenColor });
+    items.push({ ...p, qty: l.qty, chosenColor });
   }
-  return { ok: true, items, missing, reduced };
+  return { ok: true, items, missing };
 }
 
 export type CancelOrderResult = { ok: boolean; error?: string };
@@ -226,7 +221,7 @@ export async function cancelOrder(orderId: number): Promise<CancelOrderResult> {
 
   const cancellationNote = `[Отказана от клиента на ${cancelDateStr}]`;
 
-  // Only while still open: the shop may be changing it at the same moment. Stock and used points come back.
+  // Only while still open: the shop may be changing it at the same moment. Used points come back.
   const result = await changeOrderStatus(order.id, "cancelled", { allowedFrom: ["new", "confirmed"], note: cancellationNote });
   if (result !== "changed") return { ok: false, error: "Статусът на поръчката току-що се промени. Обнови страницата." };
   after(() => notifyAdmins("cancel", { title: "Клиент отказа поръчка", body: `${order.number} · ${order.name}`, url: `/admin/porachki/${order.id}`, tag: `admin-order-${order.id}` }));

@@ -83,8 +83,7 @@ export function CancelOrderButton({
             </div>
 
             <p className="mt-4 text-sm leading-relaxed text-ink-soft">
-              Сигурен ли си, че искаш да откажеш тази поръчка? Всички артикули ще бъдат върнати в наличност, а статусът
-              ще се смени на <strong className="text-red-700">Отказана</strong>.
+              Сигурен ли си, че искаш да откажеш тази поръчка? Статусът ще се смени на <strong className="text-red-700">Отказана</strong>.
             </p>
 
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

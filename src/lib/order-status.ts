@@ -6,24 +6,19 @@ import { syncOrderPoints } from "./loyalty";
 import { sendOrderStatus } from "./order-mail";
 import { notifyOrderStatus } from "./push";
 import { refundOrder } from "./stripe";
-import { moveStock } from "./stock";
-import { notifyRestocked } from "./stock-alerts";
 
 /**
  * The one place an order's status changes, for the admin (one or many orders) and for a customer cancelling.
  * In a single transaction it:
  * - changes the status only if it is still `from` (or any of `allowedFrom`), so two clicks cannot both apply;
- * - returns goods to stock when an order is cancelled, and takes them again if it is re-opened;
  * - keeps loyalty points in step (earned on delivery, used points returned on cancel).
- * Afterwards, anyone waiting for a product that came back in stock is told, and the customer hears about the new
- * status by e-mail and by a notification on the phone.
+ * Afterwards the customer hears about the new status by e-mail and by a notification on the phone.
  */
 export async function changeOrderStatus(
   orderId: number,
   to: OrderStatus,
   opts: { allowedFrom?: OrderStatus[]; note?: string } = {},
 ): Promise<"changed" | "unchanged" | "blocked"> {
-  const restocked: number[] = [];
   const result = await db.transaction(async (tx) => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).limit(1);
     if (!order) return "blocked" as const;
@@ -47,19 +42,9 @@ export async function changeOrderStatus(
         .where(and(eq(orderItems.orderId, order.id), isNull(orderItems.arrivedAt)));
     }
 
-    const sign = to === "cancelled" ? 1 : order.status === "cancelled" ? -1 : 0;
-    if (sign !== 0) {
-      const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id));
-      for (const i of items) {
-        if (i.productId == null) continue;
-        const total = await moveStock(tx, i.productId, sign * i.qty, i.color);
-        if (sign > 0 && total === i.qty) restocked.push(i.productId);
-      }
-    }
     await syncOrderPoints(tx, order.id);
     return "changed" as const;
   });
-  if (restocked.length) await notifyRestocked(restocked);
   // The customer's phone hears about every step, when notifications are on there.
   if (result === "changed") await notifyOrderStatus(orderId);
   // A cancelled order paid by card gets its money back; if Stripe refuses, the admin sees a note to do it by hand.

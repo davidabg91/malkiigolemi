@@ -3,7 +3,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { cacheTag } from "next/cache";
 import { db } from "@/db";
 import { brands, categories, products } from "@/db/schema";
-import { stockState } from "./availability";
+import { deliveryState } from "./availability";
 import { freeDeliveriesOf, type FreeDeliverySource } from "./free-delivery";
 import { catalogCacheLife, freeDeliveryColumns, pricedColumns } from "./pricing";
 import { CATALOG_TAG, sellable } from "./queries";
@@ -57,10 +57,8 @@ function clip(text: string, max: number) {
 const euro = (cents: number) => `${(cents / 100).toFixed(2).replace(".", ",")} €`;
 
 /** schema.org availability for the status shown on the product. */
-export function schemaAvailability(p: { stock: number; availability?: string | null; deliveryTime?: string | null }) {
-  switch (stockState(p).kind) {
-    case "soldout":
-      return "https://schema.org/OutOfStock";
+export function schemaAvailability(p: { availability?: string | null; deliveryTime?: string | null }) {
+  switch (deliveryState(p).kind) {
     case "expected":
       return "https://schema.org/PreOrder";
     case "delivery":
@@ -71,10 +69,8 @@ export function schemaAvailability(p: { stock: number; availability?: string | n
 }
 
 /** The same status in the words of a Google Merchant Center feed. */
-export function feedAvailability(p: { stock: number; availability?: string | null; deliveryTime?: string | null }) {
-  switch (stockState(p).kind) {
-    case "soldout":
-      return "out_of_stock";
+export function feedAvailability(p: { availability?: string | null; deliveryTime?: string | null }) {
+  switch (deliveryState(p).kind) {
     case "expected":
       return "preorder";
     case "delivery":
@@ -203,7 +199,6 @@ export async function getSeoCatalog() {
       unit: products.unit,
       image: products.image,
       origin: products.origin,
-      stock: products.stock,
       availability: products.availability,
       deliveryTime: products.deliveryTime,
       ...freeDeliveryColumns,

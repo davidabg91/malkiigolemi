@@ -11,7 +11,7 @@ import { SnowCap } from "@/components/season/SnowCap";
 import { FreeDeliveryBanner } from "./FreeDelivery";
 import { ProductVisual } from "./PackShot";
 import { ratingLabel, Stars } from "./Stars";
-import { StockPill } from "./StockPill";
+import { DeliveryPill } from "./DeliveryPill";
 
 export function Badges({ product }: { product: ProductCardData }) {
   const off = discountPercent(product.price, product.oldPrice);
@@ -107,9 +107,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
         {/* One line: a long "unit" (some are whole sentences) would make this card, and with it every card
             in its row or carousel, much taller than the rest. The product's page shows it in full. */}
         <p className="mt-0.5 truncate text-sm text-ink-soft">{product.unit}</p>
-        <p className="mt-1.5 flex">
-          <StockPill product={product} />
-        </p>
+        <DeliveryPill product={product} className="mt-1.5 self-start" />
         {product.reviewCount ? (
           <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-soft">
             <Stars value={product.rating ?? 0} className="h-3.5 w-3.5" />

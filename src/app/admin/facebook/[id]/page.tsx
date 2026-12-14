@@ -64,7 +64,7 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
   // title wait for one (the separate-order form below needs a price).
   const needsProduct = !post.productId && !postHasPrice(post);
   const productChoices = !post.productId
-    ? await db.select({ id: products.id, name: products.name, unit: products.unit, stock: products.stock }).from(products).where(eq(products.active, true)).orderBy(asc(products.name))
+    ? await db.select({ id: products.id, name: products.name, unit: products.unit }).from(products).where(eq(products.active, true)).orderBy(asc(products.name))
     : [];
 
   const userByName = new Map<string, (typeof people)[number]>();
@@ -128,14 +128,14 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
   const tiles = [
     { label: "Заявки", value: `${active.length}`, hint: `${wanted} бр общо` },
     { label: "Превърнати в поръчки", value: `${done} от ${active.length}` },
-    { label: "Чакат", value: `${pendingUnits} бр`, warn: product ? pendingUnits > product.stock : false },
+    { label: "Чакат", value: `${pendingUnits} бр` },
     product
-      ? { label: "Наличност", value: `${product.stock} бр`, hint: formatPrice(product.price) }
+      ? { label: "Цена", value: formatPrice(product.price), hint: "От сайта" }
       : post.productId
-        ? { label: "Наличност", value: "—", hint: "Продуктът е изтрит от сайта" }
+        ? { label: "Цена", value: "—", hint: "Продуктът е изтрит от сайта" }
         : needsProduct
           ? { label: "Цена", value: "—", hint: "Поръчките са със заглавието на поста, без цена" }
-        : { label: "Без продукт от сайта", value: post.price != null ? formatPrice(post.price) : post.options.length ? `${post.options.length} варианта` : "—", hint: "Цена за брой · без наличност" },
+        : { label: "Без продукт от сайта", value: post.price != null ? formatPrice(post.price) : post.options.length ? `${post.options.length} варианта` : "—", hint: "Цена за брой" },
   ];
 
   const shown = claims.filter((c) => c.status !== "rejected");
@@ -196,8 +196,7 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
                 claimId={c.id}
                 qty={c.qty}
                 prefill={match.prefill}
-                colors={product ? colorChoices({ colors: product.colorOptions, colorStock: product.colorStock, colorPrices: product.colorPrices }) : post.options.map((name) => ({ name, stock: 0 }))}
-                stockless={!product}
+                colors={product ? colorChoices({ colors: product.colorOptions, colorPrices: product.colorPrices }) : post.options.map((name) => ({ name }))}
               />
             </div>
           )}
@@ -270,7 +269,7 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
           </p>
           <p className="mt-1 text-sm text-ink-soft">
             В поста няма линк към продукт от сайта, затова поръчките се правят с името на поста и{" "}
-            {postHasPrice(post) ? "цената, написана в него (или въведена тук)" : "без цена, докато не я въведеш (в текста на поста не е намерена)"}. Ако продуктът го има в сайта, избери го: отворените поръчки от поста ще вземат наличност и цена от него.
+            {postHasPrice(post) ? "цената, написана в него (или въведена тук)" : "без цена, докато не я въведеш (в текста на поста не е намерена)"}. Ако продуктът го има в сайта, избери го: отворените поръчки от поста ще вземат името и цената му.
           </p>
           {post.text && <p className="mt-3 line-clamp-3 whitespace-pre-line rounded-2xl bg-paper px-4 py-3 text-sm text-ink-soft">{post.text}</p>}
           <form action={setFbPostProduct.bind(null, post.id)} className="mt-3 flex flex-wrap gap-3">
@@ -280,7 +279,7 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
               </option>
               {productChoices.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {`${p.name} ${p.unit}`.trim()} · {p.stock} бр
+                  {`${p.name} ${p.unit}`.trim()}
                 </option>
               ))}
             </select>
@@ -299,11 +298,10 @@ async function AdminFbPost({ params }: Pick<PageProps<"/admin/facebook/[id]">, "
 
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {tiles.map((t) => (
-          <li key={t.label} className={`rounded-card p-5 shadow-soft ${t.warn ? "bg-tomato/10 ring-2 ring-tomato" : "bg-paper"}`}>
+          <li key={t.label} className="rounded-card bg-paper p-5 shadow-soft">
             <p className="text-sm text-ink-soft">{t.label}</p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{t.value}</p>
             {t.hint && <p className="mt-1 text-xs text-ink-soft">{t.hint}</p>}
-            {t.warn && <p className="mt-1 text-xs font-semibold text-tomato">Заявени са повече, отколкото има</p>}
           </li>
         ))}
       </ul>

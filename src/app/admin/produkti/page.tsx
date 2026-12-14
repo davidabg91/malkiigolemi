@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, like, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like, sql, type SQL } from "drizzle-orm";
 import { ExternalLink, Eye, Pencil, Plus, Search } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -7,11 +7,12 @@ import { AdminSkeleton, PageTitle, Panel, td, th } from "@/components/admin/bits
 import { BULK_PRODUCTS_FORM, BulkProductsBar, SelectAllProducts } from "@/components/admin/BulkProducts";
 import { DeleteButton, ToggleActive } from "@/components/admin/RowActions";
 import { ProductVisual } from "@/components/product/PackShot";
-import { StockPill } from "@/components/product/StockPill";
+import { DeliveryPill } from "@/components/product/DeliveryPill";
 import { btn, FacebookIcon } from "@/components/ui";
 import { db } from "@/db";
 import { brands, categories, products } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
+import { availabilityOf } from "@/lib/availability";
 import { formatPrice } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Продукти" };
@@ -23,7 +24,6 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
   const sp = await searchParams;
   const q = (typeof sp.q === "string" ? sp.q : "").trim().slice(0, 60);
   const cat = Number(sp.cat) || 0;
-  const lowStock = sp.stock === "low";
   const page = Math.max(1, Number(sp.page) || 1);
 
   const allCategories = await db.select().from(categories).orderBy(asc(categories.sort), asc(categories.id));
@@ -37,7 +37,6 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
     const ids = [cat, ...allCategories.filter((c) => c.parentId === cat).map((c) => c.id)];
     where.push(inArray(products.categoryId, ids));
   }
-  if (lowStock) where.push(lt(products.stock, 10));
 
   const [rows, [{ total }]] = await Promise.all([
     db
@@ -57,7 +56,6 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
     const qs = new URLSearchParams();
     if (q) qs.set("q", q);
     if (cat) qs.set("cat", String(cat));
-    if (lowStock) qs.set("stock", "low");
     if (p > 1) qs.set("page", String(p));
     const s = qs.toString();
     return s ? `/admin/produkti?${s}` : "/admin/produkti";
@@ -67,7 +65,7 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
     <>
       <PageTitle
         title="Продукти"
-        sub={`${total} ${total === 1 ? "продукт" : "продукта"}${lowStock ? " с ниска наличност" : ""}`}
+        sub={`${total} ${total === 1 ? "продукт" : "продукта"}`}
         action={
           <Link href="/admin/produkti/nov" className={btn.primary}>
             <Plus className="h-[18px] w-[18px]" />
@@ -95,11 +93,10 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
             </option>
           ))}
         </select>
-        {lowStock && <input type="hidden" name="stock" value="low" />}
         <button type="submit" className={btn.dark}>
           Филтрирай
         </button>
-        {(q || cat || lowStock) && (
+        {(q || cat) && (
           <Link href="/admin/produkti" className={btn.ghost}>
             Изчисти
           </Link>
@@ -122,7 +119,7 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
                   <th className={th}>Продукт</th>
                   <th className={th}>Категория</th>
                   <th className={`${th} text-right`}>Цена</th>
-                  <th className={`${th} text-right`}>Наличност</th>
+                  <th className={`${th} min-w-36 text-right`}>Доставка</th>
                   <th className={`${th} text-right`}>Гледания</th>
                   <th className={`${th} text-right`}>Действия</th>
                 </tr>
@@ -154,12 +151,9 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
                       <span className="font-semibold">{formatPrice(p.price)}</span>
                       {p.oldPrice && <span className="block text-xs text-ink-soft line-through">{formatPrice(p.oldPrice)}</span>}
                     </td>
-                    <td className={`${td} text-right`}>
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-bold tabular-nums ${p.stock === 0 ? "bg-tomato text-white" : p.stock < 10 ? "bg-sun/50" : "bg-sand"}`}>
-                        {p.stock}
-                      </span>
-                      <span className="mt-1.5 flex justify-end">
-                        <StockPill product={p} notable />
+                    <td className={`${td} text-right text-sm text-ink-soft`}>
+                      <span className="flex justify-end">
+                        {availabilityOf(p) === "available" ? "веднага" : <DeliveryPill product={p} />}
                       </span>
                     </td>
                     <td className={`${td} text-right text-ink-soft tabular-nums`}>

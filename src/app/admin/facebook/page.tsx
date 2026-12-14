@@ -138,7 +138,7 @@ function PostInfo({ post: p, look, toCheck, notice, q }: { post: DashboardPost; 
                 <Link href={`/admin/facebook/${p.id}`} className="font-semibold text-forest hover:underline">
                   Избери го от сайта
                 </Link>{" "}
-                и отворените поръчки от поста ще вземат наличност и цена от него.
+                и отворените поръчки от поста ще вземат името и цената му.
               </p>
             )}
           </div>
@@ -285,7 +285,6 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
   const doing = [
     { label: "Събира сам", on: state ? state.auto.enabled : null },
     { label: "Добавя в поръчки сам", on: orderSettings.auto },
-    { label: "Добавя и без наличност", on: orderSettings.overStock },
     { label: "Пише при „Готова за взимане“", on: orderSettings.notify },
     { label: "Отговаря под коментара", on: reply.enabled },
     { label: "Публикува новите продукти", on: shareSettings.auto },
@@ -394,7 +393,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
           {/* Comments a person should look at */}
           <Panel className="min-w-0">
             <Head step={1} title="Провери коментарите" count={data.review.length} what="Прочети какво е написал човекът. Ако е поръчка, избери бройката и натисни „Добави към поръчката“. Ако не е, натисни „Не е поръчка“.">
-              <p>Тук идват само коментарите, които ботът не е сложил сам в поръчка: без ясна бройка, без избран цвят или размер, над наличността, или които не приличат на поръчка.</p>
+              <p>Тук идват само коментарите, които ботът не е сложил сам в поръчка: без ясна бройка, без избран цвят или размер, или които не приличат на поръчка.</p>
               <p>Добавеният коментар влиза в поръчката на човека (една поръчка на човек). Отметнатият изчезва оттук и не се брои никъде.</p>
             </Head>
           {data.review.length === 0 ? (
@@ -415,7 +414,6 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                     hasProduct: r.post.hasProduct,
                     colors: r.colors,
                     picked: r.picked,
-                    stock: r.stock,
                     why: r.why,
                     unclear: r.unclear,
                     when: formatDate(r.claim.createdAt),
@@ -436,7 +434,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
               what="Това са бройките, които хората са поискали и още не си поръчал. Поръчай ги от доставчика и натисни „Поръчах“ при продукта. Ако вече ги имаш в магазина, натисни „В магазина са“."
             >
               <p>„За поръчка“ чакат да ги поръчаш от доставчика, по реда на коментарите. След „Поръчах“ минават в стъпка 3 и броенето за продукта започва отначало.</p>
-              <p>„На път“ са поръчани и чакат да пристигнат. „В магазина“ са за поръчки, които още не са взети. „Чакат проверка“ са коментари от стъпка 1, които още не са в поръчка. „В сайта“ е наличността в магазина.</p>
+              <p>„На път“ са поръчани и чакат да пристигнат. „В магазина“ са за поръчки, които още не са взети. „Чакат проверка“ са коментари от стъпка 1, които още не са в поръчка.</p>
               <p>„В магазина са“ отбелязва, че бройките вече са тук, без да ги поръчваш.</p>
             </Head>
           {data.demand.length === 0 ? (
@@ -459,17 +457,16 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                       поръчките с този продукт
                     </Link>
                   </p>
-                  <dl className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
+                  <dl className="mt-2 grid grid-cols-2 gap-2 text-center text-xs">
                     {[
                       { label: "За поръчка", value: d.toOrder, strong: d.toOrder > 0, note: d.toOrder > 0 ? plural(d.people, "поръчка", "поръчки") : "поръчано" },
                       { label: "На път", value: d.onTheWay },
                       { label: "В магазина", value: d.inShop },
                       { label: "Чакат проверка", value: d.review },
-                      { label: "В сайта", value: d.stock },
                     ].map((s) => (
                       <div key={s.label} className={`rounded-xl px-1.5 py-2 ${s.strong ? "bg-paper shadow-soft" : "bg-sand/60"}`}>
                         <dt className="text-ink-soft">{s.label}</dt>
-                        <dd className={`mt-0.5 tabular-nums ${s.strong ? "text-lg font-bold" : "font-semibold"}`}>{s.value == null || s.value === 0 ? "—" : `${s.value} бр`}</dd>
+                        <dd className={`mt-0.5 tabular-nums ${s.strong ? "text-lg font-bold" : "font-semibold"}`}>{s.value === 0 ? "—" : `${s.value} бр`}</dd>
                         {s.note && <dd className="text-[0.7rem] text-ink-soft">{s.note}</dd>}
                       </div>
                     ))}
@@ -491,7 +488,6 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                     <th className={`${th} text-right`}>На път</th>
                     <th className={`${th} text-right`}>В магазина</th>
                     <th className={`${th} text-right`}>Чакат проверка</th>
-                    <th className={`${th} text-right`}>В сайта</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
@@ -528,7 +524,6 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
                       <td className={`${td} text-right tabular-nums ${d.onTheWay > 0 ? "" : "text-ink-soft"}`}>{d.onTheWay > 0 ? `${d.onTheWay} бр` : "—"}</td>
                       <td className={`${td} text-right tabular-nums ${d.inShop > 0 ? "font-semibold text-[#0f3d26]" : "text-ink-soft"}`}>{d.inShop > 0 ? `${d.inShop} бр` : "—"}</td>
                       <td className={`${td} text-right tabular-nums ${d.review > 0 ? "font-semibold" : "text-ink-soft"}`}>{d.review > 0 ? `${d.review} бр` : "—"}</td>
-                      <td className={`${td} text-right tabular-nums`}>{d.stock == null ? <span className="text-ink-soft">—</span> : `${d.stock} бр`}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -612,7 +607,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
               title="Постове, които ботът чете"
               what="Всеки ред е един пост от групата. Натисни името му, за да видиш коментарите под него. Оцветените редове чакат теб."
             >
-              <p>Пост с продукт от сайта взима името, цената и наличността от сайта.</p>
+              <p>Пост с продукт от сайта взима името и цената от сайта.</p>
               <p>Пост без продукт от сайта прави поръчките със заглавието си като име на продукта и с цената, написана в него. С „Промени име и цена“ ги поправяш тук.</p>
               <p>„Спрян“ пост вече не се чете. Ботът следи един пост 14 дни.</p>
               <p>
@@ -866,7 +861,7 @@ async function AdminFacebook({ searchParams }: Pick<PageProps<"/admin/facebook">
       {/* Always on the page, also when another tab is shown: the extension connects to the site through its card here. */}
       <div className={tab === "settings" ? "" : "hidden"}>
       <FbSwitches
-        values={{ orders: orderSettings.auto, overStock: orderSettings.overStock, notify: orderSettings.notify, reply: reply.enabled, share: shareSettings.auto }}
+        values={{ orders: orderSettings.auto, notify: orderSettings.notify, reply: reply.enabled, share: shareSettings.auto }}
         collecting={state ? { on: state.auto.enabled, detail: `През ${state.auto.min}–${state.auto.max} мин, ${state.auto.from}–${state.auto.to} ч` } : null}
       />
       {/* The long form on its own beside the three short cards, so none of them stretches across an empty screen. */}

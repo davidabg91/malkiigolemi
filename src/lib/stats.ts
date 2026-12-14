@@ -81,7 +81,7 @@ export async function getStats(periodId: PeriodId) {
       .innerJoin(orders, eq(orderItems.orderId, orders.id))
       .where(and(ne(orders.status, "cancelled"), period.days ? gte(orders.createdAt, new Date(from)) : undefined)),
     db
-      .select({ id: products.id, name: products.name, unit: products.unit, price: products.price, stock: products.stock, active: products.active, categoryId: products.categoryId })
+      .select({ id: products.id, name: products.name, unit: products.unit, price: products.price, active: products.active, categoryId: products.categoryId })
       .from(products),
     db.select({ id: categories.id, name: categories.name, parentId: categories.parentId }).from(categories),
     db.select({ createdAt: users.createdAt, role: users.role }).from(users),
@@ -107,9 +107,7 @@ export async function getStats(periodId: PeriodId) {
   const newUsers = customers.filter((u) => u.createdAt.getTime() >= from).length;
   const newUsersBefore = period.days ? customers.filter((u) => u.createdAt.getTime() >= prevFrom && u.createdAt.getTime() < from).length : null;
 
-  // The span the period really covers, for "per day" maths (a brand-new shop has no 12 months of history).
   const firstOrder = orderRows.reduce((min, o) => Math.min(min, o.createdAt.getTime()), now);
-  const spanDays = Math.max(1, period.days ?? Math.ceil((now - firstOrder) / DAY));
 
   // ── revenue over time
   const monthly = !period.days || period.days > 90;
@@ -164,22 +162,9 @@ export async function getStats(periodId: PeriodId) {
   const topByRevenue = top(sold, (v) => v.revenue, 10).map(productRow("revenue"));
   const categoriesByRevenue: Ranked[] = top(byCategory, (v) => v.revenue, 8).map(([key, v]) => ({ key, label: v.label, value: v.revenue, sub: `${v.qty} бр` }));
 
-  // ── stock
+  // ── products nobody ordered, the longest in the shop first
   const active = productRows.filter((p) => p.active);
-  const runningOut = active
-    .map((p) => {
-      const qty = soldQtyById.get(p.id) ?? 0;
-      const perDay = qty / spanDays;
-      return { id: p.id, name: `${p.name} ${p.unit}`.trim(), stock: p.stock, soldQty: qty, daysLeft: perDay > 0 ? p.stock / perDay : Infinity };
-    })
-    .filter((p) => p.soldQty > 0 && p.daysLeft <= 30)
-    .sort((a, b) => a.daysLeft - b.daysLeft)
-    .slice(0, 8);
-  const unsold = active.filter((p) => p.stock > 0 && !soldQtyById.has(p.id));
-  const deadStock = unsold
-    .map((p) => ({ id: p.id, name: `${p.name} ${p.unit}`.trim(), stock: p.stock, value: p.stock * p.price }))
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 8);
+  const unsold = active.filter((p) => !soldQtyById.has(p.id)).sort((a, b) => a.id - b.id);
 
   // ── customers
   const lifetimeOf = new Map(lifetime.map((l) => [l.email, l.n]));
@@ -252,12 +237,9 @@ export async function getStats(periodId: PeriodId) {
     topByQty,
     topByRevenue,
     categoriesByRevenue,
-    stock: {
-      runningOut,
-      deadStock,
-      unsoldCount: unsold.length,
-      unsoldValue: unsold.reduce((s, p) => s + p.stock * p.price, 0),
-      outOfStock: active.filter((p) => p.stock === 0).length,
+    unsold: {
+      products: unsold.slice(0, 8).map((p) => ({ id: p.id, name: `${p.name} ${p.unit}`.trim(), price: p.price })),
+      count: unsold.length,
       activeProducts: active.length,
     },
     customers: {

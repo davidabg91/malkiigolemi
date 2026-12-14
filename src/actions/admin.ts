@@ -18,7 +18,6 @@ import { CATEGORY_ICON_NAMES } from "@/lib/icons";
 import { isTileImage, TILE_AUTO, TILE_PRESETS } from "@/lib/tile-art";
 import { setActiveCouriersConfig } from "@/lib/couriers-server";
 import { changeOrderStatus, changeOrdersStatus } from "@/lib/order-status";
-import { notifyRestocked } from "@/lib/stock-alerts";
 import { COURIERS, isCourierId, type CourierId } from "@/lib/couriers";
 import { freeDeliveryCouriers, storeFreeDelivery } from "@/lib/free-delivery";
 import { AVAILABILITY, availabilityOf } from "@/lib/availability";
@@ -69,12 +68,11 @@ const productSchema = z.object({
   oldPrice: money,
   bulkMinQty: optionalInt,
   bulkPrice: money,
-  stock: optionalInt,
   origin: z.string().refine((v) => v === "" || v in ORIGIN_LABELS, "Невалиден произход."),
   pack: z.string().refine((v) => v in PACKS, "Невалидна опаковка."),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Невалиден цвят."),
   deliveryTime: z.string().trim().max(MAX_DELIVERY_TIME_LENGTH, "Най-много 60 знака."),
-  // A form without the field (an older page still open) means "on hand" or, with a time typed, "delivery".
+  // A form without the field (an older page still open) means "sent at once" or, with a time typed, "delivery".
   availability: z.string().refine((v) => v === "" || (AVAILABILITY as readonly string[]).includes(v), "Невалиден статус."),
   // Empty = delivery at the usual prices; otherwise the couriers the product ships free with, comma-separated.
   freeDelivery: z.string().refine((v) => v === "" || v.split(",").every(isCourierId), "Невалиден куриер."),
@@ -92,7 +90,7 @@ async function nextSku() {
   return String(n);
 }
 
-/** The product form's colours with their quantities (JSON in a hidden field), tidied; anything unreadable counts as none. */
+/** The product form's colours with their prices (JSON in a hidden field), tidied; anything unreadable counts as none. */
 function readColors(raw: FormDataEntryValue | null) {
   try {
     return cleanColorChoices(JSON.parse(String(raw ?? "[]")));
@@ -216,10 +214,8 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
     oldPrice: d.oldPrice,
     bulkMinQty: d.bulkMinQty,
     bulkPrice: d.bulkPrice,
-    // With colours the product has as many as its colours together.
-    stock: colours.length > 0 ? colours.reduce((sum, c) => sum + c.stock, 0) : (d.stock ?? 0),
     availability,
-    // On hand needs no time; for goods on their way it is when they are expected, if the admin wrote it.
+    // Sent at once needs no time; for goods on their way it is when they are expected, if the admin wrote it.
     deliveryTime: availability === "available" ? null : d.deliveryTime || null,
     freeDelivery: storeFreeDelivery(d.freeDelivery.split(",")),
     // A street address only with a courier that delivers to one.
@@ -228,7 +224,6 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
     pack: d.pack,
     color: d.color,
     colorOptions: colours.map((c) => c.name),
-    colorStock: colours.map((c) => c.stock),
     // A colour priced like the product has no price of its own.
     colorPrices: colours.map((c) => (c.price && c.price !== d.price ? c.price : null)),
     image,
@@ -239,8 +234,6 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
 
   if (id) {
     await db.update(products).set(values).where(eq(products.id, id));
-    // Back in stock: tell everyone who asked to be notified.
-    if (current && current.stock <= 0 && values.stock > 0 && values.active) await notifyRestocked([id]);
   } else {
     const slug = `${slugify(`${d.name} ${brandName ?? ""}`)}-${slugify(d.sku) || Date.now()}`;
     const [created] = await db.insert(products).values({ ...values, slug }).returning({ id: products.id });

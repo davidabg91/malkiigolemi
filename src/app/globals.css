@@ -85,7 +85,7 @@
 }
 
 /*
- * The dot of "Налично" and "Очаква се" (see StockPill): a soft halo in the dot's own colour.
+ * The dot of "Изпращаме до 24 часа" and "Очаква се" (see DeliveryPill): a soft halo in the dot's own colour.
  * `glow-pulse` adds a ring that spreads out of it, and is for the one large pill on a product's page only.
  * On product cards the ring ran on every dot at once (62 on the home page), each one a layer of its own
  * for the browser to redraw sixty times a second, and that made the carousels stutter on phones: 72 frames

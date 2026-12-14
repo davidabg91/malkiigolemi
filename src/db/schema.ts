@@ -73,7 +73,7 @@ export const products = sqliteTable(
     color: text("color").notNull().default("#1F5C3F"),
     /** Colours the product is sold in, by name; when there are any the customer picks one. Empty = no choice. */
     colorOptions: text("color_options", { mode: "json" }).$type<string[]>().notNull().default([]),
-    /** How many there are of each colour, in the order of `colorOptions`; `stock` is then their sum (see lib/stock.ts). */
+    /** Not used: the shop stopped counting its goods on 2026-12-14. The numbers from then stay in the database. */
     colorStock: text("color_stock", { mode: "json" }).$type<number[]>().notNull().default([]),
     /**
      * A colour's (or size's) own regular price in cents, in the order of `colorOptions`; null, or no entry,
@@ -83,8 +83,8 @@ export const products = sqliteTable(
     /** How long delivery takes when it is longer than usual ("7–10 работни дни"), e.g. goods ordered in for the customer. Null = the usual. */
     deliveryTime: text("delivery_time"),
     /**
-     * What the customer is told about getting it (see lib/availability.ts): on hand, ordered in with the
-     * delivery time above, or on its way to the shop. Information only: ordering still goes by `stock`.
+     * What the customer is told about getting it (see lib/availability.ts): sent at once, ordered in
+     * with the delivery time above, or on its way to the shop. Information only: every product on sale can be ordered.
      */
     availability: text("availability", { enum: ["available", "delivery", "expected"] }).notNull().default("available"),
     /**
@@ -97,6 +97,7 @@ export const products = sqliteTable(
     /** How many times the product's page was opened by visitors (admins and bots are not counted). Shown to admins only. */
     views: integer("views").notNull().default(0),
     origin: text("origin"),
+    /** Not used, like `colorStock`. */
     stock: integer("stock").notNull().default(100),
     isNew: integer("is_new", { mode: "boolean" }).notNull().default(false),
     isFeatured: integer("is_featured", { mode: "boolean" }).notNull().default(false),
@@ -376,7 +377,7 @@ export const fbPosts = sqliteTable("fb_posts", {
   productId: integer("product_id").references(() => products.id, { onDelete: "set null" }),
   /** Product name at import time, so the post still reads right if the product is later deleted. */
   productName: text("product_name").notNull(),
-  /** Price in cents for a product typed in by hand (productId is then null); such items take no stock. */
+  /** Price in cents for a product typed in by hand (productId is then null). */
   price: integer("price"),
   /**
    * The variants of a product typed in by hand ("Цветно", "Универсален"), which a comment chooses from the way
@@ -635,7 +636,7 @@ export const reviews = sqliteTable(
   (t) => [uniqueIndex("reviews_product_user_idx").on(t.productId, t.userId)],
 );
 
-/** "Уведоми ме, когато е наличен". notifiedAt is set once the e-mail has gone out. */
+/** Not used since the shop stopped counting its goods (2026-12-14): who had asked to be told when a product is back. */
 export const stockAlerts = sqliteTable(
   "stock_alerts",
   {

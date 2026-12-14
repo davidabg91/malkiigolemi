@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useState, useTransition, type FormEvent } from "react";
 import { placeOrder, quoteDelivery } from "@/actions/checkout";
 import { ProductVisual } from "@/components/product/PackShot";
-import { StockPill } from "@/components/product/StockPill";
+import { DeliveryPill } from "@/components/product/DeliveryPill";
 import { StoreLocation } from "@/components/StoreLocation";
 import { CourierOfficePicker } from "./CourierOfficePicker";
 import { DeliveryOptions } from "./DeliveryOptions";
@@ -479,7 +479,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
                 <span className="line-clamp-2 font-medium">{i.name}</span>
                 <span className="text-ink-soft">{[i.unit, i.chosenColor].filter(Boolean).join(" · ")}</span>
                 <span className="mt-0.5 flex">
-                  <StockPill product={i} notable />
+                  <DeliveryPill product={i} />
                 </span>
               </span>
               <span className="text-sm font-semibold tabular-nums">{formatPrice(unitPriceFor(i, perProduct.get(i.id) ?? i.qty, i.chosenColor) * i.qty)}</span>

@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, lt, or, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { fbShares, products, settings, type FbShare } from "@/db/schema";
-import { stockState } from "./availability";
+import { deliveryState } from "./availability";
 import { formatPrice } from "./format";
 import { pricedColumns } from "./pricing";
 import { choiceWord, colorChoices, ownColorPrice } from "./product-colors";
@@ -99,11 +99,9 @@ const shareColumns = {
   active: products.active,
   ...pricedColumns,
   colorOptions: products.colorOptions,
-  colorStock: products.colorStock,
   colorPrices: products.colorPrices,
   availability: products.availability,
   deliveryTime: products.deliveryTime,
-  stock: products.stock,
 };
 
 type ShareProduct = {
@@ -117,11 +115,9 @@ type ShareProduct = {
   bulkPrice: number | null;
   promoPercent: number | null;
   colorOptions: string[];
-  colorStock: number[];
   colorPrices: (number | null)[];
   availability: string;
   deliveryTime: string | null;
-  stock: number;
 };
 
 export async function shareProduct(id: number) {
@@ -147,9 +143,7 @@ export function shareText(p: ShareProduct) {
   const facts: string[] = [];
   if (p.unit.trim()) facts.push(`Разфасовка: ${p.unit.trim()}`);
   const priced = { ...p, colors: p.colorOptions };
-  const choices = colorChoices({ colors: p.colorOptions, colorStock: p.colorStock, colorPrices: p.colorPrices });
-  // The colours there are some of; all of them when none is counted (goods ordered in for the customer).
-  const offered = choices.some((c) => c.stock > 0) ? choices.filter((c) => c.stock > 0) : choices;
+  const offered = colorChoices({ colors: p.colorOptions, colorPrices: p.colorPrices });
   const own = offered.map((c) => ({ name: c.name, price: ownColorPrice(priced, c.name) }));
   facts.push(`Цена: ${money(p.price)}${p.oldPrice && p.oldPrice > p.price ? ` (вместо ${money(p.oldPrice)})` : ""}`);
   if (p.bulkMinQty && p.bulkPrice && p.bulkPrice < p.price) facts.push(`При ${p.bulkMinQty} или повече бр.: ${money(p.bulkPrice)} за брой`);
@@ -162,7 +156,7 @@ export function shareText(p: ShareProduct) {
       facts.push(`${word}: ${offered.map((c) => c.name).join(", ")}`);
     }
   }
-  const state = stockState(p);
+  const state = deliveryState(p);
   if (state.kind === "delivery" || state.kind === "expected") facts.push(state.label);
   parts.push(facts.join("\n"));
 

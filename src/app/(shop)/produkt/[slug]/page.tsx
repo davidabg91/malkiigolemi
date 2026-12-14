@@ -14,10 +14,10 @@ import { RecentlyViewed } from "@/components/product/Recent";
 import { ShareButton } from "@/components/ShareButton";
 import { Reviews } from "@/components/product/Reviews";
 import { ratingLabel, Stars } from "@/components/product/Stars";
-import { StockPill } from "@/components/product/StockPill";
+import { DeliveryPill } from "@/components/product/DeliveryPill";
 import { Breadcrumbs, SectionHeading } from "@/components/ui";
 import { getSession } from "@/lib/auth";
-import { stockState } from "@/lib/availability";
+import { deliveryState } from "@/lib/availability";
 import { FREE_DELIVERY_CARD, freeDeliveriesOf, freeDeliveryLine, freeDeliveryNames, freeDeliveryWhere, freeDeliveryWith } from "@/lib/free-delivery";
 import { priceRange } from "@/lib/product-colors";
 import { getProduct } from "@/lib/queries";
@@ -55,7 +55,7 @@ async function Content({ params }: Pick<Props, "params">) {
   const { product, category, parent, related } = data;
   const { description, ...cardData } = product;
   const root = parent ?? category;
-  const state = stockState(product);
+  const state = deliveryState(product);
   const free = freeDeliveriesOf(product);
 
   const crumbs = [
@@ -174,16 +174,15 @@ async function Content({ params }: Pick<Props, "params">) {
               </div>
             </ColorChoiceProvider>
             <p className="mt-4 flex">
-              <StockPill product={product} large>
-                {state.kind === "available" && "Налично — изпращаме до 24 часа"}
+              <DeliveryPill product={product} large>
+                {state.kind === "available" && "Изпращаме до 24 часа"}
                 {state.kind === "delivery" && (
                   <>
                     Срок за доставка: <strong className="font-bold">{product.deliveryTime}</strong>
                   </>
                 )}
-                {state.kind === "expected" && (product.stock > 0 ? `${state.label} — може да се поръча отсега` : state.label)}
-                {state.kind === "soldout" && state.label}
-              </StockPill>
+                {state.kind === "expected" && `${state.label} — може да се поръча отсега`}
+              </DeliveryPill>
             </p>
 
             {free.length > 0 && (

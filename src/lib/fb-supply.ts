@@ -1,13 +1,12 @@
 import "server-only";
 import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { type OrderItem, orderItems, orders, products, supplierOrders } from "@/db/schema";
-import { moveStock } from "./stock";
+import { type OrderItem, orderItems, orders, supplierOrders } from "@/db/schema";
 
 /**
  * Where the goods of the orders gathered in the Facebook group are. Each order line is in one of three states:
  * waiting to be ordered from the supplier, ordered ("Поръчах", `supplierOrderId`) and on its way, or in the shop
- * (`arrivedAt`: taken from the shelf when the comment came in, or arrived with its supplier order). An order
+ * (`arrivedAt`: arrived with its supplier order, or marked by the admin). An order
  * becomes "Готова за взимане" by itself once everything in it is in the shop; one with only part of it there waits
  * for the rest, and the admin may split the arrived part off (lib/fb-orders.ts, `splitArrivedPart`).
  */
@@ -138,15 +137,6 @@ async function movePieces(tx: Tx, line: OrderItem, n: number, set: { arrivedAt?:
   await tx.insert(orderItems).values({ ...copy, qty: n, ...set });
 }
 
-/** How many of a product (of its colour) the site still has. */
-export async function stockLeft(tx: Db, productId: number, color: string | null) {
-  const [p] = await tx.select({ stock: products.stock, colorOptions: products.colorOptions, colorStock: products.colorStock }).from(products).where(eq(products.id, productId)).limit(1);
-  if (!p) return 0;
-  if (p.colorOptions.length === 0) return Math.max(0, p.stock);
-  const index = color ? p.colorOptions.indexOf(color) : -1;
-  return index < 0 ? 0 : Math.max(0, Math.min(p.stock, Number(p.colorStock[index] ?? 0)));
-}
-
 /** Supplier orders of these goods still on their way, oldest first, with how many of their pieces no order line has yet. */
 async function openSupplierOrders(tx: Db, g: Goods) {
   const list = await tx
@@ -203,7 +193,7 @@ async function completeOrders(tx: Tx, ids: Iterable<number>) {
   return [...byOrder].filter(([, all]) => all).map(([id]) => id);
 }
 
-export type SupplyResult = { pieces: number; complete: number[]; partial: number; spare?: number; backToWaiting?: number; toStock?: number };
+export type SupplyResult = { pieces: number; complete: number[]; partial: number; spare?: number; backToWaiting?: number; extra?: number };
 
 /**
  * "Поръчах": `qty` of the goods were ordered from the supplier. The pieces waiting for them in open orders, first
@@ -282,7 +272,7 @@ export async function goodsInShop(g: Goods, qty: number): Promise<SupplyResult> 
 
 /**
  * "Пристигна": a supplier order came, `received` pieces of it. They go to its order lines, first asked first; lines
- * it does not cover go back to waiting to be ordered, and pieces nobody asked for go to the site's stock.
+ * it does not cover go back to waiting to be ordered, and pieces nobody asked for are only counted (`extra`).
  */
 export async function receiveSupplierOrder(id: number, received: number): Promise<SupplyResult | null> {
   return db.transaction(async (tx) => {
@@ -320,10 +310,8 @@ export async function receiveSupplierOrder(id: number, received: number): Promis
         left = 0;
       }
     }
-    // More came than the orders took: the rest is for sale on the site.
-    const toStock = so.productId != null && left > 0 && (await moveStock(tx, so.productId, left, so.color)) !== null ? left : 0;
     await tx.update(supplierOrders).set({ received, arrivedAt: now }).where(eq(supplierOrders.id, id));
-    return { pieces, backToWaiting, toStock, ...(await outcome(tx, touched)) };
+    return { pieces, backToWaiting, extra: left, ...(await outcome(tx, touched)) };
   });
 }
 

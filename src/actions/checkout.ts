@@ -1,7 +1,6 @@
 "use server";
 
 import { and, eq, getTableColumns, inArray } from "drizzle-orm";
-import { updateTag } from "next/cache";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { z } from "zod";
@@ -9,18 +8,17 @@ import { db } from "@/db";
 import { orderItems, orders, products, users } from "@/db/schema";
 import { recordOrder, visitorOf } from "@/lib/analytics";
 import { getSession } from "@/lib/auth";
-import { currentPushDeviceId, notifyAdmins } from "@/lib/push";
+import { currentPushDeviceId } from "@/lib/push";
 import { formatPrice, unitPriceFor } from "@/lib/format";
 import { sendOrderPlaced } from "@/lib/order-mail";
 import { orderNumber } from "@/lib/orders";
 import { getLoyaltySettings, pointsBalance, redeemable, syncOrderPoints } from "@/lib/loyalty";
 import { freeDeliveryColumns, pricedColumns } from "@/lib/pricing";
 import { freeOffers } from "@/lib/free-delivery";
-import { choiceTitle, choiceWord, colorChoices, matchColor } from "@/lib/product-colors";
+import { choiceWord, matchColor } from "@/lib/product-colors";
 import { deliveryNote } from "@/lib/availability";
-import { takeStock } from "@/lib/stock";
 import { getAvailableCities, savedOffice } from "@/lib/courier-offices";
-import { CATALOG_TAG, sellable } from "@/lib/queries";
+import { sellable } from "@/lib/queries";
 import { quoteShipping } from "@/lib/delivery-quote";
 import { DELIVERY_METHODS, STORE } from "@/lib/site";
 import { createCheckout, stripeConfigured } from "@/lib/stripe";
@@ -137,12 +135,6 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
   if (rows.length !== qtyById.size) {
     return { ok: false, error: "Някои продукти вече не се предлагат. Обнови количката и опитай отново." };
   }
-  for (const p of rows) {
-    if (p.stock < qtyById.get(p.id)!) {
-      return { ok: false, error: `Няма достатъчна наличност от „${p.name}“ (остават ${p.stock} бр).` };
-    }
-  }
-
   // One line per product, or per colour of it for a product sold in several. The price for quantity counts
   // all colours of the product together.
   const lines: { productId: number; name: string; sku: string; qty: number; price: number; color: string | null; deliveryTime: string | null }[] = [];
@@ -154,7 +146,6 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
       lines.push({ productId: p.id, name, sku: p.sku, qty: qtyById.get(p.id)!, price, color: null, deliveryTime });
       continue;
     }
-    const choices = colorChoices({ colors: p.colorOptions, colorStock: p.colorStock });
     const qtyByColor = new Map<string, number>();
     for (const i of data.items) {
       if (i.id !== p.id) continue;
@@ -165,17 +156,6 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
       qtyByColor.set(color, (qtyByColor.get(color) ?? 0) + i.qty);
     }
     for (const [color, qty] of qtyByColor) {
-      // Each colour has its own quantity; a colour that ran out cannot be ordered.
-      const left = choices.find((c) => c.name === color)?.stock ?? 0;
-      if (left < qty) {
-        return {
-          ok: false,
-          error:
-            left === 0
-              ? `${choiceTitle(p.colorOptions)} „${color}“ на „${p.name}“ е изчерпан. Избери друг ${choiceWord(p.colorOptions)} или го махни от количката.`
-              : `От „${p.name}“ — ${choiceWord(p.colorOptions)} „${color}“ — остават само ${left} бр.`,
-        };
-      }
       // A colour with a price of its own costs that, whatever the product's price for quantity is.
       lines.push({ productId: p.id, name, sku: p.sku, qty, price: unitPriceFor(p, qtyById.get(p.id)!, color), color, deliveryTime });
     }
@@ -191,8 +171,6 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
   const pushDeviceId = await currentPushDeviceId();
   const number = orderNumber();
 
-  let soldOut = false;
-  const soldOutNames: string[] = [];
   let orderId = 0;
   try {
     await db.transaction(async (tx) => {
@@ -231,20 +209,8 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
       await tx.insert(orderItems).values(lines.map((l) => ({ ...l, orderId: order.id })));
       // Writes the "used points" line in the customer's history.
       if (pointsUsed > 0) await syncOrderPoints(tx, order.id);
-      for (const l of lines) {
-        // Guarded inside the update itself, so two simultaneous orders cannot oversell (see lib/stock.ts).
-        const left = await takeStock(tx, rows.find((p) => p.id === l.productId)!, l.qty, l.color);
-        if (left === null) throw new Error("OUT_OF_STOCK");
-        if (left === 0) {
-          soldOut = true;
-          if (!soldOutNames.includes(l.name)) soldOutNames.push(l.name);
-        }
-      }
     });
   } catch (e) {
-    if (e instanceof Error && e.message === "OUT_OF_STOCK") {
-      return { ok: false, error: "Наличността току-що се промени. Обнови количката и опитай отново." };
-    }
     console.error("placeOrder failed", e);
     return { ok: false, error: "Възникна грешка при записване на поръчката. Опитай отново." };
   }
@@ -269,10 +235,6 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
       })
       .where(eq(users.id, session.uid))
       .catch(() => {});
-  }
-  if (soldOut) {
-    updateTag(CATALOG_TAG);
-    after(() => notifyAdmins("soldOut", { title: "Изчерпан продукт", body: soldOutNames.join(", ").slice(0, 160), url: "/admin/produkti?stock=low", tag: "sold-out" }));
   }
   // For the visitor statistics: this visit ended in an order.
   const visitor = session?.role === "admin" ? null : visitorOf(await headers());
