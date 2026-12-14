@@ -397,7 +397,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                           ? `Съобщението не беше изпратено: ${FB_MESSAGE_ERRORS[fbMessageError(message.error).code] ?? `нещо не се получи (${message.error})`}${
                               fbMessageError(message.error).detail ? ` [${fbMessageError(message.error).detail}]` : ""
                             }`
-                          : "Съобщението чака разширението. То го изпраща, щом Chrome с разширението е отворен (до няколко минути)."}
+                          : "Съобщението чака разширението. То го изпраща, щом Chrome с разширението е отворен (обикновено до минута-две)."}
                     </p>
                   ) : (
                     <p className="mt-3 rounded-2xl bg-sand px-4 py-3 text-sm text-ink-soft">
