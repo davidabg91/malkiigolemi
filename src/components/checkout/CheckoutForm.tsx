@@ -14,7 +14,8 @@ import { DeliveryOptions } from "./DeliveryOptions";
 import { PaymentBrands } from "./PaymentBrands";
 import { btn } from "@/components/ui";
 import { formatPrice, unitPriceFor } from "@/lib/format";
-import { DELIVERY_METHODS, FREE_BOXNOW_FROM, shippingFor, STORE, type DeliveryId } from "@/lib/site";
+import { DELIVERY_METHODS, shippingFor, shipsFreeByTotal, STORE, type DeliveryId } from "@/lib/site";
+import { FreeShippingProgress } from "@/components/checkout/FreeShippingProgress";
 import { liveCartData } from "@/actions/cart";
 import { cartTotals, lineKey, productQty, useCart, useFreshCartPrices, useHydrated } from "@/lib/store";
 import { getCouriersForDelivery, type CourierId, type CourierOffice } from "@/lib/couriers";
@@ -174,6 +175,8 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
   const freeNow = shipsFree(offers, delivery, courier, effectivePayment);
   /** The free offer the chosen delivery and courier would get with a card payment. */
   const freeByCard = offers.find((o) => shipsFree([o], delivery, courier, "card")) ?? null;
+  /** Free because the order reaches the shop's sum and is paid by card (office or locker, any courier). */
+  const freeByTotal = !freeNow && shipsFreeByTotal(delivery, subtotal, effectivePayment);
   const flatShipping = shippingFor(delivery, subtotal, courier, offers, effectivePayment);
   const method = DELIVERY_METHODS.find((d) => d.id === delivery)!;
   const pickup = delivery === "store";
@@ -198,7 +201,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
   // Econt prices each parcel itself: ask for the price of this one once the office (or the settlement) is known.
   const [quote, setQuote] = useState<{ key: string; shipping: number } | null>(null);
   const toOfficeNow = delivery === "office" || delivery === "box";
-  const quoteTarget = courier !== "econt" || pickup || freeNow ? "" : toOfficeNow ? (selectedOffice?.courier === "econt" ? selectedOffice.code : "") : city.trim().length >= 2 ? city.trim() : "";
+  const quoteTarget = courier !== "econt" || pickup || freeNow || freeByTotal ? "" : toOfficeNow ? (selectedOffice?.courier === "econt" ? selectedOffice.code : "") : city.trim().length >= 2 ? city.trim() : "";
   const quoteKey = quoteTarget ? [delivery, quoteTarget, effectivePayment, subtotal].join("|") : "";
   useEffect(() => {
     if (!quoteKey || !hydrated || subtotal === 0) return;
@@ -316,6 +319,24 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
               priceFor={(id) => (id === delivery ? shipping : shippingFor(id, subtotal, courierFor(id), offers, id === "box" ? "card" : payment))}
             />
           </div>
+          {(delivery === "office" || delivery === "box") && !freeNow && offers.length === 0 && (
+            <FreeShippingProgress
+              subtotal={subtotal}
+              className="mt-4"
+              note={
+                effectivePayment === "card" ? undefined : (
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <span className="min-w-0 flex-1 basis-56">
+                      Поръчката е над 25 €: с <strong className="font-bold">плащане с карта</strong> доставката е безплатна. С наложен платеж се плаща.
+                    </span>
+                    <button type="button" onClick={() => setPayment("card")} className="rounded-full bg-[#15803d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#126c33]">
+                      Плати с карта
+                    </button>
+                  </span>
+                )
+              }
+            />
+          )}
           {!pickup &&
             (freeNow ? (
               <p role="status" className="mt-4 flex items-start gap-2.5 rounded-2xl bg-[#e4f6ea] px-4 py-3 text-sm font-medium text-[#14693a]">
@@ -450,7 +471,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
                   : "Плащаш сигурно с дебитна или кредитна карта."
               }
             >
-              {freeByCard && <span className="mt-1 block text-sm font-semibold text-[#14693a]">С карта доставката е безплатна.</span>}
+              {(freeByCard || shipsFreeByTotal(delivery, subtotal, "card")) && <span className="mt-1 block text-sm font-semibold text-[#14693a]">С карта доставката е безплатна.</span>}
               <PaymentBrands className="mt-3" />
             </PaymentOption>
           </div>
@@ -510,7 +531,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
                 С плащане с карта доставката е безплатна.
               </dd>
             )}
-            {courier === "econt" && !pickup && !freeNow && (exactShipping != null || !quoteTarget) && (
+            {courier === "econt" && !pickup && !freeNow && !freeByTotal && (exactShipping != null || !quoteTarget) && (
               <dd className="mt-0.5 w-full text-xs text-ink-soft" role="status">
                 {exactShipping != null
                   ? `Точна цена от Еконт за тази пратка${effectivePayment === "cod" ? ", с таксата за наложен платеж" : ""}.`
@@ -519,9 +540,9 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
                     : "Точната цена от Еконт се показва след избор на населено място."}
               </dd>
             )}
-            {delivery === "box" && courier === "boxnow" && subtotal < FREE_BOXNOW_FROM && !freeNow && (
-              <dd className="mt-0.5 w-full text-xs font-medium text-forest" role="status">
-                Още {formatPrice(FREE_BOXNOW_FROM - subtotal)} до безплатна доставка с BoxNow.
+            {freeByTotal && (
+              <dd className="mt-0.5 w-full text-xs font-medium text-[#14693a]" role="status">
+                Безплатна за поръчка над 25 € с плащане с карта.
               </dd>
             )}
           </div>

@@ -56,14 +56,14 @@ export const DELIVERY_METHODS = [
   {
     id: "box",
     label: "До автомат",
-    hint: "С BoxNow безплатно над 40 € · иначе като до офис",
+    hint: "Денонощни автомати · безплатно над 25 € с карта",
     price: 0,
     addressLabel: "Автомат (име или адрес)",
   },
   {
     id: "office",
     label: "До офис на куриер",
-    hint: "Еконт или Спиди, 1–2 работни дни",
+    hint: "1–2 работни дни · безплатно над 25 € с карта",
     price: 350,
     addressLabel: "Офис на куриер",
   },
@@ -94,20 +94,28 @@ export const STORE = {
 
 export type DeliveryId = (typeof DELIVERY_METHODS)[number]["id"];
 
-/** A BOX NOW locker is free for an order of goods worth at least this much, in euro cents. */
-export const FREE_BOXNOW_FROM = 4000;
+/** An order of goods worth at least this much, in euro cents, paid by card, ships free to an office or a locker. */
+export const FREE_SHIPPING_FROM = 2500;
 /** The promise as the shop words it: the top bar, the product page, the share picture. */
-export const FREE_BOXNOW_LINE = "Безплатна доставка с BoxNow над 40 €";
+export const FREE_SHIPPING_LINE = "Безплатна доставка до офис или автомат над 25 € при плащане с карта";
+/** The same promise, short, where there is little room (the top bar on a phone). */
+export const FREE_SHIPPING_SHORT = "Безплатна доставка над 25 € с карта";
+
+/** Whether the order's own size makes this delivery free: an office or a locker, any courier, paid by card, from FREE_SHIPPING_FROM up. */
+export function shipsFreeByTotal(delivery: string, subtotal: number, payment?: FreeDeliveryPayment | null) {
+  return payment === "card" && (delivery === "office" || delivery === "box") && subtotal >= FREE_SHIPPING_FROM;
+}
 
 /**
- * What delivery costs. A locker is free only with BOX NOW and only from FREE_BOXNOW_FROM up; below that,
- * and with any other courier, a locker costs the same as an office. `free` is the free delivery the
- * order's products bring with them (lib/free-delivery.ts): with their courier, paid by card, the order pays nothing.
+ * What delivery costs. To an office or a locker it is free from FREE_SHIPPING_FROM up when paid by card
+ * (shop's decision 2026-12-16; cash on delivery always pays). A locker otherwise costs the same as an office.
+ * `free` is the free delivery the order's products bring with them (lib/free-delivery.ts): with their courier,
+ * paid by card, the order pays nothing.
  */
 export function shippingFor(delivery: string, subtotal: number, courier?: string | null, free?: FreeDelivery[] | null, payment?: FreeDeliveryPayment | null) {
   const officePrice = DELIVERY_METHODS.find((d) => d.id === "office")!.price;
-  if (delivery === "store" || shipsFree(free, delivery, courier, payment)) return 0;
-  if (delivery === "box") return (!courier || courier === "boxnow") && subtotal >= FREE_BOXNOW_FROM ? 0 : officePrice;
+  if (delivery === "store" || shipsFree(free, delivery, courier, payment) || shipsFreeByTotal(delivery, subtotal, payment)) return 0;
+  if (delivery === "box") return officePrice;
   return DELIVERY_METHODS.find((d) => d.id === delivery)?.price ?? officePrice;
 }
 

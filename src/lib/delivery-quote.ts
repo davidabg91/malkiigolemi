@@ -4,7 +4,7 @@ import { econtLabel } from "./econt";
 import { getEcontSettings, missingSenderFields } from "./econt-settings";
 import { econtSender } from "./shipments";
 import { shipsFree, type FreeDelivery } from "./free-delivery";
-import { shippingFor } from "./site";
+import { shippingFor, shipsFreeByTotal } from "./site";
 
 /** Where and how an order is delivered, as far as the price depends on it. */
 export type QuoteInput = {
@@ -86,6 +86,8 @@ export async function quoteShipping(q: QuoteInput): Promise<ShippingQuote> {
   const flat = shippingFor(q.delivery, q.subtotal, q.courier, q.free, q.payment);
   // Free with this courier, paid by card, because of a product in the order: the courier's own price is the shop's to pay.
   if (shipsFree(q.free, q.delivery, q.courier, q.payment)) return { shipping: 0, exact: false };
+  // Free because the order is big enough and paid by card: the same, whatever the courier would charge.
+  if (shipsFreeByTotal(q.delivery, q.subtotal, q.payment)) return { shipping: 0, exact: false };
   if (q.courier === "econt" && q.delivery !== "store") {
     const exact = await econtPrice(q, flat);
     if (exact != null) return { shipping: exact, exact: true };

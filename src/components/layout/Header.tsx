@@ -7,7 +7,7 @@ import { getSession } from "@/lib/auth";
 import { OrderByLine } from "@/components/season/OrderByLine";
 import { getCategoryTree } from "@/lib/queries";
 import { getSeason } from "@/lib/season-settings";
-import { FREE_BOXNOW_LINE, site } from "@/lib/site";
+import { FREE_SHIPPING_SHORT, site } from "@/lib/site";
 import { HeaderClient, type MenuCategory } from "./HeaderClient";
 
 /**
@@ -43,7 +43,7 @@ export async function Header() {
           <div className={season.orderBy ? "xmas-swap" : undefined}>
             <p className="flex items-center gap-2">
               <Truck className="h-4 w-4" aria-hidden />
-              <span className="whitespace-nowrap">{FREE_BOXNOW_LINE}</span>
+              <span className="whitespace-nowrap">{FREE_SHIPPING_SHORT}</span>
             </p>
             {season.orderBy && season.orderByLabel && <OrderByLine orderBy={season.orderBy} label={season.orderByLabel} />}
           </div>
