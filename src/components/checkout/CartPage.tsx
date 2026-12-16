@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CartLine } from "@/components/layout/CartDrawer";
 import { ProductGrid } from "@/components/product/ProductCard";
 import { btn } from "@/components/ui";
+import { FreeShippingProgress } from "@/components/checkout/FreeShippingProgress";
 import { formatPrice } from "@/lib/format";
 import { FREE_DELIVERY_CARD, freeDeliveryWhere, freeDeliveryWith, freeOffers } from "@/lib/free-delivery";
 import { liveCartData } from "@/actions/cart";
@@ -87,6 +88,7 @@ export function CartPage() {
             )}
           </div>
         </dl>
+        <FreeShippingProgress subtotal={subtotal} />
         <div className="flex items-baseline justify-between border-t border-line pt-4">
           <span className="font-semibold">Междинна сума</span>
           <span className="text-2xl font-bold tabular-nums">{formatPrice(subtotal)}</span>

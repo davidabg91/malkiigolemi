@@ -23,7 +23,7 @@ import { FREE_DELIVERY_CARD, freeDeliveriesOf, freeDeliveryLine, freeDeliveryNam
 import { priceRange } from "@/lib/product-colors";
 import { getProduct } from "@/lib/queries";
 import { absoluteUrl, breadcrumbJsonLd, jsonLdHtml, organizationId, productDescription, productImageUrl, productTitle, returnPolicy, schemaAvailability, shippingDetails } from "@/lib/seo";
-import { FREE_BOXNOW_LINE, ORIGIN_LABELS, site, WITHDRAWAL_DAYS } from "@/lib/site";
+import { FREE_SHIPPING_SHORT, ORIGIN_LABELS, site, WITHDRAWAL_DAYS } from "@/lib/site";
 
 type Props = PageProps<"/produkt/[slug]">;
 
@@ -213,8 +213,8 @@ async function Content({ params }: Pick<Props, "params">) {
 
             <ul className="mt-8 grid gap-3 sm:grid-cols-3">
               {[
-                // A product that ships free says so just above; the shop's general "free from 40 €" would only confuse here.
-                free.length > 0 ? { icon: Undo2, text: `Връщане до ${WITHDRAWAL_DAYS} дни` } : { icon: Truck, text: FREE_BOXNOW_LINE },
+                // A product that ships free says so just above; the shop's general "free from 25 €" would only confuse here.
+                free.length > 0 ? { icon: Undo2, text: `Връщане до ${WITHDRAWAL_DAYS} дни` } : { icon: Truck, text: FREE_SHIPPING_SHORT },
                 { icon: PackageCheck, text: "Преглед преди плащане" },
                 { icon: ShieldCheck, text: "Оригинален внос" },
               ].map(({ icon: Icon, text }) => (

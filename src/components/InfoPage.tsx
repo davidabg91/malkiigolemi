@@ -4,7 +4,7 @@ import type { ComponentType, ReactNode } from "react";
 import { ShareButton } from "@/components/ShareButton";
 import { Breadcrumbs, btn, FacebookIcon, ShopMark } from "@/components/ui";
 import { formatPrice } from "@/lib/format";
-import { COMPANY, DELIVERY_METHODS, shippingFor, site, STORE } from "@/lib/site";
+import { COMPANY, DELIVERY_METHODS, FREE_SHIPPING_FROM, shippingFor, site, STORE } from "@/lib/site";
 
 export function InfoPage({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
   return (
@@ -80,13 +80,16 @@ export function DeliveryTable() {
                 {d.label}
               </th>
               <td className="px-5 py-3.5">{d.hint}</td>
-              <td className="px-5 py-3.5 text-right font-semibold text-ink tabular-nums">{d.id === "box" ? `0 € с BoxNow над 40 €, иначе ${formatPrice(shippingFor("box", 0, "econt"))}` : d.price === 0 ? "Безплатно" : formatPrice(d.price)}</td>
+              <td className="px-5 py-3.5 text-right font-semibold text-ink tabular-nums">{d.id === "store" ? "Безплатно" : d.id === "address" ? formatPrice(d.price) : `${formatPrice(shippingFor(d.id, 0))} · 0 € над ${formatPrice(FREE_SHIPPING_FROM)} с карта`}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <p className="border-t border-line px-5 py-3 text-sm text-ink-soft">
         С Еконт цената се изчислява за всяка пратка по тарифата на куриера и може да се различава от посочената; точната сума виждаш в касата, преди да поръчаш.
+      </p>
+      <p className="border-t border-line px-5 py-3 text-sm text-ink-soft">
+        Доставката до офис или автомат на всеки куриер е <strong className="font-semibold text-ink">безплатна за поръчки над {formatPrice(FREE_SHIPPING_FROM)}</strong>, платени с карта онлайн. С наложен платеж и до адрес доставката се плаща.
       </p>
       <p className="border-t border-line px-5 py-3 text-sm text-ink-soft">
         Продуктите с означение <strong className="font-semibold text-ink">„Безплатна доставка“</strong> се доставят безплатно с куриера, посочен на означението — до офис или автомат, а до адрес само когато
