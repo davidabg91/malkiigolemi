@@ -179,7 +179,7 @@ async function AdminStats({ searchParams }: Pick<PageProps<"/admin/statistika">,
                 </thead>
                 <tbody className="divide-y divide-line">
                   {customers.top.map((c) => (
-                    <tr key={c.email}>
+                    <tr key={c.key}>
                       <td className={td}>
                         {c.userId ? (
                           <Link href={`/admin/potrebiteli/${c.userId}`} className="font-medium hover:text-forest hover:underline">
