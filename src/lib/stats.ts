@@ -6,6 +6,12 @@ import { COURIERS, isCourierId } from "./couriers";
 import { getFlagIndex } from "./flags";
 import { DELIVERY_METHODS, ORDER_STATUS_LABELS } from "./site";
 
+/** Who an order belongs to: the e-mail; failing that (Facebook group orders) the phone; failing that the name. */
+const customerKey = (o: { email: string; phone: string; name: string }) =>
+  o.email.trim() ? `e:${o.email.trim().toLowerCase()}` : o.phone.trim() ? `t:${o.phone.replace(/\D/g, "")}` : `n:${o.name.trim()}`;
+/** The same key in SQL, for counting each customer's orders of all time. */
+const customerKeySql = sql<string>`case when trim(${orders.email}) <> '' then 'e:' || lower(trim(${orders.email})) when trim(${orders.phone}) <> '' then 't:' || replace(replace(replace(replace(replace(trim(${orders.phone}), ' ', ''), '+', ''), '-', ''), '(', ''), ')', '') else 'n:' || trim(${orders.name}) end`;
+
 export const PERIODS = [
   { id: "7", label: "7 дни", days: 7 },
   { id: "30", label: "30 дни", days: 30 },
@@ -67,6 +73,7 @@ export async function getStats(periodId: PeriodId) {
         userId: orders.userId,
         name: orders.name,
         email: orders.email,
+        phone: orders.phone,
         delivery: orders.delivery,
         courier: orders.courier,
         city: orders.city,
@@ -87,10 +94,10 @@ export async function getStats(periodId: PeriodId) {
     db.select({ createdAt: users.createdAt, role: users.role }).from(users),
     // How many orders each customer has ever kept, to tell first-time buyers from returning ones.
     db
-      .select({ email: sql<string>`lower(${orders.email})`, n: sql<number>`count(*)` })
+      .select({ key: customerKeySql, n: sql<number>`count(*)` })
       .from(orders)
       .where(ne(orders.status, "cancelled"))
-      .groupBy(sql`lower(${orders.email})`),
+      .groupBy(customerKeySql),
     getFlagIndex(),
   ]);
 
@@ -167,17 +174,18 @@ export async function getStats(periodId: PeriodId) {
   const unsold = active.filter((p) => !soldQtyById.has(p.id)).sort((a, b) => a.id - b.id);
 
   // ── customers
-  const lifetimeOf = new Map(lifetime.map((l) => [l.email, l.n]));
-  const byCustomer = new Map<string, { name: string; email: string; userId: number | null; orders: number; spent: number }>();
+  const lifetimeOf = new Map(lifetime.map((l) => [l.key, l.n]));
+  // One customer is one e-mail; orders from the Facebook group have none, so there the phone, else the name.
+  const byCustomer = new Map<string, { key: string; name: string; email: string; userId: number | null; orders: number; spent: number }>();
   for (const o of kept) {
-    const email = o.email.toLowerCase();
-    const c = byCustomer.get(email) ?? { name: o.name, email, userId: null, orders: 0, spent: 0 };
+    const key = customerKey(o);
+    const c = byCustomer.get(key) ?? { key, name: o.name, email: o.email.trim() || o.phone.trim(), userId: null, orders: 0, spent: 0 };
     c.orders += 1;
     c.spent += o.total;
     c.userId ??= o.userId;
-    byCustomer.set(email, c);
+    byCustomer.set(key, c);
   }
-  const returning = [...byCustomer.keys()].filter((email) => (lifetimeOf.get(email) ?? 0) >= 2).length;
+  const returning = [...byCustomer.keys()].filter((key) => (lifetimeOf.get(key) ?? 0) >= 2).length;
   const topCustomers = top(byCustomer, (v) => v.spent, 8).map(([, c]) => c);
 
   // ── delivery, places, timing, statuses
