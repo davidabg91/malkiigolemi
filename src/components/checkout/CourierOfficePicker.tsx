@@ -62,6 +62,11 @@ export function CourierOfficePicker({
     [delivery, activeCouriersConfig],
   );
   const activeCourier = availableCouriers.some((c) => c.id === courier) ? courier : availableCouriers[0]?.id ?? courier;
+  // The chosen courier is switched off for this delivery (e.g. Speedy in the admin), so the first one on offer is
+  // shown instead: the form must know it too, or it prices one courier while the order goes with another.
+  useEffect(() => {
+    if (activeCourier !== courier) onCourierChange(activeCourier);
+  }, [activeCourier, courier, onCourierChange]);
 
   // Load cities and courier active settings once on mount
   useEffect(() => {
