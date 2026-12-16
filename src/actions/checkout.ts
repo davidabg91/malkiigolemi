@@ -22,6 +22,7 @@ import { sellable } from "@/lib/queries";
 import { quoteShipping } from "@/lib/delivery-quote";
 import { DELIVERY_METHODS, STORE } from "@/lib/site";
 import { createCheckout, stripeConfigured } from "@/lib/stripe";
+import { adSignals, sendPurchase } from "@/lib/meta-capi";
 
 const input = z.object({
   name: z.string().trim().min(3, "Въведи име и фамилия.").max(80),
@@ -169,6 +170,8 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
   const session = await getSession();
   // The phone the order comes from, when it has notifications on, hears about this order too.
   const pushDeviceId = await currentPushDeviceId();
+  // Only with the customer's consent to advertising cookies (see lib/meta-capi.ts).
+  const adConsent = await adSignals();
   const number = orderNumber();
 
   let orderId = 0;
@@ -203,6 +206,7 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
           discount,
           pointsUsed,
           total: subtotal + shipping - discount,
+          adConsent,
         })
         .returning({ id: orders.id });
       orderId = order.id;
@@ -249,5 +253,7 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
     return { ok: true, number, payUrl };
   }
   after(() => sendOrderPlaced(orderId));
+  // Card orders are reported to Meta once paid (recordPayment).
+  if (adConsent) after(() => sendPurchase(orderId));
   return { ok: true, number };
 }

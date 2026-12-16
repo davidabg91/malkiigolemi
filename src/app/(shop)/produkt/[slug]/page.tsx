@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ProductAdminActions } from "@/components/admin/ProductAdminActions";
 import { ViewCount } from "@/components/admin/ProductViews";
 import { BuyBox } from "@/components/product/AddToCart";
+import { PixelViewContent } from "@/components/PixelEvents";
 import { Carousel } from "@/components/product/Carousel";
 import { ColorChoiceProvider, ProductPrice } from "@/components/product/ColorChoice";
 import { ProductVisual } from "@/components/product/PackShot";
@@ -172,6 +173,7 @@ async function Content({ params }: Pick<Props, "params">) {
               <div className="mt-7">
                 <BuyBox product={cardData} />
               </div>
+              <PixelViewContent id={cardData.id} sku={cardData.sku} name={cardData.name} price={cardData.price} />
             </ColorChoiceProvider>
             <p className="mt-4 flex">
               <DeliveryPill product={product} large>

@@ -249,6 +249,11 @@ export const orders = sqliteTable(
     /** When a card payment was refunded in full, e.g. after the order was cancelled. */
     refundedAt: integer("refunded_at", { mode: "timestamp" }),
     /**
+     * Only when the customer allowed advertising cookies: what Meta's Conversions API needs to match the purchase
+     * to its ad (JSON of AdSignals in lib/meta-capi.ts). Kept so a card order can be reported once it is paid.
+     */
+    adConsent: text("ad_consent"),
+    /**
      * An order gathered from the Facebook group: the person's name there (lower-cased, see fbContactKey) and
      * Facebook's number of their profile when the extension read it. Everything one person asks for under
      * the posts goes into their one open order (lib/fb-orders.ts).

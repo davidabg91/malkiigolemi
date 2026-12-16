@@ -1,10 +1,12 @@
 import { ArrowUpRight, Clock, Mail, MapPin, Phone, Smartphone } from "lucide-react";
 import Link from "next/link";
+import { ConsentLink } from "@/components/MetaPixel";
 import { SnowToggle } from "@/components/season/Snow";
 import { ShareButton } from "@/components/ShareButton";
 import { FacebookIcon, Logo } from "@/components/ui";
 import { getSeason } from "@/lib/season-settings";
 import { COMPANY, site } from "@/lib/site";
+import { META_PIXEL_ID } from "@/lib/consent";
 
 export const INFO_PAGES = [
   { href: "/facebook", label: "Facebook общност" },
@@ -57,6 +59,11 @@ export async function Footer() {
                 </Link>
               </li>
             ))}
+            {META_PIXEL_ID && (
+              <li>
+                <ConsentLink className={link} />
+              </li>
+            )}
           </ul>
         </nav>
         <div>

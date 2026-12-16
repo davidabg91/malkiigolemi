@@ -2,6 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { track } from "./track";
+import { adContentId } from "./consent";
+import { pixelEvent } from "./pixel";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { unitPriceFor } from "./format";
@@ -37,6 +39,8 @@ export const useCart = create<CartState>()(
       setOpen: (open) => set({ open }),
       add: (p, qty = 1, color = null) => {
         track({ t: "cart_add", id: p.id });
+        const unit = ownColorPrice(p, color)?.price ?? p.price;
+        pixelEvent("AddToCart", { content_ids: [adContentId(p)], content_type: "product", content_name: p.name, value: (unit * qty) / 100, currency: "EUR" });
         set((s) => {
           const key = lineKey({ id: p.id, chosenColor: color });
           const existing = s.items.find((i) => lineKey(i) === key);
