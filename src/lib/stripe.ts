@@ -4,6 +4,7 @@ import { after } from "next/server";
 import Stripe from "stripe";
 import { db } from "@/db";
 import { orders, type Order } from "@/db/schema";
+import { sendPurchase } from "./meta-capi";
 import { sendOrderPlaced } from "./order-mail";
 import { site } from "./site";
 import { lineName } from "./product-colors";
@@ -85,6 +86,7 @@ export async function recordPayment(session: Stripe.Checkout.Session) {
   if (updated.length) {
     after(() => sendOrderPlaced(orderId));
     after(syncLedger);
+    after(() => sendPurchase(orderId));
   }
   return true;
 }

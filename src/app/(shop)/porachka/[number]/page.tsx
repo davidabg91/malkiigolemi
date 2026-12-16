@@ -7,6 +7,7 @@ import { after } from "next/server";
 import { Suspense } from "react";
 import { payOrder } from "@/actions/payment";
 import { OrderProgress } from "@/components/account/OrderProgress";
+import { PixelPurchase } from "@/components/PixelEvents";
 import { PushToggle } from "@/components/PushToggle";
 import { StoreLocation } from "@/components/StoreLocation";
 import { TrackingTimeline } from "@/components/TrackingTimeline";
@@ -84,6 +85,13 @@ async function Confirmation({ params, searchParams }: Props) {
 
   return (
     <div className="mx-auto max-w-2xl">
+      {!fromGroup && !unpaid && !cancelled && (
+        <PixelPurchase
+          number={order.number}
+          value={order.total}
+          items={order.items.map((i) => ({ sku: i.sku, productId: i.productId, qty: i.qty, price: i.price }))}
+        />
+      )}
       <div className="relative isolate overflow-hidden rounded-tile bg-forest-deep px-6 py-12 text-center text-cream sm:px-10">
         <span className="absolute -left-16 -top-16 -z-10 h-56 w-56 rounded-full bg-forest" aria-hidden />
         <span className="mx-auto grid h-16 w-16 animate-rise place-items-center rounded-full bg-lime text-ink">

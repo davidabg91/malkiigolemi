@@ -19,8 +19,11 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
   // Large picture previews in Google Search, Images and Discover.
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 } },
-  // Google Search Console ownership check.
-  verification: { google: "JQHITCDLYJ23jEB0Ez00ZxoEX8oILCSB87yNTECx_4w" },
+  // Google Search Console ownership check; Meta's domain check (Business settings → Domains) when its code is set.
+  verification: {
+    google: "JQHITCDLYJ23jEB0Ez00ZxoEX8oILCSB87yNTECx_4w",
+    ...(process.env.META_DOMAIN_VERIFICATION ? { other: { "facebook-domain-verification": process.env.META_DOMAIN_VERIFICATION.trim() } } : {}),
+  },
   applicationName: site.name,
   category: "shopping",
   icons: {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useState, useTransition, type FormEvent } from "react";
 import { placeOrder, quoteDelivery } from "@/actions/checkout";
+import { PixelInitiateCheckout, PLACED_KEY } from "@/components/PixelEvents";
 import { ProductVisual } from "@/components/product/PackShot";
 import { DeliveryPill } from "@/components/product/DeliveryPill";
 import { StoreLocation } from "@/components/StoreLocation";
@@ -264,6 +265,10 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
         items: items.map((i) => ({ id: i.id, qty: i.qty, color: i.chosenColor ?? null })),
       });
       if (result.ok) {
+        // The order page sends the purchase to the pixel once it sees this (see PixelPurchase).
+        try {
+          localStorage.setItem(PLACED_KEY, result.number);
+        } catch {}
         setPlaced(true);
         clear();
         // Card orders continue on Stripe's payment page and come back to the order page afterwards.
@@ -284,6 +289,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
 
   return (
     <form onSubmit={onSubmit} noValidate className="grid items-start gap-8 lg:grid-cols-[1fr_25rem]">
+      <PixelInitiateCheckout />
       <div className="space-y-6">
         <fieldset className="rounded-tile bg-paper p-6 shadow-soft sm:p-8">
           <legend className="float-left mb-5 font-display text-lg font-semibold">1. Данни за контакт</legend>

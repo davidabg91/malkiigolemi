@@ -8,6 +8,7 @@ import { FreshOnReturn } from "@/components/FreshOnReturn";
 import { InstallBanner } from "@/components/InstallApp";
 import { Snow } from "@/components/season/Snow";
 import { SnowCapDefs } from "@/components/season/SnowCap";
+import { MetaPixel } from "@/components/MetaPixel";
 import { Tracker } from "@/components/Tracker";
 import { getSeason } from "@/lib/season-settings";
 
@@ -21,6 +22,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
       <Suspense fallback={null}>
         <RouteScrollTop />
         <Tracker />
+        <MetaPixel />
         <FreshOnReturn />
         <InstallBanner />
         {season.snow && <Snow />}
