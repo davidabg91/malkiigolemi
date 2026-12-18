@@ -1,30 +1,70 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { eq, inArray } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { db } from "@/db";
-import { orders, type Order, type OrderItem } from "@/db/schema";
+import { categories, orders, products, type Order, type OrderItem } from "@/db/schema";
 import { courierName } from "./couriers";
 import { boxnowTrackingUrl } from "./boxnow";
 import { econtTrackingUrl } from "./econt";
 import { formatPrice } from "./format";
-import { escapeHtml, mailLayout, sendMail } from "./mail";
+import { sendMail } from "./mail";
+import { escapeHtml, mailCompany, mailContacts, mailFacts, mailLayout, mailLink, mailProducts, mailSmall, mailSteps, mailText, mailTotals } from "./mail-layout";
 import { notifyAdminsNewOrder } from "./push";
-import { COMPANY, DELIVERY_METHODS, site, STORE, WITHDRAWAL_DAYS } from "./site";
-import { lineName } from "./product-colors";
+import { DELIVERY_METHODS, site, STORE, WITHDRAWAL_DAYS } from "./site";
 
+type MailItem = Pick<OrderItem, "name" | "qty" | "price"> & {
+  color?: string | null;
+  deliveryTime?: string | null;
+  /** The address of the small picture and of the product's page (see `productLinks`). */
+  photo?: string | null;
+  href?: string | null;
+};
 /** An order as the e-mails need it; real ones come from the database, samples are made up. */
 export type MailOrder = Pick<
   Order,
   "id" | "number" | "name" | "phone" | "email" | "delivery" | "courier" | "officeName" | "city" | "address" | "note" | "payment" | "shipping" | "discount" | "pointsUsed" | "total" | "trackingNumber"
-> & { items: (Pick<OrderItem, "name" | "qty" | "price"> & { color?: string | null; deliveryTime?: string | null })[] };
-type OrderWithItems = MailOrder;
+> & { source?: Order["source"]; items: MailItem[] };
 export type Mail = { subject: string; html: string };
 
-const loadOrder = (id: number) => db.query.orders.findFirst({ where: eq(orders.id, id), with: { items: true } });
+/**
+ * Each product's small picture and page, by product id. The picture is there for a hidden product too, the page
+ * only while customers can open it.
+ */
+export async function productLinks(ids: (number | null)[]): Promise<Map<number, { photo: string | null; href: string | null }>> {
+  const wanted = [...new Set(ids.filter((id): id is number => id !== null))];
+  if (!wanted.length) return new Map();
+  const parent = alias(categories, "parent");
+  const rows = await db
+    .select({ id: products.id, slug: products.slug, image: products.image, active: products.active, category: categories.active, parent: parent.active })
+    .from(products)
+    .leftJoin(categories, eq(products.categoryId, categories.id))
+    .leftJoin(parent, eq(categories.parentId, parent.id))
+    .where(inArray(products.id, wanted));
+  return new Map(
+    rows.map((p) => [
+      p.id,
+      {
+        // The mark changes with the photo, so a mail program never shows a kept copy of an older one.
+        photo: p.image ? `${site.url}/mail-photo/${p.id}.jpg?v=${createHash("sha1").update(p.image).digest("hex").slice(0, 8)}` : null,
+        href: p.active && p.category !== false && p.parent !== false ? `${site.url}/produkt/${p.slug}` : null,
+      },
+    ]),
+  );
+}
 
-const muted = "color:#5c5f62;font-size:13px";
-const link = (href: string, text: string) => `<a href="${escapeHtml(href)}" style="color:#2e2320">${escapeHtml(text)}</a>`;
+async function loadOrder(id: number) {
+  const order = await db.query.orders.findFirst({ where: eq(orders.id, id), with: { items: true } });
+  if (!order) return undefined;
+  // The letter goes out without pictures rather than not at all.
+  const links = await productLinks(order.items.map((i) => i.productId)).catch((e) => {
+    console.error("Mail pictures failed", e);
+    return new Map() as Awaited<ReturnType<typeof productLinks>>;
+  });
+  return { ...order, items: order.items.map((i) => ({ ...i, ...(i.productId === null ? undefined : links.get(i.productId)) })) };
+}
 
-function deliveryLine(o: OrderWithItems) {
+function deliveryLine(o: MailOrder) {
   if (o.delivery === "store") return `Вземане от магазина: ${STORE.address}`;
   const method = DELIVERY_METHODS.find((d) => d.id === o.delivery)?.label ?? o.delivery;
   const courier = courierName(o.courier);
@@ -32,94 +72,133 @@ function deliveryLine(o: OrderWithItems) {
   return `${method}${courier ? ` с ${courier}` : ""}: ${where}`;
 }
 
-function paymentLine(o: OrderWithItems) {
+function paymentLine(o: MailOrder) {
   if (o.delivery === "store") return "При вземане от магазина";
   return o.payment === "card" ? "С карта онлайн" : "Наложен платеж (в брой или с карта при куриера)";
 }
 
-function itemsTable(o: OrderWithItems) {
-  const row = (left: string, right: string, strong = false) =>
-    `<tr><td style="padding:6px 0;${strong ? "font-weight:bold" : ""}">${left}</td><td style="padding:6px 0;text-align:right;white-space:nowrap;${strong ? "font-weight:bold" : ""}">${right}</td></tr>`;
-  return `<table style="width:100%;border-collapse:collapse;font-size:15px;margin:12px 0">
-${o.items.map((i) => row(`${escapeHtml(lineName(i.name, i.color))} × ${i.qty}${i.deliveryTime ? `<br><span style="font-size:13px;color:#5c5f62">Срок за доставка: ${escapeHtml(i.deliveryTime)}</span>` : ""}`, formatPrice(i.price * i.qty))).join("")}
-${row("Доставка", o.shipping === 0 ? "Безплатно" : formatPrice(o.shipping))}
-${o.discount > 0 ? row(`Отстъпка с ${o.pointsUsed} точки`, `−${formatPrice(o.discount)}`) : ""}
-${row("Общо", formatPrice(o.total), true)}
-</table>`;
-}
+/** The products, each with its picture and a link to its page. `review` sends the reader to the product's reviews instead. */
+const productList = (o: MailOrder, review = false) =>
+  mailProducts(
+    o.items.map((i) => ({
+      name: i.name,
+      details: [
+        ...(i.color ? [i.color] : []),
+        i.qty > 1 ? `${i.qty} бр. × ${formatPrice(i.price)}` : "1 бр.",
+        ...(i.deliveryTime && !review ? [`Срок за доставка: ${i.deliveryTime}`] : []),
+      ],
+      total: formatPrice(i.price * i.qty),
+      photo: i.photo,
+      href: i.href && review ? `${i.href}#otzivi` : i.href,
+      linkLabel: review ? "Напиши отзив" : undefined,
+    })),
+  );
 
-const companyLine = () =>
-  `<p style="${muted}">${escapeHtml(COMPANY.name)}, ЕИК ${escapeHtml(COMPANY.eik)}, ${escapeHtml(COMPANY.address)} · ${escapeHtml(site.email)} · ${escapeHtml(site.phone)}</p>`;
+const productsWithTotals = (o: MailOrder) =>
+  productList(o) +
+  mailTotals([
+    ["Доставка", o.shipping === 0 ? "Безплатно" : formatPrice(o.shipping)],
+    ...(o.discount > 0 ? [[`Отстъпка с ${o.pointsUsed} точки`, `−${formatPrice(o.discount)}`] as [string, string]] : []),
+    ["Общо", formatPrice(o.total)],
+  ]);
+
+/** Where the order has got to; an order from the Facebook group follows its own steps, so it gets none. */
+const steps = (o: MailOrder, current: number) =>
+  o.source === "facebook" ? "" : mailSteps(["Приета", "Потвърдена", ...(o.delivery === "store" ? ["Готова за вземане", "Взета"] : ["Изпратена", "Доставена"])], current);
+
+const deliveryAndPayment = (o: MailOrder) =>
+  mailFacts([
+    ["Доставка", escapeHtml(deliveryLine(o))],
+    ["Плащане", escapeHtml(paymentLine(o))],
+    ["Бележка", o.note && escapeHtml(o.note)],
+  ]);
 
 /** Trader details and the consumer's key rights, which belong in the confirmation of a distance contract (ЗЗП чл. 51). */
 function legalFooter() {
-  return `<p style="${muted};margin-top:24px">Можеш да се откажеш от покупката в ${WITHDRAWAL_DAYS}-дневен срок от получаването, без да посочваш причина: ${link(`${site.url}/otkaz`, "Откажете се от договора тук")}. Стоките са с 2-годишна законова гаранция за съответствие. ${link(`${site.url}/usloviya`, "Общи условия")} · ${link(`${site.url}/poveritelnost`, "Поверителност")}</p>
-${companyLine()}`;
+  return `${mailContacts()}${mailSmall(
+    `Можеш да се откажеш от покупката в ${WITHDRAWAL_DAYS}-дневен срок от получаването, без да посочваш причина: ${mailLink(`${site.url}/otkaz`, "Откажете се от договора тук")}. Стоките са с 2-годишна законова гаранция за съответствие.`,
+  )}${mailSmall(`${mailLink(`${site.url}/usloviya`, "Общи условия")} &nbsp;·&nbsp; ${mailLink(`${site.url}/poveritelnost`, "Поверителност")}`)}${mailCompany()}`;
 }
+const shortFooter = () => mailContacts() + mailCompany();
 
 const firstName = (o: MailOrder) => escapeHtml(o.name.split(" ")[0]);
 /** The order's own page: its status, the courier's tracking and the details, open without an account. */
 const orderPage = (o: MailOrder, label = "Виж поръчката") => ({ href: `${site.url}/porachka/${encodeURIComponent(o.number)}`, label });
+const orderNumber = (o: MailOrder) => `Поръчка ${o.number}`;
 
 export function orderPlacedMail(o: MailOrder): Mail {
-  const body = `<p>Здравей, ${firstName(o)}! Получихме поръчка <strong>${escapeHtml(o.number)}</strong> и ще ти се обадим на ${escapeHtml(o.phone)} за потвърждение.</p>
-${itemsTable(o)}
-<p style="margin:0">${escapeHtml(deliveryLine(o))}<br>Плащане: ${escapeHtml(paymentLine(o))}</p>
-${o.note ? `<p style="${muted}">Бележка: ${escapeHtml(o.note)}</p>` : ""}`;
-  return { subject: `Поръчка ${o.number} е приета`, html: mailLayout("Благодарим за поръчката!", body, orderPage(o), legalFooter()) };
+  const text = `Получихме поръчката ти и ще ти се обадим на ${o.phone} за потвърждение.`;
+  const body = `${steps(o, 0)}${mailText(`Здравей, ${firstName(o)}! ${escapeHtml(text)}`)}${productsWithTotals(o)}${deliveryAndPayment(o)}`;
+  return {
+    subject: `Поръчка ${o.number} е приета`,
+    html: mailLayout("Благодарим за поръчката!", body, { icon: "check", under: orderNumber(o), preheader: text, cta: orderPage(o), footer: legalFooter() }),
+  };
 }
 
 export function orderConfirmedMail(o: MailOrder): Mail {
   const pickup = o.delivery === "store";
-  const body = `<p>Здравей, ${firstName(o)}! Потвърдихме поръчка <strong>${escapeHtml(o.number)}</strong> и я подготвяме ${pickup ? "за взимане от магазина" : "за изпращане"}.</p>
-<p>${escapeHtml(deliveryLine(o))}<br>Плащане: ${escapeHtml(paymentLine(o))}</p>
-<p>${pickup ? "Ще ти пишем отново, когато е готова и те чака." : "Ще ти пишем отново, когато я предадем на куриера."}</p>`;
-  return { subject: `Поръчка ${o.number} е потвърдена`, html: mailLayout("Поръчката е потвърдена", body, orderPage(o), legalFooter()) };
+  const text = `Потвърдихме поръчката ти и я подготвяме ${pickup ? "за взимане от магазина" : "за изпращане"}. ${pickup ? "Ще ти пишем отново, когато е готова и те чака." : "Ще ти пишем отново, когато я предадем на куриера."}`;
+  const body = `${steps(o, 1)}${mailText(`Здравей, ${firstName(o)}! ${text}`)}${productsWithTotals(o)}${deliveryAndPayment(o)}`;
+  return {
+    subject: `Поръчка ${o.number} е потвърдена`,
+    html: mailLayout("Поръчката е потвърдена", body, { icon: "box", under: orderNumber(o), preheader: text, cta: orderPage(o), footer: legalFooter() }),
+  };
 }
 
 /** A pickup order is ready: the shop's word for "shipped" when nothing travels. */
 export function orderReadyMail(o: MailOrder): Mail {
-  const body = `<p>Здравей, ${firstName(o)}! Поръчка <strong>${escapeHtml(o.number)}</strong> е готова и те чака в магазина.</p>
-<p>${escapeHtml(STORE.address)} — ${link(STORE.mapsUrl, "виж на картата")}<br>Работно време: ${escapeHtml(site.workHours.replace(/\s*\(.*\)$/, ""))}</p>
-${o.payment === "card" ? "" : `<p>При взимане плащаш ${escapeHtml(formatPrice(o.total))}.</p>`}`;
-  return { subject: `Поръчка ${o.number} те чака в магазина`, html: mailLayout("Поръчката те чака", body, orderPage(o), legalFooter()) };
+  const text = "Поръчката ти е готова и те чака в магазина.";
+  const body = `${steps(o, 2)}${mailText(`Здравей, ${firstName(o)}! ${text}`)}${mailFacts([
+    ["Адрес", `${escapeHtml(STORE.address)}<br>${mailLink(STORE.mapsUrl, "Виж на картата")}`],
+    ["Работно време", escapeHtml(site.workHours.replace(/\s*\(.*\)$/, ""))],
+    ["При взимане плащаш", o.payment !== "card" && `<strong>${escapeHtml(formatPrice(o.total))}</strong>`],
+  ])}<div style="height:12px;line-height:12px;font-size:0">&nbsp;</div>${productsWithTotals(o)}`;
+  return {
+    subject: `Поръчка ${o.number} те чака в магазина`,
+    html: mailLayout("Поръчката те чака", body, { icon: "store", under: orderNumber(o), preheader: text, cta: orderPage(o), footer: legalFooter() }),
+  };
 }
 
 export function shopNewOrderMail(o: MailOrder): Mail {
-  const shop = `<p><strong>${escapeHtml(o.name)}</strong> · ${escapeHtml(o.phone)} · ${escapeHtml(o.email)}</p>
-${itemsTable(o)}
-<p>${escapeHtml(deliveryLine(o))}<br>Плащане: ${escapeHtml(paymentLine(o))}</p>
-${o.note ? `<p>Бележка: ${escapeHtml(o.note)}</p>` : ""}`;
+  const body = `${mailFacts([
+    ["Клиент", `<strong>${escapeHtml(o.name)}</strong>`],
+    ["Телефон", mailLink(`tel:${o.phone.replace(/[^+\d]/g, "")}`, o.phone)],
+    ["Имейл", o.email && mailLink(`mailto:${o.email}`, o.email)],
+  ], true)}<div style="height:12px;line-height:12px;font-size:0">&nbsp;</div>${productsWithTotals(o)}${deliveryAndPayment(o)}`;
   return {
     subject: `Нова поръчка ${o.number} — ${formatPrice(o.total)}`,
-    html: mailLayout("Нова поръчка", shop, { href: `${site.url}/admin/porachki/${o.id}`, label: "Отвори поръчката" }),
+    html: mailLayout("Нова поръчка", body, {
+      icon: "bell",
+      under: `${o.number} · ${formatPrice(o.total)}`,
+      preheader: `${o.name}: ${o.items.map((i) => i.name).join(", ")}`,
+      cta: { href: `${site.url}/admin/porachki/${o.id}`, label: "Отвори поръчката" },
+    }),
   };
 }
 
 export function orderShippedMail(o: MailOrder): Mail {
-  const tracking = o.trackingNumber
-    ? `<p>Товарителница: <strong>${escapeHtml(o.trackingNumber)}</strong>${
-        o.courier === "econt"
-          ? ` — ${link(econtTrackingUrl(o.trackingNumber), "проследи пратката")}`
-          : o.courier === "boxnow"
-            ? ` — ${link(boxnowTrackingUrl(o.trackingNumber), "проследи пратката")}`
-            : ""
-      }</p>`
-    : "";
-  const body = `<p>Здравей, ${firstName(o)}! Поръчка <strong>${escapeHtml(o.number)}</strong> е изпратена.</p>
-<p>${escapeHtml(deliveryLine(o))}</p>
-${tracking}
-${o.payment === "card" ? "" : `<p>При получаване плащаш ${escapeHtml(formatPrice(o.total))}. Можеш да прегледаш пратката, преди да платиш.</p>`}`;
-  return { subject: `Поръчка ${o.number} е изпратена`, html: mailLayout("Поръчката ти пътува", body, orderPage(o, "Проследи поръчката"), legalFooter()) };
+  const text = "Поръчката ти е изпратена.";
+  const trackingUrl = !o.trackingNumber ? null : o.courier === "econt" ? econtTrackingUrl(o.trackingNumber) : o.courier === "boxnow" ? boxnowTrackingUrl(o.trackingNumber) : null;
+  const body = `${steps(o, 2)}${mailText(`Здравей, ${firstName(o)}! ${text}`)}${mailFacts([
+    ["Доставка", escapeHtml(deliveryLine(o))],
+    ["Товарителница", o.trackingNumber && `<strong>${escapeHtml(o.trackingNumber)}</strong>${trackingUrl ? `<br>${mailLink(trackingUrl, "Проследи пратката")}` : ""}`],
+    ["При получаване плащаш", o.payment !== "card" && `<strong>${escapeHtml(formatPrice(o.total))}</strong><br>Можеш да прегледаш пратката, преди да платиш.`],
+  ])}<div style="height:12px;line-height:12px;font-size:0">&nbsp;</div>${productsWithTotals(o)}`;
+  return {
+    subject: `Поръчка ${o.number} е изпратена`,
+    html: mailLayout("Поръчката ти пътува", body, { icon: "truck", under: orderNumber(o), preheader: text, cta: orderPage(o, "Проследи поръчката"), footer: legalFooter() }),
+  };
 }
 
 export function orderDeliveredMail(o: MailOrder): Mail {
   const pickup = o.delivery === "store";
-  const body = `<p>Здравей, ${firstName(o)}! Поръчка <strong>${escapeHtml(o.number)}</strong> е ${pickup ? "взета от магазина" : "доставена"}. Благодарим ти, че пазарува от нас!</p>
-<p>Ако имаш профил при нас, ще се радваме да оцениш продуктите на страниците им. А ако нещо не е наред с поръчката, пиши ни на ${escapeHtml(site.email)} или се обади на ${escapeHtml(site.phone)}.</p>`;
+  const text = `Поръчката ти е ${pickup ? "взета от магазина" : "доставена"}. Благодарим ти, че пазарува от нас!`;
+  const body = `${steps(o, 3)}${mailText(`Здравей, ${firstName(o)}! ${text}`)}${mailText(
+    "Ако имаш профил при нас, ще се радваме да оцениш продуктите. Отзивът ти помага и на другите да изберат.",
+  )}${productList(o, true)}${mailFacts([["Нещо не е наред с поръчката?", `Пиши ни на ${mailLink(`mailto:${site.email}`, site.email)} или се обади на ${mailLink(site.phoneHref, site.phone)}.`]])}`;
   return {
     subject: `Поръчка ${o.number} е ${pickup ? "взета" : "доставена"}`,
-    html: mailLayout(pickup ? "Поръчката е взета" : "Поръчката е доставена", body, orderPage(o), legalFooter()),
+    html: mailLayout(pickup ? "Поръчката е взета" : "Поръчката е доставена", body, { icon: "home", under: orderNumber(o), preheader: text, cta: orderPage(o), footer: legalFooter() }),
   };
 }
 
@@ -128,17 +207,22 @@ export function orderDeliveredMail(o: MailOrder): Mail {
  * still has to return it, "none" when nothing was paid.
  */
 export function orderCancelledMail(o: MailOrder, refund: "done" | "coming" | "none"): Mail {
-  const money =
-    refund === "done"
-      ? `<p>Сумата ${escapeHtml(formatPrice(o.total))} е върната по картата, с която плати. Банката я показва до няколко работни дни.</p>`
-      : refund === "coming"
-        ? `<p>Платената сума ${escapeHtml(formatPrice(o.total))} ще бъде върната по картата, с която плати. Пиши ни, ако не я получиш до няколко дни.</p>`
-        : "";
-  const body = `<p>Здравей, ${firstName(o)}! Поръчка <strong>${escapeHtml(o.number)}</strong> е отказана и няма да бъде изпратена.</p>
-${money}
-${o.pointsUsed > 0 ? `<p>Използваните ${o.pointsUsed} точки са върнати в профила ти.</p>` : ""}
-<p>Ако това е грешка или имаш въпроси, пиши ни на ${escapeHtml(site.email)} или се обади на ${escapeHtml(site.phone)}.</p>`;
-  return { subject: `Поръчка ${o.number} е отказана`, html: mailLayout("Поръчката е отказана", body, orderPage(o), `<div style="margin-top:24px">${companyLine()}</div>`) };
+  const text = "Поръчката ти е отказана и няма да бъде изпратена.";
+  const sum = `<strong>${escapeHtml(formatPrice(o.total))}</strong>`;
+  const body = `${mailText(`Здравей, ${firstName(o)}! ${text}`)}${productList(o)}${mailFacts([
+    [
+      "Върната сума",
+      refund === "done"
+        ? `${sum} е върната по картата, с която плати. Банката я показва до няколко работни дни.`
+        : refund === "coming" && `${sum} ще бъде върната по картата, с която плати. Пиши ни, ако не я получиш до няколко дни.`,
+    ],
+    ["Точки", o.pointsUsed > 0 && `Използваните ${o.pointsUsed} точки са върнати в профила ти.`],
+    ["Това е грешка или имаш въпроси?", `Пиши ни на ${mailLink(`mailto:${site.email}`, site.email)} или се обади на ${mailLink(site.phoneHref, site.phone)}.`],
+  ])}`;
+  return {
+    subject: `Поръчка ${o.number} е отказана`,
+    html: mailLayout("Поръчката е отказана", body, { icon: "cancel", under: orderNumber(o), preheader: text, cta: orderPage(o), footer: mailCompany() }),
+  };
 }
 
 /** "Получихме поръчката ти" to the customer, and a short note (and a phone notification) to the shop. Never throws. */
@@ -158,12 +242,17 @@ export async function sendOrderPlaced(orderId: number) {
  */
 export function orderAwaitingMail(o: MailOrder): Mail {
   const cash = o.delivery === "box" ? "" : ` или да избереш плащане ${o.delivery === "store" ? "при вземане от магазина" : "при доставка"}`;
-  const body = `<p>Здравей, ${firstName(o)}! Записахме поръчка <strong>${escapeHtml(o.number)}</strong>, но плащането с карта не е завършено и още не я подготвяме.</p>
-<p>От бутона по-долу можеш да платиш с карта${cash}. Продуктите вече са в поръчката, не е нужно да ги избираш отново.</p>
-${itemsTable(o)}
-<p style="margin:0">${escapeHtml(deliveryLine(o))}</p>
-<p>Ако не я довършиш до 24 часа от поръчването, поръчката се отказва автоматично и не дължиш нищо. Ако имаш въпроси, обади се на ${escapeHtml(site.phone)}.</p>`;
-  return { subject: `Поръчка ${o.number} чака да я довършиш`, html: mailLayout("Остава една стъпка", body, orderPage(o, "Довърши поръчката"), `<div style="margin-top:24px">${companyLine()}</div>`) };
+  const text = "Записахме поръчката ти, но плащането с карта не е завършено и още не я подготвяме.";
+  const body = `${mailText(`Здравей, ${firstName(o)}! ${text}`)}${mailText(
+    `От бутона най-долу можеш да платиш с карта${cash}. Продуктите вече са в поръчката, не е нужно да ги избираш отново.`,
+  )}${productsWithTotals(o)}${mailFacts([
+    ["Доставка", escapeHtml(deliveryLine(o))],
+    ["Срок", `Ако не я довършиш до 24 часа от поръчването, поръчката се отказва автоматично и не дължиш нищо.`],
+  ])}`;
+  return {
+    subject: `Поръчка ${o.number} чака да я довършиш`,
+    html: mailLayout("Остава една стъпка", body, { icon: "card", under: orderNumber(o), preheader: text, cta: orderPage(o, "Довърши поръчката"), footer: shortFooter() }),
+  };
 }
 
 /** Sends it to the customer. Never throws. */

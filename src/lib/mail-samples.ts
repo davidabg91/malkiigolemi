@@ -1,4 +1,7 @@
 import "server-only";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { db } from "@/db";
+import { products } from "@/db/schema";
 import { sendMail } from "./mail";
 import {
   type Mail,
@@ -10,6 +13,7 @@ import {
   orderPlacedMail,
   orderReadyMail,
   orderShippedMail,
+  productLinks,
   shopNewOrderMail,
 } from "./order-mail";
 import { confirmationHtml, confirmationSubject, shopWithdrawalMail } from "./withdrawals";
@@ -39,8 +43,20 @@ const sampleOrder: MailOrder = {
   ],
 };
 
-const samplePickup: MailOrder = { ...sampleOrder, delivery: "store", courier: null, officeName: null, shipping: 0, total: 3110, trackingNumber: null };
-const samplePaid: MailOrder = { ...sampleOrder, payment: "card" };
+/** The sample order with two products that are on sale now, so that the pictures and the links can be tried. */
+async function orderWithRealProducts(): Promise<MailOrder> {
+  const newest = await db
+    .select({ id: products.id, name: products.name, price: products.price })
+    .from(products)
+    .where(and(eq(products.active, true), isNotNull(products.image)))
+    .orderBy(desc(products.id))
+    .limit(10);
+  const links = await productLinks(newest.map((p) => p.id));
+  const chosen = newest.filter((p) => links.get(p.id)?.href).slice(0, 2);
+  if (chosen.length < 2) return sampleOrder;
+  const items = chosen.map((p, i) => ({ name: p.name, qty: i + 1, price: p.price, ...links.get(p.id) }));
+  return { ...sampleOrder, items, total: items.reduce((sum, i) => sum + i.price * i.qty, 0) + sampleOrder.shipping - sampleOrder.discount };
+}
 
 const sampleWithdrawal = {
   orderNumber: sampleOrder.number,
@@ -51,7 +67,10 @@ const sampleWithdrawal = {
 };
 
 /** Every e-mail the shop sends, filled with the sample data, in the order a customer would meet them. */
-function samples(): Mail[] {
+export async function samples(): Promise<Mail[]> {
+  const sampleOrder = await orderWithRealProducts();
+  const samplePickup: MailOrder = { ...sampleOrder, delivery: "store", courier: null, officeName: null, shipping: 0, total: sampleOrder.total - sampleOrder.shipping, trackingNumber: null };
+  const samplePaid: MailOrder = { ...sampleOrder, payment: "card" };
   return [
     orderPlacedMail(sampleOrder),
     { ...orderAwaitingMail(samplePaid), subject: `${orderAwaitingMail(samplePaid).subject} (неплатена с карта)` },
@@ -69,9 +88,10 @@ function samples(): Mail[] {
 
 /** Sends each sample to one address, marked "[Пример]". Returns how many went out. */
 export async function sendSampleMails(to: string) {
+  const mails = await samples();
   let sent = 0;
-  for (const m of samples()) {
+  for (const m of mails) {
     if (await sendMail(to, `[Пример] ${m.subject}`, m.html)) sent += 1;
   }
-  return { sent, total: samples().length };
+  return { sent, total: mails.length };
 }

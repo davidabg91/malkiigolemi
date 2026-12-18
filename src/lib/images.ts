@@ -150,6 +150,30 @@ export async function productPhotoJpeg(src: string, side = 1600): Promise<Buffer
   }
 }
 
+/**
+ * The square picture next to a product in an e-mail, twice the size it is shown at. As on the shop's cards, a photo
+ * (JPG, WebP) fills the square and a cut-out (PNG, AVIF) stands in it with space around.
+ */
+export async function productThumbJpeg(src: string): Promise<Buffer | null> {
+  const bytes = await productPhotoBytes(src);
+  if (!bytes) return null;
+  const background = "#faf4f0";
+  const cutOut = /\.(png|avif)$/i.test(src);
+  const side = cutOut ? 136 : 160;
+  const edge = (160 - side) / 2;
+  try {
+    return await sharp(bytes)
+      .rotate()
+      .resize({ width: side, height: side, fit: cutOut ? "contain" : "cover", background })
+      .extend({ top: edge, bottom: edge, left: edge, right: edge, background })
+      .flatten({ background })
+      .jpeg({ quality: 86, mozjpeg: true })
+      .toBuffer();
+  } catch {
+    return null;
+  }
+}
+
 /** Deletes a photo previously returned by saveImage. Anything else (external URLs, typos) is left alone. */
 export async function removeImage(url: string | null) {
   if (!url) return;
