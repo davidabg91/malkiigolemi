@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { ProductVisual } from "@/components/product/PackShot";
 import { SnowCap } from "@/components/season/SnowCap";
-import { btn } from "@/components/ui";
+import { btn, CategoryIcon } from "@/components/ui";
 import { optimizedImage } from "@/lib/optimized-image";
 import type { CategoryNode, ProductCardData } from "@/lib/queries";
 import { isTileImage, TILE_PRESETS } from "@/lib/tile-art";
@@ -20,29 +20,50 @@ function CategoryArt({ src, wide }: { src: string; wide: boolean }) {
   );
 }
 
-/** A picture the admin uploaded for the tile. */
+/** Uploads with a clear background are kept as PNG (or AVIF); everything else is a whole photo (see lib/images.ts). */
+const isPhoto = (src: string) => !/\.(png|avif)$/i.test(src);
+
+/** Where framed photos stand: along the bottom of a square tile, clear of a name on two lines, or to the right in a wide one. */
+const framesPlace = (wide: boolean) =>
+  `pointer-events-none absolute flex gap-2 sm:gap-3 ${wide ? "inset-y-[11%] right-[4%] w-[60%]" : "inset-x-[7%] bottom-[7%] h-[50%] sm:h-[55%]"}`;
+const frame =
+  "block min-w-0 flex-1 overflow-hidden rounded-2xl border-2 border-white bg-white shadow-[0_8px_16px_-8px_rgb(90_55_40/0.5)]";
+const framed = "h-full w-full transition-transform duration-500 ease-out-soft group-hover:scale-[1.04]";
+
+/** A picture the admin uploaded for the tile: a cut-out stands on the tile like the illustrations, a photo gets a frame. */
 function UploadedArt({ src, wide }: { src: string; wide: boolean }) {
+  if (isPhoto(src)) {
+    return (
+      <div className={framesPlace(wide)}>
+        <span className={frame}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- sized by the tile's classes; the file itself is resized by optimizedImage */}
+          <img {...optimizedImage(src, 640)} alt="" className={`${framed} object-cover`} loading="lazy" decoding="async" />
+        </span>
+      </div>
+    );
+  }
   return (
     // eslint-disable-next-line @next/next/no-img-element -- sized by the tile's classes; the file itself is resized by optimizedImage
     <img {...optimizedImage(src, 640)} alt="" className={`${art} ${artPlace(wide)} drop-shadow-[0_12px_12px_rgb(90_55_40/0.25)]`} loading="lazy" decoding="async" />
   );
 }
 
-/** "Automatic": three of the category's own products, overlapping in the bottom-right corner of a tile. */
-function TileArt({ products }: { products: ProductCardData[] }) {
-  const [a, b, c] = products;
-  const fly = "absolute drop-shadow-[0_14px_14px_rgb(90_55_40/0.28)] transition-transform duration-500 ease-out-soft";
+/** "Automatic": the category's own newest products in frames side by side; its icon while it has none. */
+function TileArt({ products, icon, wide }: { products: ProductCardData[]; icon: string; wide: boolean }) {
+  if (products.length === 0) {
+    return (
+      <span className={`absolute grid place-items-center text-gold ${wide ? "inset-y-0 right-[8%] w-[40%]" : "inset-x-0 bottom-[10%] h-[46%]"}`} aria-hidden>
+        <CategoryIcon name={icon} className="h-14 w-14 sm:h-20 sm:w-20" />
+      </span>
+    );
+  }
   return (
-    <div className={`pointer-events-none absolute inset-y-0 right-[3%] aspect-[1.3/1] max-w-full`} aria-hidden>
-      {c && (
-        <ProductVisual product={c} className={`${fly} bottom-[4%] right-[44%] h-[46%] w-auto -rotate-12 group-hover:-translate-x-2 group-hover:-rotate-[16deg]`} />
-      )}
-      {b && (
-        <ProductVisual product={b} className={`${fly} bottom-[2%] right-[22%] h-[58%] w-auto -rotate-3 group-hover:-translate-y-2`} />
-      )}
-      {a && (
-        <ProductVisual product={a} className={`${fly} -bottom-[2%] -right-[1%] h-[68%] w-auto rotate-[9deg] group-hover:translate-x-1 group-hover:rotate-[13deg]`} />
-      )}
+    <div className={framesPlace(wide)} aria-hidden>
+      {products.slice(0, wide ? 3 : 2).map((p) => (
+        <span key={p.id} className={frame}>
+          <ProductVisual product={p} className={framed} />
+        </span>
+      ))}
     </div>
   );
 }
@@ -72,7 +93,7 @@ function CategoryTile({
       href={`/kategoria/${category.slug}`}
       className="bento-tile group relative isolate overflow-hidden rounded-tile px-[1.05rem] pt-3.5 text-ink transition-shadow duration-300 hover:shadow-lift sm:px-6 sm:pt-5"
     >
-      {isTileImage(tile) ? <UploadedArt src={tile} wide={wide} /> : tile && TILE_PRESETS[tile] ? <CategoryArt src={TILE_PRESETS[tile]} wide={wide} /> : <TileArt products={products} />}
+      {isTileImage(tile) ? <UploadedArt src={tile} wide={wide} /> : tile && TILE_PRESETS[tile] ? <CategoryArt src={TILE_PRESETS[tile]} wide={wide} /> : <TileArt products={products} icon={category.icon} wide={wide} />}
       <span className="plant" aria-hidden />
       <div className="relative z-10">
         <h2 className="max-w-[12ch] font-display text-[min(5.1vw,1.5rem)] leading-[1.08] sm:text-2xl">{category.name}</h2>
