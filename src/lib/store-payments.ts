@@ -5,7 +5,8 @@ import type Stripe from "stripe";
 import { db } from "@/db";
 import { storePayments, type StorePayment } from "@/db/schema";
 import { formatPrice, formatTimestamp } from "./format";
-import { escapeHtml, mailLayout, sendMail } from "./mail";
+import { sendMail } from "./mail";
+import { escapeHtml, mailFacts, mailLayout } from "./mail-layout";
 import { notifyAdminsStorePayment } from "./push";
 import { site } from "./site";
 import { stripe } from "./stripe";
@@ -66,8 +67,12 @@ export async function recordStorePayment(session: Stripe.Checkout.Session): Prom
       `Плащане в магазина: ${formatPrice(added.amount)}`,
       mailLayout(
         `Получено плащане ${formatPrice(added.amount)}`,
-        `<p style="margin:0 0 8px">Плащане № ${added.id}, получено на ${formatTimestamp(added.createdAt)} ч. през QR кода в магазина.</p>${added.note ? `<p style="margin:0">Бележка от клиента: ${escapeHtml(added.note)}</p>` : ""}`,
-        { href: `${site.url}/admin/plashtaniya`, label: "Виж плащанията" },
+        mailFacts([
+          ["Плащане", `№ ${added.id}, през QR кода в магазина`],
+          ["Получено на", `${formatTimestamp(added.createdAt)} ч.`],
+          ["Бележка от клиента", added.note && escapeHtml(added.note)],
+        ], true),
+        { icon: "card", cta: { href: `${site.url}/admin/plashtaniya`, label: "Виж плащанията" } },
       ),
     ),
   );

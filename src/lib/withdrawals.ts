@@ -1,5 +1,5 @@
 import { formatTimestamp } from "./format";
-import { escapeHtml, mailLayout } from "./mail";
+import { escapeHtml, mailCompany, mailContacts, mailFacts, mailLayout, mailLink, mailText } from "./mail-layout";
 import { COMPANY, site, STORE, WITHDRAWAL_DAYS } from "./site";
 
 export type WithdrawalStatement = { orderNumber: string; name: string; email: string; details: string | null; createdAt: Date };
@@ -35,13 +35,15 @@ export function confirmationText(w: WithdrawalStatement) {
 }
 
 export function confirmationHtml(w: WithdrawalStatement) {
-  const body = `<p>Здравейте, ${escapeHtml(w.name)},</p>
-<p>Потвърждаваме, че получихме Вашето изявление за отказ от договора на <strong>${escapeHtml(formatTimestamp(w.createdAt))} ч.</strong></p>
-<p style="background:#f1e4dc;border-radius:12px;padding:14px 16px;margin:16px 0"><strong>Съдържание на изявлението:</strong><br>${escapeHtml(statementText(w))}<br>Име: ${escapeHtml(w.name)}<br>Имейл: ${escapeHtml(w.email)}</p>
-<p>Моля, върнете стоките до ${WITHDRAWAL_DAYS} дни на адрес: ${escapeHtml(STORE.address)}, или се свържете с нас на ${escapeHtml(site.phone)} за друг начин на връщане.</p>
-<p>Ще възстановим платената сума до ${WITHDRAWAL_DAYS} дни от получаване на изявлението, след като получим стоките или доказателство, че са изпратени.</p>
-<p style="font-size:13px;color:#5c5f62">${escapeHtml(COMPANY.name)}, ЕИК ${escapeHtml(COMPANY.eik)}, ${escapeHtml(COMPANY.address)}</p>`;
-  return mailLayout("Получихме отказа ти от договора", body);
+  const received = `Потвърждаваме, че получихме Вашето изявление за отказ от договора на ${formatTimestamp(w.createdAt)} ч.`;
+  const body = `${mailText(`Здравейте, ${escapeHtml(w.name)},`)}${mailText(escapeHtml(received))}${mailFacts([
+    ["Съдържание на изявлението", escapeHtml(statementText(w))],
+    ["Име", escapeHtml(w.name)],
+    ["Имейл", escapeHtml(w.email)],
+  ])}<div style="height:20px;line-height:20px;font-size:0">&nbsp;</div>${mailText(
+    `Моля, върнете стоките до ${WITHDRAWAL_DAYS} дни на адрес: ${escapeHtml(STORE.address)}, или се свържете с нас на ${escapeHtml(site.phone)} за друг начин на връщане.`,
+  )}${mailText(`Ще възстановим платената сума до ${WITHDRAWAL_DAYS} дни от получаване на изявлението, след като получим стоките или доказателство, че са изпратени.`)}`;
+  return mailLayout("Получихме отказа Ви от договора", body, { icon: "undo", under: `Поръчка ${w.orderNumber}`, preheader: received, footer: mailContacts(false) + mailCompany() });
 }
 
 /** The note to the shop about a new withdrawal; says so when the customer still needs a confirmation by hand. */
@@ -50,10 +52,12 @@ export function shopWithdrawalMail(w: WithdrawalStatement, emailed: boolean) {
     subject: `Отказ от договор – поръчка ${w.orderNumber}`,
     html: mailLayout(
       "Нов отказ от договор",
-      `<p>${escapeHtml(statementText(w))}</p><p>Име: ${escapeHtml(w.name)}<br>Имейл: ${escapeHtml(w.email)}</p>${
-        emailed ? "" : "<p><strong>Потвърждението до клиента не е изпратено автоматично — изпрати го от Админ → Откази днес.</strong></p>"
-      }`,
-      { href: `${site.url}/admin/otkazi`, label: "Към отказите" },
+      `${mailText(escapeHtml(statementText(w)))}${mailFacts([
+        ["Име", escapeHtml(w.name)],
+        ["Имейл", mailLink(`mailto:${w.email}`, w.email)],
+        ["Внимание", !emailed && "<strong>Потвърждението до клиента не е изпратено автоматично. Изпрати го от Админ → Откази днес.</strong>"],
+      ])}`,
+      { icon: "undo", under: `Поръчка ${w.orderNumber}`, cta: { href: `${site.url}/admin/otkazi`, label: "Към отказите" } },
     ),
   };
 }

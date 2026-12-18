@@ -2,7 +2,8 @@
 
 import { z } from "zod";
 import { assertAdmin } from "@/lib/auth";
-import { checkSmtp, mailConfigured, mailLayout, sendMail } from "@/lib/mail";
+import { checkSmtp, mailConfigured, sendMail } from "@/lib/mail";
+import { mailLayout, mailText } from "@/lib/mail-layout";
 import { sendSampleMails } from "@/lib/mail-samples";
 import { site } from "@/lib/site";
 
@@ -19,7 +20,7 @@ export async function sendTestMailAction(): Promise<MailTestState> {
   const ok = await sendMail(
     site.email,
     "Пробен имейл от сайта",
-    mailLayout("Имейлите работят", "<p>Това е пробно съобщение от админ панела. Клиентите ще получават потвърждения за поръчки, изпращане и откази.</p>"),
+    mailLayout("Имейлите работят", mailText("Това е пробно съобщение от админ панела. Клиентите ще получават потвърждения за поръчки, изпращане и откази."), { icon: "check" }),
   );
   return ok ? { ok: true } : { error: "Изпращането не успя. Провери настройките на пощата във Vercel и опитай отново." };
 }
