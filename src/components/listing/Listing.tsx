@@ -2,6 +2,7 @@ import { SearchX } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ProductCard } from "@/components/product/ProductCard";
+import { productGrid } from "@/components/product/product-grid";
 import { ShareButton } from "@/components/ShareButton";
 import { Breadcrumbs, btn } from "@/components/ui";
 import { SORTS, type SortKey } from "@/lib/listing";
@@ -184,9 +185,9 @@ export function ListingSkeleton() {
       <div className="hidden h-96 animate-pulse rounded-card bg-sand lg:block" />
       <div>
         <div className="mb-5 h-10 w-40 animate-pulse rounded-full bg-sand" />
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+        <div className={productGrid}>
           {Array.from({ length: 8 }, (_, i) => (
-            <div key={i} className="aspect-[3/4.4] animate-pulse rounded-card bg-sand" />
+            <div key={i} className="aspect-[4/5] animate-pulse rounded-card bg-sand" />
           ))}
         </div>
       </div>
