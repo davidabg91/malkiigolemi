@@ -51,6 +51,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
     <div ref={box} className={`relative ${className}`}>
       <form
         role="search"
+        className="relative"
         onSubmit={(e) => {
           e.preventDefault();
           if (!term) return;
@@ -61,7 +62,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
         <label htmlFor={inputId} className="sr-only">
           Търсене на продукти
         </label>
-        <Search className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink-soft" aria-hidden />
+        <Search className="pointer-events-none absolute left-4 top-1/2 z-10 h-[21px] w-[21px] -translate-y-1/2 text-ink" strokeWidth={2.4} aria-hidden />
         <input
           id={inputId}
           type="search"
@@ -74,7 +75,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
           onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
           placeholder="Търси кафе, зехтин, препарати…"
           autoComplete="off"
-          className="h-12 w-full rounded-full pl-11 pr-11 text-[0.95rem] outline-none transition sunken placeholder:text-ink-soft/80 focus:border-forest focus:bg-none focus:bg-paper focus:shadow-[0_0_0_4px_rgb(51_72_75/0.18)] [&::-webkit-search-cancel-button]:hidden"
+          className="h-[2.65rem] w-full rounded-full pl-12 pr-11 text-[0.95rem] outline-none transition raised md:h-12 placeholder:text-ink-soft/80 focus:border-forest focus:bg-none focus:bg-paper focus:shadow-[0_0_0_4px_rgb(42_32_29/0.14)] [&::-webkit-search-cancel-button]:hidden"
         />
         {q && (
           <button

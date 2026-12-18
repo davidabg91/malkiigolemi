@@ -59,7 +59,7 @@ export function SelectAllProducts() {
     <input
       type="checkbox"
       aria-label="Избери всички продукти на страницата"
-      className="h-5 w-5 accent-[#33484b]"
+      className="h-5 w-5 accent-[#2e2320]"
       onChange={(e) => {
         for (const b of boxes()) b.checked = e.target.checked;
         document.dispatchEvent(new Event("change"));

@@ -24,7 +24,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
 
   return new ImageResponse(
     (
-      <div style={{ display: "flex", width: "100%", height: "100%", background: "#f5f5f4", fontFamily: "Onest" }}>
+      <div style={{ display: "flex", width: "100%", height: "100%", background: "#f1e4dc", fontFamily: "Onest" }}>
         <div style={{ position: "relative", display: "flex", width: PANEL, height: "100%", alignItems: "center", justifyContent: "center", background: tint(p.color, 0.16) }}>
           {photo ? (
             // eslint-disable-next-line @next/next/no-img-element -- rendered to a PNG, not a page
@@ -52,7 +52,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", flex: 1, justifyContent: "center" }}>
-            {p.brand && <div style={{ fontSize: 24, fontWeight: 700, letterSpacing: 3, textTransform: "uppercase", color: "#33484b" }}>{p.brand}</div>}
+            {p.brand && <div style={{ fontSize: 24, fontWeight: 700, letterSpacing: 3, textTransform: "uppercase", color: "#2e2320" }}>{p.brand}</div>}
             <div style={{ display: "block", marginTop: 12, fontSize: 50, fontWeight: 700, lineHeight: 1.15, color: "#171717", lineClamp: 3 }}>{p.name}</div>
             {p.unit && <div style={{ marginTop: 14, fontSize: 28, fontWeight: 500, color: "#5c5f62" }}>{p.unit}</div>}
           </div>

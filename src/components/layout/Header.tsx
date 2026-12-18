@@ -7,7 +7,7 @@ import { getSession } from "@/lib/auth";
 import { OrderByLine } from "@/components/season/OrderByLine";
 import { getCategoryTree } from "@/lib/queries";
 import { getSeason } from "@/lib/season-settings";
-import { FREE_SHIPPING_SHORT, site } from "@/lib/site";
+import { FREE_SHIPPING_FROM, site } from "@/lib/site";
 import { HeaderClient, type MenuCategory } from "./HeaderClient";
 
 /**
@@ -36,14 +36,19 @@ export async function Header() {
 
   return (
     <>
-      <div className="site-topbar bg-forest-deep text-cream">
-        {/* On phones only the free-delivery line, centred; the Facebook link is in the menu and footer. */}
-        <div className="container-shop flex h-9 items-center justify-center text-[0.8rem] font-medium sm:justify-between">
+      <div className="site-topbar relative z-[35]">
+        {/* At Christmas: fir with baubles and small lights in the two corners (see christmas.css). */}
+        <span className="xmas-corner xmas-corner-left" aria-hidden />
+        <span className="xmas-corner xmas-corner-right" aria-hidden />
+        {/* On phones only the free-delivery line; the Facebook link is in the menu and footer. */}
+        <div className="site-topbar-row container-shop relative flex items-end justify-center gap-3 text-[0.84rem] font-semibold">
           {/* Before Christmas the free-delivery line takes turns with the last day to order (see christmas.css). */}
-          <div className={season.orderBy ? "xmas-swap" : undefined}>
+          <div className={`glass-pill ${season.orderBy ? "xmas-swap" : ""}`}>
             <p className="flex items-center gap-2">
-              <Truck className="h-4 w-4" aria-hidden />
-              <span className="whitespace-nowrap">{FREE_SHIPPING_SHORT}</span>
+              <Truck className="h-[1.2rem] w-[1.2rem]" strokeWidth={2.1} aria-hidden />
+              <span className="whitespace-nowrap">
+                Безплатна доставка над <b className="font-extrabold text-tomato">{FREE_SHIPPING_FROM / 100} €</b> с карта
+              </span>
             </p>
             {season.orderBy && season.orderByLabel && <OrderByLine orderBy={season.orderBy} label={season.orderByLabel} />}
           </div>
@@ -52,15 +57,13 @@ export async function Header() {
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Официална Facebook група на Поръчки за малки и големи"
-            className="hidden items-center gap-1.5 whitespace-nowrap font-semibold text-cream/85 transition hover:text-white sm:flex"
+            className="glass-pill hidden items-center gap-1.5 whitespace-nowrap transition hover:brightness-[0.97] md:flex"
           >
             <FacebookIcon className="h-3.5 w-3.5" />
             <span>Нашата общност:</span>
             <span>Facebook група</span>
           </a>
         </div>
-        {/* The Christmas garland, hanging from the bar's lower edge; nothing without the decoration. */}
-        <div className="xmas-garland" aria-hidden />
       </div>
       <Suspense fallback={<HeaderClient tree={menu} isAdmin={false} hat={season.hat} />}>
         <SessionHeader tree={menu} hat={season.hat} />

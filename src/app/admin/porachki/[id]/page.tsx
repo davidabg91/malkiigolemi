@@ -225,7 +225,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                             >
                               <span
                                 className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl"
-                                style={{ background: `color-mix(in srgb, ${v.color} 12%, #f5f5f4)` }}
+                                style={{ background: `color-mix(in srgb, ${v.color} 12%, #f1e4dc)` }}
                               >
                                 <ProductVisual product={v} size={112} className="h-[88%] w-[88%]" />
                               </span>

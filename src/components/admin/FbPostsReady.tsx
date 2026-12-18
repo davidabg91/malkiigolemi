@@ -44,7 +44,7 @@ export function FbPostTick({ postId, name }: { postId: number; name: string }) {
         checked={on}
         onChange={() => save(on ? picked.filter((id) => id !== postId) : [...picked, postId])}
         aria-label={`Отбележи „${name}“, за да пишеш на хората`}
-        className="block h-5 w-5 cursor-pointer accent-[#33484b]"
+        className="block h-5 w-5 cursor-pointer accent-[#2e2320]"
       />
     </label>
   );

@@ -163,7 +163,7 @@ export function ShareButton({
             </a>
           ))}
           <button type="button" role="menuitem" onClick={copy} className={row}>
-            <Badge color={copied ? "#14693a" : "#33484b"}>{copied ? <Check className="h-4 w-4" strokeWidth={3} /> : <Link2 className="h-4 w-4" />}</Badge>
+            <Badge color={copied ? "#14693a" : "#2e2320"}>{copied ? <Check className="h-4 w-4" strokeWidth={3} /> : <Link2 className="h-4 w-4" />}</Badge>
             {copied ? "Копирано" : "Копирай линка"}
           </button>
         </div>

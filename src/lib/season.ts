@@ -12,7 +12,7 @@ export type SeasonSettings = {
   snow: boolean;
   lights: boolean;
   caps: boolean;
-  /** The Santa hat on the logo. */
+  /** The logo with the two Santas and the present. */
   hat: boolean;
 };
 
@@ -22,7 +22,7 @@ export const DEFAULT_SEASON: SeasonSettings = {
   orderBy: "",
   snow: true,
   lights: true,
-  caps: true,
+  caps: false,
   hat: true,
 };
 
@@ -76,9 +76,16 @@ export function daysLeftLabel(orderBy: string, today: string) {
   return left === 1 ? "още 1 ден" : `още ${left} дни`;
 }
 
+/**
+ * Saved next to the settings since the warm design (December 2026). Its owner drew it without snow
+ * lying on the buttons and cards, so that switch counts as off if it was saved before, until it is switched on again.
+ */
+export const SEASON_DESIGN = 2;
+
 /** Saved settings may be older than the code: every missing or odd field falls back to its default. */
 export function parseSeason(raw: unknown): SeasonSettings {
   const v = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const current = v.design === SEASON_DESIGN;
   const flag = (key: keyof SeasonSettings) => (typeof v[key] === "boolean" ? (v[key] as boolean) : (DEFAULT_SEASON[key] as boolean));
   return {
     enabled: flag("enabled"),
@@ -86,7 +93,7 @@ export function parseSeason(raw: unknown): SeasonSettings {
     orderBy: cleanDay(v.orderBy),
     snow: flag("snow"),
     lights: flag("lights"),
-    caps: flag("caps"),
+    caps: current && flag("caps"),
     hat: flag("hat"),
   };
 }

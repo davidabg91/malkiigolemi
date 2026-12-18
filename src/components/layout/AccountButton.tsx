@@ -7,7 +7,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { adminAlertsAction } from "@/actions/admin-alerts";
 import type { AdminAlerts } from "@/lib/admin-alerts";
 
-const iconBtn = "relative grid h-11 w-11 place-items-center rounded-full text-ink transition raised hover:brightness-[0.97] active:scale-95";
+const iconBtn = "relative grid h-[2.4rem] w-[2.4rem] shrink-0 place-items-center md:h-12 md:w-12 rounded-full text-ink transition raised hover:brightness-[0.97] active:scale-95";
 
 /**
  * The header's profile icon. For an admin it also carries what is waiting in the admin panel: the icon
@@ -17,7 +17,7 @@ export function AccountButton({ alerts: initial }: { alerts: AdminAlerts | null 
   if (!initial) {
     return (
       <Link href="/profil" className={iconBtn} aria-label="Моят профил">
-        <User className="h-[22px] w-[22px]" strokeWidth={1.75} />
+        <User className="h-[22px] w-[22px]" strokeWidth={2} />
       </Link>
     );
   }
@@ -90,7 +90,7 @@ function AdminAccountButton({ initial }: { initial: AdminAlerts }) {
         aria-label={hot ? `Профил и админ известия: ${alerts.total}` : "Профил и админ панел"}
         className={iconBtn}
       >
-        <UserRound className="h-[22px] w-[22px]" strokeWidth={1.9} />
+        <UserRound className="h-[22px] w-[22px]" strokeWidth={2} />
         {hot && (
           <span className="pointer-events-none absolute -right-1 -top-1 grid place-items-center">
             <span className="absolute h-5 w-5 rounded-full bg-tomato/60 motion-safe:animate-ping" aria-hidden />

@@ -92,7 +92,7 @@ export function FbPostReadyPicker({ postId, name, people }: { postId: number; na
                 <li key={p.orderId}>
                   <label className={`flex items-start gap-3 px-5 py-3 sm:px-6 ${can ? "cursor-pointer hover:bg-sand/40" : ""} ${picked.has(p.orderId) ? "bg-lime/25" : ""}`}>
                     {can ? (
-                      <input type="checkbox" checked={picked.has(p.orderId)} onChange={() => toggle(p.orderId)} disabled={pending} className="mt-0.5 h-5 w-5 shrink-0 accent-[#33484b]" />
+                      <input type="checkbox" checked={picked.has(p.orderId)} onChange={() => toggle(p.orderId)} disabled={pending} className="mt-0.5 h-5 w-5 shrink-0 accent-[#2e2320]" />
                     ) : (
                       <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#1f8a4c]" aria-hidden />
                     )}

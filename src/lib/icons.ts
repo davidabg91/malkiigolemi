@@ -98,7 +98,9 @@ export const CATEGORY_ICON_GROUPS: { title: string; icons: [name: string, label:
   {
     title: "Козметика и здраве",
     icons: [
-      ["Flower2", "Козметика"],
+      ["Cosmetics", "Козметика"],
+      ["Perfume", "Парфюм"],
+      ["Flower2", "Цвете"],
       ["Heart", "Сърце"],
       ["HeartPulse", "Здраве"],
       ["Pill", "Лекарства"],

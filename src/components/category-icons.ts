@@ -151,6 +151,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import { Cosmetics, Perfume } from "./shop-icons";
 
 /** The icon behind each name in lib/icons.ts. */
 export const CATEGORY_ICONS: Record<string, LucideIcon> = {
@@ -192,6 +193,7 @@ export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   Coffee,
   Cookie,
   CookingPot,
+  Cosmetics,
   Croissant,
   Crown,
   CupSoda,
@@ -249,6 +251,7 @@ export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   PawPrint,
   PenLine,
   Pencil,
+  Perfume,
   Pill,
   Pizza,
   Plane,

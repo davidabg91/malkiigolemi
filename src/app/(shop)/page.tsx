@@ -43,9 +43,19 @@ export default async function HomePage() {
   const total = tree.reduce((sum, c) => sum + c.count, 0);
 
   return (
-    <div className="container-shop space-y-16 pt-4 sm:space-y-24 sm:pt-6">
+    <div className="container-shop space-y-16 pt-1 sm:space-y-24 sm:pt-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml([organizationJsonLd(), websiteJsonLd()])} />
-      <Bento tree={tree} showcase={showcase} total={total} festive={season.active} />
+      <div>
+        <Bento tree={tree} showcase={showcase} total={total} />
+        {season.lights && (
+          <div className="xmas-foot" aria-hidden>
+            {/* eslint-disable @next/next/no-img-element -- decoration sized by christmas.css */}
+            <img src="/xmas-branch.webp" alt="" width={912} height={548} loading="lazy" decoding="async" />
+            <img src="/xmas-present.webp" alt="" width={820} height={620} loading="lazy" decoding="async" />
+            {/* eslint-enable @next/next/no-img-element */}
+          </div>
+        )}
+      </div>
 
       <PromoRibbon products={home.promo} />
 

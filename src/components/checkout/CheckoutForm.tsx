@@ -419,7 +419,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
                 type="checkbox"
                 checked={saveAsDefault}
                 onChange={(e) => setSaveAsDefault(e.target.checked)}
-                className="h-5 w-5 accent-[#33484b]"
+                className="h-5 w-5 accent-[#2e2320]"
               />
               Запази {pickup ? "вземането от магазина" : "този адрес"} като предпочитан за следващи поръчки
             </label>
@@ -557,7 +557,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
           <div className="mt-4 rounded-2xl bg-lime/25 px-4 py-3 text-sm">
             {redeem.points > 0 ? (
               <label className="flex cursor-pointer items-start gap-3">
-                <input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[#33484b]" />
+                <input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[#2e2320]" />
                 <span>
                   Използвай <strong>{redeem.points} точки</strong> за <strong>−{formatPrice(redeem.discount)}</strong>
                   <span className="block text-ink-soft">Имаш {loyalty.balance} точки.</span>

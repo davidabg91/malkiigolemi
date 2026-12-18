@@ -85,7 +85,7 @@ export function EcontSettingsForm({ initial, live }: { initial: EcontSettings; l
 
   const radio = (name: "senderMode" | "payer" | "senderPayment" | "refusal", value: string, label: string, hint: string, checked: boolean, onChange?: () => void) => (
     <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-3.5 transition has-[:checked]:border-forest has-[:checked]:bg-lime/20">
-      <input type="radio" name={name} value={value} defaultChecked={checked} onChange={onChange} className="mt-1 h-4 w-4 accent-[#33484b]" />
+      <input type="radio" name={name} value={value} defaultChecked={checked} onChange={onChange} className="mt-1 h-4 w-4 accent-[#2e2320]" />
       <span>
         <span className="block font-medium">{label}</span>
         <span className="text-sm text-ink-soft">{hint}</span>
@@ -166,7 +166,7 @@ export function EcontSettingsForm({ initial, live }: { initial: EcontSettings; l
                     setChosen({ id: p.id, name: p.name, company: p.company });
                     setCod(codFor(p, cod));
                   }}
-                  className="mt-1 h-4 w-4 accent-[#33484b]"
+                  className="mt-1 h-4 w-4 accent-[#2e2320]"
                 />
                 <span className="min-w-0">
                   <span className="flex items-center gap-1.5 font-medium">
@@ -312,28 +312,28 @@ export function EcontSettingsForm({ initial, live }: { initial: EcontSettings; l
           )}
         </div>
         <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-3.5 has-[:checked]:border-forest has-[:checked]:bg-lime/20">
-          <input type="checkbox" name="inspectBeforePay" defaultChecked={initial.inspectBeforePay} className="mt-1 h-4 w-4 accent-[#33484b]" />
+          <input type="checkbox" name="inspectBeforePay" defaultChecked={initial.inspectBeforePay} className="mt-1 h-4 w-4 accent-[#2e2320]" />
           <span>
             <span className="block font-medium">Преглед преди плащане</span>
             <span className="text-sm text-ink-soft">Клиентът отваря пратката, преди да плати.</span>
           </span>
         </label>
         <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-3.5 has-[:checked]:border-forest has-[:checked]:bg-lime/20">
-          <input type="checkbox" name="testBeforePay" defaultChecked={initial.testBeforePay} className="mt-1 h-4 w-4 accent-[#33484b]" />
+          <input type="checkbox" name="testBeforePay" defaultChecked={initial.testBeforePay} className="mt-1 h-4 w-4 accent-[#2e2320]" />
           <span>
             <span className="block font-medium">Преглед и тест преди плащане</span>
             <span className="text-sm text-ink-soft">Клиентът може и да изпробва стоката, преди да плати. Не важи за автомати (Еконтомат).</span>
           </span>
         </label>
         <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-3.5 has-[:checked]:border-forest has-[:checked]:bg-lime/20">
-          <input type="checkbox" name="sms" defaultChecked={initial.sms} className="mt-1 h-4 w-4 accent-[#33484b]" />
+          <input type="checkbox" name="sms" defaultChecked={initial.sms} className="mt-1 h-4 w-4 accent-[#2e2320]" />
           <span>
             <span className="block font-medium">SMS известие до клиента</span>
             <span className="text-sm text-ink-soft">Допълнителна услуга на Еконт (таксува се).</span>
           </span>
         </label>
         <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-3.5 has-[:checked]:border-forest has-[:checked]:bg-lime/20 sm:col-span-2">
-          <input type="checkbox" name="exactPrice" defaultChecked={initial.exactPrice} className="mt-1 h-4 w-4 accent-[#33484b]" />
+          <input type="checkbox" name="exactPrice" defaultChecked={initial.exactPrice} className="mt-1 h-4 w-4 accent-[#2e2320]" />
           <span>
             <span className="block font-medium">Точна цена на доставката от Еконт в касата</span>
             <span className="text-sm text-ink-soft">

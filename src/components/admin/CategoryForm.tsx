@@ -87,7 +87,7 @@ export function CategoryForm({ category, roots }: { category?: Category; roots: 
       </div>
       <div className="flex min-h-12 items-center self-end">
         <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-medium">
-          <input type="checkbox" name="active" defaultChecked={category?.active ?? true} className="h-5 w-5 rounded accent-[#33484b]" />
+          <input type="checkbox" name="active" defaultChecked={category?.active ?? true} className="h-5 w-5 rounded accent-[#2e2320]" />
           <span>Активна</span>
         </label>
       </div>

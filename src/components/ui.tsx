@@ -51,7 +51,8 @@ export function FacebookIcon({ className }: { className?: string }) {
   );
 }
 
-export function Logo({ className = "", light = false }: { className?: string; light?: boolean }) {
+/** `festive`: the Christmas logo with the two Santas (Админ → Коледа), drawn larger because its words take up less of it. */
+export function Logo({ className = "", light = false, festive = false, header = false }: { className?: string; light?: boolean; festive?: boolean; header?: boolean }) {
   if (light) {
     return (
       <Link
@@ -59,8 +60,8 @@ export function Logo({ className = "", light = false }: { className?: string; li
         aria-label={`${site.name} — начало`}
         className={`group/logo inline-flex items-center rounded-2xl bg-white px-3.5 py-1.5 shadow-sm transition hover:bg-white/95 hover:scale-[1.02] ${className}`}
       >
-        <span className="site-logo relative inline-flex">
-          <LogoArt className="h-8 w-auto min-[400px]:h-9 sm:h-10" />
+        <span className="relative inline-flex min-w-0">
+          <LogoArt festive={festive} className={festive ? "h-14 w-auto sm:h-16" : "h-8 w-auto min-[400px]:h-9 sm:h-10"} />
         </span>
       </Link>
     );
@@ -72,25 +73,39 @@ export function Logo({ className = "", light = false }: { className?: string; li
       aria-label={`${site.name} — начало`}
       className={`group/logo inline-flex items-center transition-transform duration-300 hover:scale-[1.02] ${className}`}
     >
-      {/* `site-logo` is exactly the picture's box: the Christmas hat is laid over it (see christmas.css). */}
-      <span className="site-logo relative inline-flex">
-        <LogoArt className="h-10 w-auto min-[400px]:h-11 sm:h-14" />
+      <span className="relative inline-flex min-w-0">
+        {/* In the phone header the logo takes the room the buttons leave, whatever the phone's width. */}
+        <LogoArt
+          festive={festive}
+          className={
+            festive
+              ? header
+                ? "h-auto w-full max-w-[13.5rem] md:h-[4.75rem] md:w-auto md:max-w-none"
+                : "h-[3.9rem] w-auto"
+              : header
+                ? "h-auto w-full max-w-[11.5rem] md:h-14 md:w-auto md:max-w-none"
+                : "h-11 w-auto sm:h-14"
+          }
+        />
       </span>
     </Link>
   );
 }
 
+/** The height of public/logo-xmas.webp, which is 900 wide. */
+const LOGO_XMAS_H = 289;
+
 /**
  * The official store logo.
  */
-export function LogoArt({ className = "" }: { className?: string }) {
+export function LogoArt({ className = "", festive = false }: { className?: string; festive?: boolean }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a small fixed logo, sized by the caller
     <img
-      src="/logo.png"
+      src={festive ? "/logo-xmas.webp" : "/logo.png"}
       alt="Поръчки за малки и големи"
-      width={1036}
-      height={291}
+      width={festive ? 900 : 1036}
+      height={festive ? LOGO_XMAS_H : 291}
       className={`select-none object-contain ${className}`}
       loading="eager"
       decoding="async"
