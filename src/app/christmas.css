@@ -362,11 +362,11 @@
 .xmas-foot {
   display: none;
 }
-.xmas-lights .site-topbar-row {
+.xmas .site-topbar-row {
   /* Room for the branches over the pill. */
   padding-top: min(8.4vw, 2.2rem);
 }
-.xmas-lights .xmas-corner {
+.xmas .xmas-corner {
   --w: min(29.25vw, 11rem);
   display: block;
   position: absolute;
@@ -374,19 +374,19 @@
   pointer-events: none;
   background: center / 100% 100% no-repeat;
 }
-.xmas-lights .xmas-corner-left {
+.xmas .xmas-corner-left {
   left: 0;
   width: var(--w);
   aspect-ratio: 215 / 112;
   background-image: url("/xmas-corner-left.webp");
 }
-.xmas-lights .xmas-corner-right {
+.xmas .xmas-corner-right {
   right: 0;
   width: calc(var(--w) * 0.8326);
   aspect-ratio: 179 / 108;
   background-image: url("/xmas-corner-right.webp");
 }
-.xmas-lights .xmas-foot {
+.xmas .xmas-foot {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
@@ -395,7 +395,7 @@
   pointer-events: none;
 }
 @media (width >= 40rem) {
-  .xmas-lights .xmas-foot {
+  .xmas .xmas-foot {
     margin-inline: -1.5rem;
   }
 }
@@ -410,7 +410,7 @@
 }
 /* On a computer the large panel next to the tiles has its own branch and present. */
 @media (width >= 64rem) {
-  .xmas-lights .xmas-foot {
+  .xmas .xmas-foot {
     display: none;
   }
 }
@@ -418,7 +418,7 @@
   display: none;
 }
 @media (width >= 80rem) {
-  .xmas-lights .intro-art {
+  .xmas .intro-art {
     display: block;
   }
 }

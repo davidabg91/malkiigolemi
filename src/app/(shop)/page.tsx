@@ -47,7 +47,7 @@ export default async function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml([organizationJsonLd(), websiteJsonLd()])} />
       <div>
         <Bento tree={tree} showcase={showcase} total={total} />
-        {season.lights && (
+        {season.active && (
           <div className="xmas-foot" aria-hidden>
             {/* eslint-disable @next/next/no-img-element -- decoration sized by christmas.css */}
             <img src="/xmas-branch.webp" alt="" width={912} height={548} loading="lazy" decoding="async" />
