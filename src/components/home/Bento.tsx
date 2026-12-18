@@ -1,8 +1,7 @@
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { ProductVisual } from "@/components/product/PackShot";
 import { SnowCap } from "@/components/season/SnowCap";
-import { btn, CategoryIcon } from "@/components/ui";
+import { CategoryIcon } from "@/components/ui";
 import { optimizedImage } from "@/lib/optimized-image";
 import type { CategoryNode, ProductCardData } from "@/lib/queries";
 import { isTileImage, TILE_PRESETS } from "@/lib/tile-art";
@@ -105,70 +104,30 @@ function CategoryTile({
   );
 }
 
-// Grid areas for up to seven categories; anything beyond flows into extra rows.
-const AREAS = [
-  "lg:[grid-area:c1]",
-  "lg:[grid-area:c2]",
-  "col-span-2 lg:[grid-area:c3]",
-  "lg:[grid-area:c4]",
-  "lg:[grid-area:c5]",
-  "lg:[grid-area:c6]",
-  "lg:[grid-area:c7]",
-];
+/**
+ * How many columns each tile takes, so the last row is always full. The third one is wide everywhere; the
+ * last one fills what is left of its row on a phone (two columns) and on a computer (four), where two left
+ * over take half of it each.
+ */
+function span(i: number, count: number) {
+  if (i === 2) return { wide: true, area: "col-span-2" };
+  const cells = count >= 3 ? count + 1 : count;
+  const last = i === count - 1;
+  if (last && cells % 2 === 1) return { wide: true, area: cells % 4 === 1 ? "col-span-2 lg:col-span-4" : "col-span-2" };
+  if (i >= count - 2 && cells % 4 === 2) return { wide: false, area: "lg:col-span-2" };
+  return { wide: false, area: "" };
+}
 
-export function Bento({
-  tree,
-  showcase,
-  total,
-}: {
-  tree: CategoryNode[];
-  showcase: Record<number, ProductCardData[]>;
-  total: number;
-}) {
-  // Past the seventh they go two in a row on a phone; one left over at the end takes the whole row.
-  const rest = tree.length - 7;
-  const alone = (i: number) => i === rest - 1 && rest % 2 === 1;
-
+export function Bento({ tree, showcase }: { tree: CategoryNode[]; showcase: Record<number, ProductCardData[]> }) {
   return (
     <section
       aria-label="Категории"
       className="bento grid grid-cols-2 gap-2.5 max-sm:-mx-1 sm:gap-4 lg:grid-cols-4"
     >
-      {/* The wrapper carries the Christmas snow; the panel itself clips its background. */}
-      <div className="snowy snowy-wide col-span-2 hidden animate-rise lg:grid lg:[grid-area:intro]">
-        <div className="bento-tile bento-intro relative isolate flex flex-col overflow-hidden rounded-tile p-8 text-ink xl:p-10">
-          <span className="plant" aria-hidden />
-          {/* At Christmas: the branch and the present from under the categories on a phone (see christmas.css). */}
-          <span className="intro-art" aria-hidden>
-            {/* eslint-disable-next-line @next/next/no-img-element -- decoration of a fixed size */}
-            <img src="/xmas-present.webp" alt="" loading="lazy" className="absolute bottom-0 right-0 w-[27%]" />
-          </span>
-          <p className="glass-pill relative w-fit text-xs font-bold uppercase tracking-[0.14em]">Официален магазин на общността</p>
-          <h1 className="relative mt-auto max-w-[14ch] pt-6 font-display text-[2.4rem] leading-[1.05] tracking-tight xl:text-[3.2rem]">
-            Всичко за дома, <span className="text-tomato">за малки и големи</span>
-          </h1>
-          <span className="gold-stroke relative mt-4 !w-40 shrink-0" aria-hidden />
-          <p className="relative mt-4 max-w-[27rem] text-ink-soft xl:text-lg">
-            {total > 0 ? `${total} подбрани продукта` : "Подбрани качествени стоки"} — любими предложения от доверената Facebook общност с бърза доставка за 24 часа.
-          </p>
-          <div className="relative mt-6 flex flex-wrap gap-3">
-            <Link href="/promo" className={btn.primary}>
-              Виж промоциите
-              <ArrowRight className="h-[18px] w-[18px]" />
-            </Link>
-            <Link href="/produkti" className={btn.ghost}>
-              Всички продукти
-            </Link>
-          </div>
-        </div>
-        <SnowCap />
-      </div>
-
-      {tree.slice(0, 7).map((c, i) => (
-        <CategoryTile key={c.id} category={c} products={showcase[c.id] ?? []} area={AREAS[i]} index={i} wide={i === 2} />
-      ))}
-      {tree.slice(7).map((c, i) => (
-        <CategoryTile key={c.id} category={c} products={showcase[c.id] ?? []} area={alone(i) ? "col-span-2 lg:col-span-4" : ""} index={7 + i} wide={alone(i)} />
+      {/* The page's title, for search engines and screen readers: the tiles speak for themselves. */}
+      <h1 className="sr-only">Всичко за дома, за малки и големи</h1>
+      {tree.map((c, i) => (
+        <CategoryTile key={c.id} category={c} products={showcase[c.id] ?? []} index={i} {...span(i, tree.length)} />
       ))}
     </section>
   );

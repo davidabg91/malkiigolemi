@@ -408,18 +408,14 @@
   width: 27.9vw;
   max-width: 13.5rem;
 }
-/* On a computer the large panel next to the tiles has its own branch and present. */
+/* On a computer they still stand at the window's edges, where the pictures are cut off. `100vw` counts the
+   scrollbar too, so what reaches under it is clipped. */
 @media (width >= 64rem) {
-  .xmas .xmas-foot {
-    display: none;
+  .xmas main {
+    overflow-x: clip;
   }
-}
-.intro-art {
-  display: none;
-}
-@media (width >= 80rem) {
-  .xmas .intro-art {
-    display: block;
+  .xmas .xmas-foot {
+    margin: 1rem calc(50% - 50vw) -3.5rem;
   }
 }
 

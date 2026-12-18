@@ -218,6 +218,24 @@
   }
 }
 
+/* On a computer the row fades out under its arrows, so a button is not cut in half at the edge. */
+@media (width >= 48rem) {
+  .cat-row {
+    --fade-back: 0rem;
+    --fade-on: 0rem;
+    &[data-back],
+    &[data-on] {
+      mask-image: linear-gradient(90deg, transparent, transparent calc(var(--fade-back) * 0.4), #000 var(--fade-back), #000 calc(100% - var(--fade-on)), transparent calc(100% - var(--fade-on) * 0.4), transparent);
+    }
+    &[data-back] {
+      --fade-back: 5rem;
+    }
+    &[data-on] {
+      --fade-on: 5rem;
+    }
+  }
+}
+
 @utility container-shop {
   width: 100%;
   max-width: 84rem;
@@ -234,10 +252,6 @@
 @media (width >= 64rem) {
   .bento {
     grid-auto-rows: 15rem;
-    grid-template-areas:
-      "intro intro c1 c2"
-      "intro intro c3 c3"
-      "c4 c5 c6 c7";
   }
 }
 @media (width >= 80rem) {
@@ -302,16 +316,6 @@
   aspect-ratio: 1;
   transform: scaleX(-1);
   background: url("/tiles/plant.webp") center / contain no-repeat;
-}
-/* The large panel on a computer carries text: its plants stay small and out of the way. */
-.bento-intro::before {
-  background:
-    url("/tiles/plant.webp") left -4.5rem top 24% / auto 13rem no-repeat,
-    linear-gradient(180deg, transparent 76%, rgb(255 250 247 / 0.75) 79%, rgb(253 245 240 / 0.95) 100%);
-}
-.bento-intro .plant {
-  right: -2.5rem;
-  height: 15rem;
 }
 /* The light caught by the glass along its edge. */
 .bento-tile::after {

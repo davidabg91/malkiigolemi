@@ -40,13 +40,12 @@ export default async function HomePage() {
     getHomeData(),
     getSeason(),
   ]);
-  const total = tree.reduce((sum, c) => sum + c.count, 0);
 
   return (
     <div className="container-shop space-y-16 pt-1 sm:space-y-24 sm:pt-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml([organizationJsonLd(), websiteJsonLd()])} />
       <div>
-        <Bento tree={tree} showcase={showcase} total={total} />
+        <Bento tree={tree} showcase={showcase} />
         {season.active && (
           <div className="xmas-foot" aria-hidden>
             {/* eslint-disable @next/next/no-img-element -- decoration sized by christmas.css */}
