@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { after } from "next/server";
 import Stripe from "stripe";
 import { db } from "@/db";
@@ -25,17 +25,36 @@ export function stripe() {
 /** Copies the payment's details into the admin's payment history. Imported late: the ledger needs this file. */
 const syncLedger = () => import("./stripe-ledger").then((m) => m.syncStripePayments());
 
-/** How long a customer has to pay before the order is cancelled and its goods go back on sale. */
+/** The first payment page stays open this long; then the customer gets an e-mail with a link (lib/card-orders.ts). */
 const PAY_WITHIN_MINUTES = 60;
+/** An order still unpaid this long after it was placed is cancelled. */
+export const PAY_DEADLINE_HOURS = 24;
 
 /** Whether this order still waits for its card payment. */
 export const awaitsCardPayment = (o: Pick<Order, "payment" | "paidAt" | "status">) =>
   stripeConfigured() && o.payment === "card" && !o.paidAt && o.status !== "cancelled";
 
-/** Opens a Stripe Checkout page for an unpaid card order and returns its address. */
-export async function createCheckout(orderId: number): Promise<string> {
+/** An order nobody has paid and the shop has not touched: shown as "Чака плащане", apart from the new ones. */
+export const isAwaitingPayment = (o: Pick<Order, "payment" | "paidAt" | "status">) => o.status === "new" && awaitsCardPayment(o);
+/** The same, for a query. */
+export const awaitingPaymentSql = () => (stripeConfigured() ? sql`(${orders.status} = 'new' and ${orders.payment} = 'card' and ${orders.paidAt} is null)` : sql`(0 = 1)`);
+/** The status as it is shown (see orderStatusLabel): "awaiting" stands for an order that is not paid yet. */
+export const shownStatus = (o: Pick<Order, "payment" | "paidAt" | "status">) => (isAwaitingPayment(o) ? "awaiting" : o.status);
+
+/**
+ * Opens a Stripe Checkout page for an unpaid card order and returns its address. `last` is the page opened when
+ * the first one ran out: it stays until the order's deadline, and when it runs out too the order is cancelled.
+ * A page the customer opens after that keeps the mark.
+ */
+export async function createCheckout(orderId: number, opts: { last?: boolean } = {}): Promise<string> {
   const order = await db.query.orders.findFirst({ where: eq(orders.id, orderId), with: { items: true } });
   if (!order || !awaitsCardPayment(order)) throw new Error("Поръчката не чака плащане с карта.");
+  const before = order.stripeSessionId;
+  const last = opts.last ?? (before ? (await stripe().checkout.sessions.retrieve(before).catch(() => null))?.metadata?.last === "1" : false);
+  const now = Math.floor(Date.now() / 1000);
+  // Stripe keeps a page open between 30 minutes and 24 hours.
+  const deadline = Math.floor(order.createdAt.getTime() / 1000) + PAY_DEADLINE_HOURS * 3600;
+  const expiresAt = last ? Math.min(Math.max(deadline, now + 31 * 60), now + 24 * 3600 - 300) : now + PAY_WITHIN_MINUTES * 60;
 
   // Loyalty discounts cannot be a negative line, so a discounted order is charged as one line with its total.
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] =
@@ -47,7 +66,7 @@ export async function createCheckout(orderId: number): Promise<string> {
             ? [{ quantity: 1, price_data: { currency: "eur", unit_amount: order.shipping, product_data: { name: "Доставка" } } }]
             : []),
         ];
-  const metadata = { orderId: String(order.id), number: order.number };
+  const metadata = { orderId: String(order.id), number: order.number, ...(last ? { last: "1" } : {}) };
 
   const session = await stripe().checkout.sessions.create({
     mode: "payment",
@@ -55,16 +74,35 @@ export async function createCheckout(orderId: number): Promise<string> {
     customer_email: order.email,
     client_reference_id: order.number,
     locale: "bg",
-    expires_at: Math.floor(Date.now() / 1000) + PAY_WITHIN_MINUTES * 60,
+    expires_at: expiresAt,
     metadata,
     payment_intent_data: { description: `Поръчка ${order.number}`, metadata },
     success_url: `${site.url}/porachka/${order.number}?plashtane=uspeshno`,
     cancel_url: `${site.url}/porachka/${order.number}`,
   });
 
-  // Paying twice for one order must not be possible: close the page opened before this one.
-  if (order.stripeSessionId) await stripe().checkout.sessions.expire(order.stripeSessionId).catch(() => {});
-  await db.update(orders).set({ stripeSessionId: session.id }).where(eq(orders.id, order.id));
+  // Only while the order still waits for its card: it may have been paid, cancelled or changed to cash meanwhile.
+  // The page opened by the webhook (`last`) also gives way to one the customer has just opened.
+  const saved = await db
+    .update(orders)
+    .set({ stripeSessionId: session.id })
+    .where(
+      and(
+        eq(orders.id, order.id),
+        eq(orders.payment, "card"),
+        isNull(orders.paidAt),
+        ne(orders.status, "cancelled"),
+        opts.last && before ? eq(orders.stripeSessionId, before) : undefined,
+      ),
+    )
+    .returning({ id: orders.id });
+  if (!saved.length) {
+    await stripe().checkout.sessions.expire(session.id).catch(() => {});
+    throw new Error("Поръчката вече не чака плащане с карта.");
+  }
+  // Paying twice for one order must not be possible: close the page opened before this one. After the new one is
+  // saved, so that Stripe's word about the closed page is not taken for the order running out of time.
+  if (before) await stripe().checkout.sessions.expire(before).catch(() => {});
   if (!session.url) throw new Error("Stripe не върна адрес за плащане.");
   return session.url;
 }
@@ -82,8 +120,11 @@ export async function recordPayment(session: Stripe.Checkout.Session) {
     .update(orders)
     .set({ paidAt: new Date(), stripePaymentIntent: intent })
     .where(and(eq(orders.id, orderId), isNull(orders.paidAt)))
-    .returning({ id: orders.id });
-  if (updated.length) {
+    .returning({ id: orders.id, status: orders.status });
+  if (updated[0]?.status === "cancelled") {
+    // Paid in the moment the order was being cancelled: nothing will be sent, so the money goes back.
+    after(() => refundOrder(orderId));
+  } else if (updated.length) {
     after(() => sendOrderPlaced(orderId));
     after(syncLedger);
     after(() => sendPurchase(orderId));
@@ -96,6 +137,13 @@ export async function syncPayment(order: Pick<Order, "stripeSessionId" | "paymen
   if (!awaitsCardPayment(order) || !order.stripeSessionId) return false;
   const session = await stripe().checkout.sessions.retrieve(order.stripeSessionId).catch(() => null);
   return session ? recordPayment(session) : false;
+}
+
+/** Closes the payment page of an order that was cancelled, so that it cannot be paid any more. */
+export async function closeCheckout(orderId: number) {
+  if (!stripeConfigured()) return;
+  const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+  if (order?.stripeSessionId && order.payment === "card" && !order.paidAt) await stripe().checkout.sessions.expire(order.stripeSessionId).catch(() => {});
 }
 
 /** Gives a cancelled card order its money back, in full. Returns false when it could not be done. */

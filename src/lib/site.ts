@@ -129,6 +129,8 @@ export const ORDER_STATUS_LABELS: Record<string, string> = {
 
 /** The status as it reads for an order taken from the shop: nothing is sent or delivered, it waits in the shop and is taken. */
 export function orderStatusLabel(status: string, delivery?: string | null) {
+  // Not a status of its own: a new order whose card payment has not come yet (shownStatus in lib/stripe.ts).
+  if (status === "awaiting") return "Чака плащане";
   if (delivery === "store" && status === "shipped") return "Чака в магазина";
   if (delivery === "store" && status === "delivered") return "Взета";
   return ORDER_STATUS_LABELS[status] ?? status;

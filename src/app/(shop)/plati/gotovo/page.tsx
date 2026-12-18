@@ -1,6 +1,7 @@
 import { Check, CircleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { btn } from "@/components/ui";
 import { formatPrice, formatTimestamp } from "@/lib/format";
@@ -12,6 +13,8 @@ export const metadata: Metadata = { title: "Плащане в магазина",
 type Props = PageProps<"/plati/gotovo">;
 
 async function Result({ searchParams }: Pick<Props, "searchParams">) {
+  // Asks Stripe, so only for a real visit, never drawn ahead of time.
+  await connection();
   const { s } = await searchParams;
   const payment = typeof s === "string" && stripeConfigured() ? await storePaymentOf(s) : null;
 

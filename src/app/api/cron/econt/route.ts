@@ -1,5 +1,6 @@
 import { pruneEvents } from "@/lib/analytics";
 import { syncBoxNowParcels } from "@/lib/boxnow-shipments";
+import { settleForgottenCardOrders } from "@/lib/card-orders";
 import { syncShipments } from "@/lib/shipments";
 
 /**
@@ -13,6 +14,8 @@ export async function GET(request: Request) {
   }
   // The same daily run clears visit statistics older than 90 days.
   await pruneEvents().catch((e) => console.error("pruneEvents failed:", e));
+  // Unpaid card orders whose end Stripe never reported.
+  await settleForgottenCardOrders().catch((e) => console.error("settleForgottenCardOrders failed:", e));
   // BOX NOW reports by webhook; this daily pass catches anything a missed call left behind.
   const boxnow = await syncBoxNowParcels().catch((e) => {
     console.error("BOX NOW cron sync failed:", e);

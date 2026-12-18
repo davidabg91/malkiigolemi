@@ -1,11 +1,11 @@
 import { eq } from "drizzle-orm";
-import { Check, CreditCard, Loader2, Truck, X } from "lucide-react";
+import { Banknote, Check, CreditCard, Loader2, Truck, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { after } from "next/server";
+import { after, connection } from "next/server";
 import { Suspense } from "react";
-import { payOrder } from "@/actions/payment";
+import { payOnDelivery, payOrder } from "@/actions/payment";
 import { OrderProgress } from "@/components/account/OrderProgress";
 import { PixelPurchase } from "@/components/PixelEvents";
 import { PushToggle } from "@/components/PushToggle";
@@ -13,8 +13,9 @@ import { StoreLocation } from "@/components/StoreLocation";
 import { TrackingTimeline } from "@/components/TrackingTimeline";
 import { btn } from "@/components/ui";
 import { db } from "@/db";
-import { orders } from "@/db/schema";
+import { type Order, orders } from "@/db/schema";
 import { OrderDeliveryChoice, type DeliveryNow } from "@/components/OrderDeliveryChoice";
+import { quoteShipping } from "@/lib/delivery-quote";
 import { boxnowTrackingUrl } from "@/lib/boxnow";
 import { savedOffice } from "@/lib/courier-offices";
 import { courierName, isCourierId } from "@/lib/couriers";
@@ -24,7 +25,7 @@ import { formatDate, formatPrice } from "@/lib/format";
 import { DELIVERY_METHODS, type DeliveryId, site } from "@/lib/site";
 import { pushConfigured, vapidPublicKey } from "@/lib/push";
 import { syncShipmentsIfStale } from "@/lib/shipments";
-import { awaitsCardPayment, syncPayment } from "@/lib/stripe";
+import { awaitsCardPayment, isAwaitingPayment, PAY_DEADLINE_HOURS, syncPayment } from "@/lib/stripe";
 import { lineName } from "@/lib/product-colors";
 import { supplyCount, supplyOf } from "@/lib/fb-supply";
 import { SupplyBadge } from "@/components/SupplyBadge";
@@ -34,7 +35,30 @@ export const metadata: Metadata = { title: "Вашата поръчка", robots
 
 type Props = PageProps<"/porachka/[number]">;
 
+/** The other way to finish an unpaid card order: pay on delivery. Its delivery price is asked anew, as free delivery needs a card. */
+async function CashOption({ order }: { order: Order }) {
+  const { shipping } = await quoteShipping({ ...order, payment: "cod" });
+  const total = order.subtotal + shipping - order.discount;
+  return (
+    <form action={payOnDelivery.bind(null, order.number, shipping)}>
+      <button type="submit" className={`${btn.ghost} w-full px-3!`}>
+        <Banknote className="h-5 w-5" aria-hidden />
+        {order.delivery === "store" ? "Плати в магазина" : "Плати при доставка"} {formatPrice(total)}
+      </button>
+      {shipping !== order.shipping && (
+        <p className="mt-2 text-sm text-ink-soft">
+          {order.shipping === 0
+            ? `Безплатната доставка е само при плащане с карта. При плащане на куриера доставката е ${formatPrice(shipping)}.`
+            : `При плащане на куриера доставката е ${formatPrice(shipping)} вместо ${formatPrice(order.shipping)}.`}
+        </p>
+      )}
+    </form>
+  );
+}
+
 async function Confirmation({ params, searchParams }: Props) {
+  // Always as it is now, never drawn ahead of time.
+  await connection();
   const [{ number }, { plashtane }] = await Promise.all([params, searchParams]);
   const order = await db.query.orders.findFirst({ where: eq(orders.number, number), with: { items: true } });
   if (!order) notFound();
@@ -42,6 +66,8 @@ async function Confirmation({ params, searchParams }: Props) {
   const justPaid = await syncPayment(order);
   const paid = Boolean(order.paidAt) || justPaid;
   const unpaid = awaitsCardPayment(order) && !justPaid;
+  // To a locker only paid parcels go.
+  const cashToo = unpaid && isAwaitingPayment(order) && order.delivery !== "box";
   const delivery = DELIVERY_METHODS.find((d) => d.id === order.delivery);
   const pickup = order.delivery === "store";
   const fromGroup = order.source === "facebook";
@@ -95,10 +121,10 @@ async function Confirmation({ params, searchParams }: Props) {
       <div className="relative isolate overflow-hidden rounded-tile bg-forest-deep px-6 py-12 text-center text-cream sm:px-10">
         <span className="absolute -left-16 -top-16 -z-10 h-56 w-56 rounded-full bg-forest" aria-hidden />
         <span className="mx-auto grid h-16 w-16 animate-rise place-items-center rounded-full bg-lime text-ink">
-          {cancelled ? <X className="h-8 w-8" strokeWidth={2.5} aria-hidden /> : <Check className="h-8 w-8" strokeWidth={2.5} aria-hidden />}
+          {cancelled ? <X className="h-8 w-8" strokeWidth={2.5} aria-hidden /> : unpaid ? <CreditCard className="h-8 w-8" strokeWidth={2} aria-hidden /> : <Check className="h-8 w-8" strokeWidth={2.5} aria-hidden />}
         </span>
         <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">
-          {fromGroup ? "Здравейте" : cancelled ? "Здравей" : "Благодарим"}, {order.name.split(" ")[0]}!
+          {fromGroup ? "Здравейте" : cancelled ? "Здравей" : unpaid ? "Остава една стъпка" : "Благодарим"}, {order.name.split(" ")[0]}!
         </h1>
         <p className="mt-3 text-cream/75">
           {fromGroup ? (
@@ -176,10 +202,6 @@ async function Confirmation({ params, searchParams }: Props) {
         </div>
       )}
 
-      {pushConfigured() && order.status !== "cancelled" && order.status !== "delivered" && (
-        <PushToggle publicKey={vapidPublicKey()} orderNumber={order.number} className="mt-6" />
-      )}
-
       {unpaid && (
         <div className="mt-6 rounded-tile border border-line bg-paper p-6 shadow-soft sm:p-8">
           {plashtane === "uspeshno" ? (
@@ -193,17 +215,37 @@ async function Confirmation({ params, searchParams }: Props) {
               <p className="mt-1 text-ink-soft">
                 {plashtane === "greshka"
                   ? "Страницата за плащане не можа да се отвори. Опитай отново или ни се обади."
-                  : "Плати сега, за да изпратим поръчката. Ако не платиш до час, поръчката се отказва автоматично."}
+                  : plashtane === "cena"
+                    ? "Цената на доставката току-що се промени. Виж новата сума и избери отново."
+                    : plashtane === "opitai"
+                      ? "Не успяхме да сменим начина на плащане. Опитай отново след малко или ни се обади."
+                      : cashToo
+                        ? `Плати с карта или избери да платиш ${pickup ? "в магазина" : "при доставка"}, за да подготвим поръчката.`
+                        : order.delivery === "box"
+                          ? "Плати с карта, за да подготвим поръчката. До автомат се изпращат само платени поръчки."
+                          : "Плати с карта, за да подготвим поръчката."}{" "}
+                {order.status === "new" && `Ако не я довършиш до ${PAY_DEADLINE_HOURS} часа от поръчването, се отказва автоматично.`}
               </p>
-              <form action={payOrder.bind(null, order.number)} className="mt-4">
-                <button type="submit" className={btn.primary}>
-                  <CreditCard className="h-5 w-5" aria-hidden />
-                  Плати с карта {formatPrice(order.total)}
-                </button>
-              </form>
+              <div className="mt-5 grid max-w-md gap-3">
+                <form action={payOrder.bind(null, order.number)}>
+                  <button type="submit" className={`${btn.primary} w-full`}>
+                    <CreditCard className="h-5 w-5" aria-hidden />
+                    Плати с карта {formatPrice(order.total)}
+                  </button>
+                </form>
+                {cashToo && (
+                  <Suspense fallback={<div className="h-12 animate-pulse rounded-full bg-sand" aria-hidden />}>
+                    <CashOption order={order} />
+                  </Suspense>
+                )}
+              </div>
             </>
           )}
         </div>
+      )}
+
+      {pushConfigured() && order.status !== "cancelled" && order.status !== "delivered" && (
+        <PushToggle publicKey={vapidPublicKey()} orderNumber={order.number} className="mt-6" />
       )}
 
       {partlyHere && supply && (

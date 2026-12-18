@@ -9,6 +9,7 @@ import { adjustPoints } from "@/actions/loyalty";
 import { AdminSkeleton, Panel, td, th } from "@/components/admin/bits";
 import { FlagBanner, FlagPanel } from "@/components/admin/Flag";
 import { StatusPill } from "@/components/StatusPill";
+import { shownStatus } from "@/lib/stripe";
 import { db } from "@/db";
 import { orders, users, type Order } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
@@ -48,7 +49,7 @@ function OrdersTable({ list }: { list: Order[] }) {
                 <p className="text-xs text-ink-soft">{[courierName(o.courier), o.city].filter(Boolean).join(" · ")}</p>
               </td>
               <td className={td}>
-                <StatusPill status={o.status} delivery={o.delivery} />
+                <StatusPill status={shownStatus(o)} delivery={o.delivery} />
               </td>
               <td className={`${td} text-right font-semibold tabular-nums`}>{formatPrice(o.total)}</td>
             </tr>

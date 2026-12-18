@@ -6,6 +6,7 @@ import {
   orderCancelledMail,
   orderConfirmedMail,
   orderDeliveredMail,
+  orderAwaitingMail,
   orderPlacedMail,
   orderReadyMail,
   orderShippedMail,
@@ -53,6 +54,7 @@ const sampleWithdrawal = {
 function samples(): Mail[] {
   return [
     orderPlacedMail(sampleOrder),
+    { ...orderAwaitingMail(samplePaid), subject: `${orderAwaitingMail(samplePaid).subject} (неплатена с карта)` },
     orderConfirmedMail(sampleOrder),
     orderShippedMail(sampleOrder),
     { ...orderReadyMail(samplePickup), subject: `${orderReadyMail(samplePickup).subject} (при вземане от магазина)` },

@@ -12,6 +12,7 @@ import { ReorderButton } from "@/components/account/Reorder";
 import { ProductVisual } from "@/components/product/PackShot";
 import { PushToggle } from "@/components/PushToggle";
 import { StatusPill } from "@/components/StatusPill";
+import { isAwaitingPayment, shownStatus } from "@/lib/stripe";
 import { btn } from "@/components/ui";
 import { db } from "@/db";
 import { orders } from "@/db/schema";
@@ -89,7 +90,7 @@ async function Orders() {
                   <p className="font-semibold text-ink text-base">{o.number}</p>
                   <p className="text-sm text-ink-soft">{formatDate(o.createdAt)}</p>
                 </div>
-                <StatusPill status={o.status} delivery={o.delivery} />
+                <StatusPill status={shownStatus(o)} delivery={o.delivery} />
               </div>
 
               {/* Tracking / Progress */}
@@ -102,6 +103,13 @@ async function Orders() {
                       Тази поръчка е анулирана.
                     </p>
                   </div>
+                </div>
+              ) : isAwaitingPayment(o) ? (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-sand/50 p-3.5 text-sm">
+                  <p>Плащането с карта не е завършено и още не подготвяме поръчката.</p>
+                  <Link href={`/porachka/${o.number}`} className={btn.smPrimary}>
+                    Довърши поръчката
+                  </Link>
                 </div>
               ) : (
                 <OrderProgress status={o.status} pickup={pickup} />

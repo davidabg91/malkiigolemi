@@ -23,7 +23,9 @@ export function discountPercent(price: number, oldPrice: number | null | undefin
   return Math.round((1 - price / oldPrice) * 100);
 }
 
+// Bulgarian time by name: the server runs on UTC.
 const dateFmt = new Intl.DateTimeFormat("bg-BG", {
+  timeZone: "Europe/Sofia",
   day: "numeric",
   month: "short",
   year: "numeric",
