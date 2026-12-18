@@ -404,7 +404,7 @@
   max-width: 15rem;
   height: auto;
 }
-.xmas-foot picture + picture img {
+.xmas-foot img + img {
   width: 27.9vw;
   max-width: 13.5rem;
 }
@@ -420,8 +420,8 @@
   .xmas-foot img {
     max-width: 17rem;
   }
-  .xmas-foot picture + picture img {
-    max-width: 15.25rem;
+  .xmas-foot img + img {
+    max-width: 14rem;
   }
 }
 

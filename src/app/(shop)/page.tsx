@@ -49,15 +49,10 @@ export default async function HomePage() {
         <Bento tree={tree.filter((c) => c.count > 0)} showcase={showcase} />
         {season.active && (
           <div className="xmas-foot" aria-hidden>
-            {/* Larger screens get the pictures finished at the bottom too (scripts/xmas-foot.py); sized by christmas.css. */}
-            <picture>
-              <source media="(width >= 48rem)" srcSet="/xmas-branch-full.webp" width={684} height={540} />
-              <img src="/xmas-branch.webp" alt="" width={912} height={548} loading="lazy" decoding="async" />
-            </picture>
-            <picture>
-              <source media="(width >= 48rem)" srcSet="/xmas-present-full.webp" width={615} height={580} />
-              <img src="/xmas-present.webp" alt="" width={820} height={620} loading="lazy" decoding="async" />
-            </picture>
+            {/* eslint-disable @next/next/no-img-element -- made by scripts/xmas-foot/make.py, sized by christmas.css */}
+            <img src="/xmas-cone.webp" alt="" width={684} height={540} loading="lazy" decoding="async" />
+            <img src="/xmas-gift.webp" alt="" width={615} height={770} loading="lazy" decoding="async" />
+            {/* eslint-enable @next/next/no-img-element */}
           </div>
         )}
       </div>
