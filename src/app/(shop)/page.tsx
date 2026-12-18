@@ -80,14 +80,15 @@ export default async function HomePage() {
             </div>
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {home.bulk.map((p) => (
-                <li key={p.id}>
+                <li key={p.id} className="min-w-0">
                   <Link href={`/produkt/${p.slug}`} className="group flex h-full flex-col rounded-3xl bg-cream/[0.07] p-4 ring-1 ring-cream/10 backdrop-blur transition hover:bg-cream/[0.12]">
-                    <ProductVisual product={p} size={128} className="mx-auto h-32 w-28 transition-transform duration-500 ease-out-soft group-hover:-rotate-3 group-hover:scale-105" />
+                    <ProductVisual product={p} size={128} className="mx-auto h-32 w-28 max-w-full transition-transform duration-500 ease-out-soft group-hover:-rotate-3 group-hover:scale-105" />
                     <p className="mt-3 line-clamp-2 text-sm font-medium leading-snug">{p.name}</p>
                     <p className="mt-auto pt-3 text-xs text-cream/60">от {p.bulkMinQty} бр</p>
-                    <p className="flex items-baseline gap-2">
+                    {/* One under the other: side by side they run out of the narrow card on a phone. */}
+                    <p className="mt-0.5 flex flex-col whitespace-nowrap leading-tight">
+                      <span className="text-xs text-cream/60 line-through tabular-nums">{formatPrice(p.price)}</span>
                       <span className="text-lg font-bold text-lime tabular-nums">{formatPrice(p.bulkPrice ?? p.price)}</span>
-                      <span className="text-xs text-cream/50 line-through tabular-nums">{formatPrice(p.price)}</span>
                     </p>
                   </Link>
                 </li>
