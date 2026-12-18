@@ -36,7 +36,7 @@ export async function Header() {
 
   return (
     <>
-      <div className="site-topbar relative">
+      <div className="site-topbar relative z-[35]">
         {/* At Christmas: fir with baubles and small lights in the two corners (see christmas.css). */}
         <span className="xmas-corner xmas-corner-left" aria-hidden />
         <span className="xmas-corner xmas-corner-right" aria-hidden />

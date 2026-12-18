@@ -6,13 +6,13 @@
  */
 
 /* ── Falling snow ──────────────────────────────────────────────────────────────────────────────────
- * One canvas over the window that takes no clicks, under the menus and dialogs (see Snow.tsx): specks
+ * One canvas over the window that takes no clicks, behind the header, the menus and the dialogs (see Snow.tsx): specks
  * at every depth, a few crystals that turn, a few large soft flakes right in front of the lens.
  */
 .xmas-snow {
   position: fixed;
   inset: 0;
-  z-index: 45;
+  z-index: 30;
   width: 100%;
   height: 100%;
   pointer-events: none;

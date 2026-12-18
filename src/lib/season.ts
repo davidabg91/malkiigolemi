@@ -20,7 +20,7 @@ export const DEFAULT_SEASON: SeasonSettings = {
   enabled: true,
   until: "2027-01-07",
   orderBy: "",
-  snow: false,
+  snow: true,
   lights: true,
   caps: false,
   hat: true,
@@ -77,8 +77,8 @@ export function daysLeftLabel(orderBy: string, today: string) {
 }
 
 /**
- * Saved next to the settings since the warm design (December 2026). Its owner drew it without snow, so
- * the snow switches saved before it count as off until they are switched on again.
+ * Saved next to the settings since the warm design (December 2026). Its owner drew it without snow
+ * lying on the buttons and cards, so that switch counts as off if it was saved before, until it is switched on again.
  */
 export const SEASON_DESIGN = 2;
 
@@ -91,7 +91,7 @@ export function parseSeason(raw: unknown): SeasonSettings {
     enabled: flag("enabled"),
     until: cleanDay(v.until) || DEFAULT_SEASON.until,
     orderBy: cleanDay(v.orderBy),
-    snow: current && flag("snow"),
+    snow: flag("snow"),
     lights: flag("lights"),
     caps: current && flag("caps"),
     hat: flag("hat"),
