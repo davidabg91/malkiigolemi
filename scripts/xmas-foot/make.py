@@ -1,20 +1,25 @@
 """
-The branch and the present under the category tiles, as a computer shows them (public/xmas-branch-full.webp and
-public/xmas-present-full.webp). The pictures a phone shows (xmas-branch.webp, xmas-present.webp) end at the bottom
-where the owner's picture ended: the cone and the needles in a flat haze, the box without its lower part. Here both are
-finished: the cone gets its lower scales, the branch a sprig that hangs under it, the box its full height, and both
-stand on a soft shadow. At the sides they still end with the window.
+The branch with the cone and the present under the category tiles (public/xmas-cone.webp, public/xmas-gift.webp).
 
-    python scripts/xmas-foot.py
+branch.webp and present.webp, beside this script, are cut from the owner's picture and end at the bottom where it
+ended: the cone without its lower scales, the box just under its lid. Here both are finished: the cone gets its lower
+scales, the branch more sprigs under it, the box the full height of a real present, and both stand on a soft shadow.
+At the sides they end with the window, as in the owner's picture.
+
+    python scripts/xmas-foot/make.py
 """
+from pathlib import Path
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+HERE = Path(__file__).parent
+PUBLIC = HERE.parent.parent / "public"
 SHADOW = (92, 56, 38)
 
 
 def load(name):
-    return np.array(Image.open(f"public/{name}.webp").convert("RGBA")).astype(float)
+    return np.array(Image.open(HERE / f"{name}.webp").convert("RGBA")).astype(float)
 
 
 def image(a):
@@ -45,7 +50,7 @@ def cast(layer, dx, dy, blur, alpha):
 
 
 def branch():
-    src = load("xmas-branch")
+    src = load("branch")
     h, w = src.shape[:2]
     H = 540
     ys, xs = np.mgrid[0:h, 0:w]
@@ -115,9 +120,10 @@ def branch():
 
 
 def present():
-    src = load("xmas-present")
+    src = load("present")
     h, w = src.shape[:2]
-    H = 580
+    MORE = 190  # how much taller than in the owner's picture
+    H = 580 + MORE
     # Right of the ribbon the cut-out has a hole where the box should be: the left side, mirrored, in the shade.
     shade = np.array([0.84, 0.75, 0.64])
     rows = np.arange(h)
@@ -141,23 +147,30 @@ def present():
             box[:, x, 3] = np.where((np.arange(H) > 330) & (box[:, x, 3] < 250), 0, box[:, x, 3])
             continue
         # The lower edge runs as steeply as the lid's, to the corner in front.
-        end = 455 + (min(x, 760 - x) - 33) * 0.205
+        end = 455 + MORE + (min(x, 760 - x) - 33) * 0.205
         ys = np.arange(396, min(H, int(end) + 2))
         at = 396 + (ys - 396) * (446 - 396) / (end - 396)  # the same faces, drawn out to their full height
         lo = np.floor(at).astype(int).clip(0, h - 2)
         f = (at - lo)[:, None]
         col = src[lo, x] * (1 - f) + src[lo + 1, x] * f
+        # The lid's shadow on the two front faces fades downwards; beside the ribbon a narrow one stays.
+        for a, b, plain in ((246, 378, (330, 366)), (382, 497, (392, 430))):
+            if a <= x <= b:
+                clear = src[425:440, plain[0] : plain[1], :3].mean(axis=(0, 1))
+                near = min(abs(x - 246), abs(x - 497))
+                k = smooth((ys - 400) / 120) * smooth((near - 2) / 16) * 0.92
+                col[:, :3] = col[:, :3] * (1 - k[:, None]) + clear * k[:, None]
         col[:, :3] *= 1 - 0.16 * smooth((ys - 400) / (end - 400))[:, None]
         col[:, 3] = 255 * np.clip(end - ys, 0, 1)
         box[ys, x] = col
     box = image(box)
 
     out = Image.new("RGBA", (w, H), (0, 0, 0, 0))
-    out.alpha_composite(ground((w, H), (52, 440, 860, 542), 12, 140))
+    out.alpha_composite(ground((w, H), (52, 440 + MORE, 860, 542 + MORE), 12, 140))
     out.alpha_composite(box)
     return out
 
 
-for name, im in (("branch", branch()), ("present", present())):
-    im.save(f"public/xmas-{name}-full.webp", quality=88, method=6)
+for name, im in (("cone", branch()), ("gift", present())):
+    im.save(PUBLIC / f"xmas-{name}.webp", quality=88, method=6)
     print(name, im.size, im.getbbox())
