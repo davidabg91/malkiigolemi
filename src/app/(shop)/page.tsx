@@ -50,7 +50,7 @@ export default async function HomePage() {
         {season.active && (
           <div className="xmas-foot" aria-hidden>
             {/* eslint-disable @next/next/no-img-element -- made by scripts/xmas-foot/make.py, sized by christmas.css */}
-            <img src="/xmas-cone.webp" alt="" width={684} height={540} loading="lazy" decoding="async" />
+            <img src="/xmas-cone.webp?v=2" alt="" width={684} height={620} loading="lazy" decoding="async" />
             <img src="/xmas-gift.webp" alt="" width={615} height={770} loading="lazy" decoding="async" />
             {/* eslint-enable @next/next/no-img-element */}
           </div>
