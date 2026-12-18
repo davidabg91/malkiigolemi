@@ -286,6 +286,136 @@
   box-shadow: var(--shadow-raised);
 }
 
+/* ── The product cards ────────────────────────────────────────────────────────────────────────────
+ * The bottom row of a card (see CardFoot.tsx): the delivery time and the red price with the "+". A card is 150 px
+ * wide on a small phone and 300 on a computer, so every size here follows the card's own width (`cqi`).
+ */
+.card-foot {
+  position: relative;
+  z-index: 10;
+  container-type: inline-size;
+}
+.card-foot-row {
+  --h: clamp(1.75rem, 17.5cqi, 2.6rem);
+  display: flex;
+  align-items: center;
+  gap: 2cqi;
+}
+.card-delivery {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--h);
+  align-items: center;
+  gap: 0.28em;
+  border-radius: 0.8em;
+  padding: 0.3em 0.36em;
+  font-size: clamp(0.48rem, 5.05cqi, 0.8rem);
+  font-weight: 600;
+  line-height: 1.16;
+  letter-spacing: -0.025em;
+}
+.card-delivery-icon {
+  width: 1.75em;
+  flex-shrink: 0;
+  @container (width < 10rem) {
+    width: 1.45em;
+  }
+}
+.card-price {
+  position: relative;
+  display: flex;
+  height: var(--h);
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 999px;
+  padding-inline: 0.55em;
+  background: linear-gradient(180deg, #ee2a22 0%, #d8201a 55%, #bf1410 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 3px 7px -2px rgb(190 20 16 / 0.5);
+  color: #ffffff;
+  font-size: clamp(0.75rem, 7.9cqi, 1.15rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.card-price-from {
+  font-size: 0.68em;
+  font-weight: 600;
+}
+.card-price-button {
+  padding-right: calc(var(--h) + 0.15em);
+  transition:
+    filter 0.2s,
+    scale 0.2s;
+  &:hover {
+    filter: brightness(1.07);
+  }
+  &:active {
+    scale: 0.96;
+  }
+  /* The button is lower than a fingertip: it can also be pressed a little above and below. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -0.45rem -0.35rem;
+  }
+}
+.card-plus {
+  position: absolute;
+  right: -1px;
+  top: 50%;
+  display: grid;
+  width: calc(var(--h) + 2px);
+  height: calc(var(--h) + 2px);
+  translate: 0 -50%;
+  place-items: center;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #3b3431 0%, #1a1412 70%);
+  svg {
+    width: 52%;
+    height: 52%;
+  }
+}
+.card-stepper {
+  display: flex;
+  height: var(--h);
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #3b3431 0%, #1a1412 70%);
+  color: #ffffff;
+  font-size: clamp(0.8rem, 8cqi, 1.05rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  button {
+    position: relative;
+    display: grid;
+    height: 100%;
+    min-width: 0;
+    flex: 1;
+    place-items: center;
+    border-radius: 999px;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -0.45rem 0;
+    }
+  }
+  svg {
+    width: 1.1em;
+    height: 1.1em;
+  }
+}
+@media (width < 40rem) {
+  .card-heart {
+    width: 2rem;
+    height: 2rem;
+  }
+}
+
 /* ── The category tiles ────────────────────────────────────────────────────────────────────────────
  * Each is a small scene behind glass: a warm wall with plants out of focus at its sides, a pale table
  * along the bottom, and the category's products standing on it (see Bento.tsx).

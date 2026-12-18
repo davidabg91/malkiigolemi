@@ -4,9 +4,9 @@ import { ArrowDownUp, Check, ChevronLeft, ChevronRight, History, Loader2, Rotate
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
 import { resetProductOrder, restoreProductOrder, saveProductOrder, type ProductRank } from "@/actions/admin";
+import { productGrid } from "@/components/product/product-grid";
 import { useIsAdmin } from "@/lib/admin-flag";
 
-const grid = "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4";
 const tool = "inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold transition active:scale-95 disabled:opacity-40";
 /** How long a product has to be held before the arranging turns on: long enough not to happen by accident. */
 const HOLD_MS = 900;
@@ -176,7 +176,7 @@ export function SortableGrid({ ids, cards, sortable }: { ids: number[]; cards: R
 
   if (!canSort) {
     return (
-      <ul className={grid}>
+      <ul className={productGrid}>
         {ids.map((id) => (
           <li key={id}>{cardOf.get(id)}</li>
         ))}
@@ -233,7 +233,7 @@ export function SortableGrid({ ids, cards, sortable }: { ids: number[]; cards: R
       )}
 
       <ul
-        className={`${grid} select-none [-webkit-touch-callout:none]`}
+        className={`${productGrid} select-none [-webkit-touch-callout:none]`}
         // After a hold that turned the arranging on, the click that follows must not open the product.
         onClickCapture={(e) => {
           if (longPressed.current || editing) {
