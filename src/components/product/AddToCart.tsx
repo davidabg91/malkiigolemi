@@ -1,15 +1,11 @@
 "use client";
 
-import { Check, Heart, Minus, Plus, ShoppingBag } from "lucide-react";
+import { Heart, Minus, Plus } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 import { toast } from "sonner";
 import type { ProductCardData } from "@/lib/queries";
-import { formatPrice } from "@/lib/format";
-import { choiceTitle, choiceWord, colorChoices, ownColorPrice, priceRange } from "@/lib/product-colors";
+import { choiceWord } from "@/lib/product-colors";
 import { lineKey, useCart, useHydrated, useWishlist } from "@/lib/store";
-import { useColorChoice } from "./ColorChoice";
-import { ColorDot } from "./ColorTag";
 
 export function QtyStepper({
   qty,
@@ -108,82 +104,5 @@ export function WishlistButton({ product, className = "" }: { product: ProductCa
     >
       <Heart key={String(on)} className={`h-[18px] w-[18px] ${on ? "animate-pop fill-tomato text-tomato" : ""}`} />
     </button>
-  );
-}
-
-/** Full-width buy box used on the product page. */
-export function BuyBox({ product }: { product: ProductCardData }) {
-  const [qty, setQty] = useState(1);
-  const [done, setDone] = useState(false);
-  const colors = colorChoices(product);
-  // "цвят", or "вариант" when the list holds sizes or models.
-  const word = choiceWord(product.colors);
-  // Shared with the price above the box, which follows a colour that has a price of its own.
-  const [color, setColor] = useColorChoice(product);
-  // Each colour says what it costs once at least one of them costs something else.
-  const { min, max } = priceRange(product);
-  const priced = min < max;
-  const [missing, setMissing] = useState(false);
-  const add = useCart((s) => s.add);
-  const openCart = useCart((s) => s.setOpen);
-
-  return (
-    <div className="flex flex-wrap items-center gap-3">
-      {colors.length > 0 && (
-        <fieldset className="w-full">
-          <legend className="mb-2 text-sm font-medium">
-            {choiceTitle(product.colors)}
-            {color ? <span className="text-ink-soft">: {color}</span> : <span className="text-tomato" aria-hidden> *</span>}
-          </legend>
-          <div className="flex flex-wrap gap-2">
-            {colors.map((c) => (
-              <label
-                key={c.name}
-                className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-paper px-4 text-sm font-medium transition hover:border-forest has-[:checked]:border-forest has-[:checked]:bg-forest has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-forest has-[:focus-visible]:ring-offset-2"
-              >
-                <input
-                  type="radio"
-                  name={`color-${product.id}`}
-                  value={c.name}
-                  checked={color === c.name}
-                  onChange={() => {
-                    setColor(c.name);
-                    setMissing(false);
-                  }}
-                  className="sr-only"
-                />
-                <ColorDot name={c.name} className="h-4 w-4" />
-                <span>{c.name}</span>
-                {priced && <span className="text-xs font-semibold tabular-nums opacity-80">{formatPrice(ownColorPrice(product, c.name)?.price ?? product.price)}</span>}
-              </label>
-            ))}
-          </div>
-          {missing && (
-            <p role="alert" className="mt-2 text-sm font-medium text-tomato">
-              Избери {word}, за да добавиш продукта в количката.
-            </p>
-          )}
-        </fieldset>
-      )}
-      <QtyStepper qty={qty} min={1} onChange={setQty} label={product.name} />
-      <button
-        type="button"
-        onClick={() => {
-          if (colors.length > 0 && !color) {
-            setMissing(true);
-            return;
-          }
-          add(product, qty, color);
-          setDone(true);
-          setTimeout(() => setDone(false), 1600);
-          openCart(true);
-        }}
-        className="inline-flex h-12 min-w-56 flex-1 items-center justify-center gap-2 rounded-full bg-forest px-6 font-semibold text-white transition hover:bg-forest-deep active:scale-[.98]"
-      >
-        {done ? <Check className="h-5 w-5" /> : <ShoppingBag className="h-5 w-5" />}
-        {done ? "Добавено" : "Добави в количката"}
-      </button>
-      <WishlistButton product={product} className="h-12 w-12 border border-line shadow-none" />
-    </div>
   );
 }

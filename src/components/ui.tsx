@@ -139,17 +139,18 @@ export function SectionHeading({
   );
 }
 
-export function Breadcrumbs({ items }: { items: { label: string; href?: string }[] }) {
+/** `slim`: one line that is swiped sideways below a computer's width, without the page itself at its end. */
+export function Breadcrumbs({ items, slim = false }: { items: { label: string; href?: string }[]; slim?: boolean }) {
   return (
-    <nav aria-label="Навигационна пътека" className="text-sm text-ink-soft">
-      <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
+    <nav aria-label="Навигационна пътека" className={`text-sm text-ink-soft ${slim ? "min-w-0" : ""}`}>
+      <ol className={`flex items-center gap-x-2 gap-y-1 ${slim ? "max-lg:overflow-x-auto max-lg:whitespace-nowrap max-lg:[scrollbar-width:none] lg:flex-wrap" : "flex-wrap"}`}>
         <li>
           <Link href="/" className="hover:text-ink">
             Начало
           </Link>
         </li>
         {items.map((it) => (
-          <li key={it.label} className="flex items-center gap-2">
+          <li key={it.label} className={`flex items-center gap-2 ${slim && !it.href ? "max-lg:hidden" : ""}`}>
             <span aria-hidden>/</span>
             {it.href ? (
               <Link href={it.href} className="hover:text-ink">
