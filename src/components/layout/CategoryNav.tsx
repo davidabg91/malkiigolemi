@@ -60,6 +60,49 @@ function useScrollProgress(row: React.RefObject<HTMLElement | null>, frozen: boo
   }, [row, frozen]);
 }
 
+/**
+ * Which way the row can still move, for the arrows a computer shows at its ends. Looked at again when it is
+ * scrolled and when its width or the number of its buttons changes.
+ */
+function useRowEnds(row: React.RefObject<HTMLElement | null>, count: number, isEditing: boolean) {
+  const [ends, setEnds] = useState({ back: false, on: false });
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const look = () => {
+      const back = el.scrollLeft > 4;
+      const on = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+      setEnds((was) => (was.back === back && was.on === on ? was : { back, on }));
+    };
+    const size = new ResizeObserver(look);
+    size.observe(el);
+    for (const button of el.children) size.observe(button);
+    el.addEventListener("scroll", look, { passive: true });
+    return () => {
+      size.disconnect();
+      el.removeEventListener("scroll", look);
+    };
+  }, [row, count, isEditing]);
+  return ends;
+}
+
+/** An arrow at one end of the row; only on a computer, on a phone the row is swiped. */
+function RowArrow({ way, show, onClick }: { way: "back" | "on"; show: boolean; onClick: () => void }) {
+  const Icon = way === "back" ? ChevronLeft : ChevronRight;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={way === "back" ? "Предишните категории" : "Още категории"}
+      className={`absolute top-[calc(50%-0.4rem)] z-10 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-ink transition-[opacity,visibility,filter,scale] duration-200 raised hover:brightness-[0.97] active:scale-95 md:grid ${
+        way === "back" ? "-left-2 xl:-left-4" : "-right-2 xl:-right-4"
+      } ${show ? "" : "invisible opacity-0"}`}
+    >
+      <Icon className="h-5 w-5" strokeWidth={2.4} aria-hidden />
+    </button>
+  );
+}
+
 // A 14-point starburst, wider than tall, around the centre of a 48 × 38 box.
 const BURST = Array.from({ length: 28 }, (_, i) => {
   const r = i % 2 ? 19.5 : 23.5;
@@ -238,6 +281,14 @@ export function CategoryNav({
   // While the admin is arranging the buttons they keep their full size.
   useScrollProgress(rowRef, isEditing);
 
+  const ends = useRowEnds(rowRef, items.length, isEditing);
+  /** Most of a screenful, so the last button seen stays in sight. */
+  const slide = (way: 1 | -1) => {
+    const el = rowRef.current;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el?.scrollBy({ left: way * el.clientWidth * 0.75, behavior: calm ? "auto" : "smooth" });
+  };
+
   return (
     <div className="relative">
       {/* Admin wiggle mode active banner */}
@@ -269,8 +320,13 @@ export function CategoryNav({
         </div>
       )}
 
+      <div className="relative">
+      <RowArrow way="back" show={ends.back} onClick={() => slide(-1)} />
+      <RowArrow way="on" show={ends.on} onClick={() => slide(1)} />
       <nav
         ref={rowRef}
+        data-back={ends.back || undefined}
+        data-on={ends.on || undefined}
         aria-label="Категории"
         // Centred on a computer; "safe" keeps the first buttons reachable when the row is wider than the screen.
         className="cat-row no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-3 pb-4 pt-1 sm:-mx-2 sm:px-2 md:justify-center-safe"
@@ -393,6 +449,7 @@ export function CategoryNav({
           </button>
         )}
       </nav>
+      </div>
     </div>
   );
 }
