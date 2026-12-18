@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, isNull, like, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, like, ne, sql } from "drizzle-orm";
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -515,8 +515,16 @@ export async function deleteCategory(id: number): Promise<void> {
 
 export async function reorderCategories(orderedIds: number[]): Promise<void> {
   await assertAdmin();
-  for (let i = 0; i < orderedIds.length; i++) {
-    await db.update(categories).set({ sort: i }).where(eq(categories.id, orderedIds[i]));
+  if (!orderedIds.length) return;
+  // The list may leave some out (the header row has no empty categories): those keep the places they have.
+  const all = await db.select({ id: categories.id, parentId: categories.parentId }).from(categories).orderBy(asc(categories.sort), asc(categories.id));
+  const parentId = all.find((c) => c.id === orderedIds[0])?.parentId ?? null;
+  const level = all.filter((c) => c.parentId === parentId).map((c) => c.id);
+  const moved = orderedIds.filter((id) => level.includes(id));
+  let next = 0;
+  const order = level.map((id) => (moved.includes(id) ? moved[next++] : id));
+  for (let i = 0; i < order.length; i++) {
+    await db.update(categories).set({ sort: i }).where(eq(categories.id, order[i]));
   }
   updateTag(CATALOG_TAG);
   refresh();

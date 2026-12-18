@@ -45,13 +45,19 @@ export default async function HomePage() {
     <div className="container-shop space-y-16 pt-1 sm:space-y-24 sm:pt-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml([organizationJsonLd(), websiteJsonLd()])} />
       <div>
-        <Bento tree={tree} showcase={showcase} />
+        {/* Only categories with something on sale in them. */}
+        <Bento tree={tree.filter((c) => c.count > 0)} showcase={showcase} />
         {season.active && (
           <div className="xmas-foot" aria-hidden>
-            {/* eslint-disable @next/next/no-img-element -- decoration sized by christmas.css */}
-            <img src="/xmas-branch.webp" alt="" width={912} height={548} loading="lazy" decoding="async" />
-            <img src="/xmas-present.webp" alt="" width={820} height={620} loading="lazy" decoding="async" />
-            {/* eslint-enable @next/next/no-img-element */}
+            {/* Larger screens get the pictures finished at the bottom too (scripts/xmas-foot.py); sized by christmas.css. */}
+            <picture>
+              <source media="(width >= 48rem)" srcSet="/xmas-branch-full.webp" width={684} height={540} />
+              <img src="/xmas-branch.webp" alt="" width={912} height={548} loading="lazy" decoding="async" />
+            </picture>
+            <picture>
+              <source media="(width >= 48rem)" srcSet="/xmas-present-full.webp" width={615} height={580} />
+              <img src="/xmas-present.webp" alt="" width={820} height={620} loading="lazy" decoding="async" />
+            </picture>
           </div>
         )}
       </div>

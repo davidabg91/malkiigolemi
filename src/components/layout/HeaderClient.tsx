@@ -3,7 +3,7 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Heart, LayoutGrid, Loader2, Menu, Phone, ShoppingBag, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { reorderCategories } from "@/actions/admin";
 import type { AdminAlerts } from "@/lib/admin-alerts";
@@ -51,6 +51,8 @@ function CountBadge({ n, className = "-right-0.5 -top-0.5" }: { n: number; class
 /** `hat`: the logo wears its Christmas hat (Админ → Коледа); passed on to the phone menu, which is drawn outside the page. */
 export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }: { tree: MenuCategory[]; isAdmin: boolean; adminAlerts?: AdminAlerts | null; hat?: boolean }) {
   const [catItems, setCatItems] = useState<MenuCategory[]>(tree);
+  // The row of buttons has only categories with something on sale; the same list as long as the menu is the same.
+  const stocked = useMemo(() => tree.filter((c) => c.count > 0), [tree]);
   const [megaReordering, setMegaReordering] = useState(false);
   const [mobileReordering, setMobileReordering] = useState(false);
   // Take a new menu from the server, unless the admin is in the middle of reordering it.
@@ -322,7 +324,7 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
 
         <SearchBox className="pb-3.5 max-sm:-mx-1 md:hidden" />
 
-        <CategoryNav tree={tree} isAdmin={isAdmin} />
+        <CategoryNav tree={stocked} isAdmin={isAdmin} />
         {isAdmin && <AdminViewsLoader />}
       </div>
 
