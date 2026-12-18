@@ -1,10 +1,11 @@
 "use client";
 
-import { BadgePercent, Check, ChevronLeft, ChevronRight, Loader2, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Loader2, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { reorderCategories } from "@/actions/admin";
 import { SnowCap } from "@/components/season/SnowCap";
+import { SaleTag } from "@/components/shop-icons";
 import { CategoryIcon } from "@/components/ui";
 import type { MenuCategory } from "./HeaderClient";
 
@@ -23,8 +24,8 @@ export interface CategoryNavProps {
  * the screen to the products.
  */
 const chip =
-  "cat-chip group flex h-[4.25rem] min-w-[5.25rem] max-w-[8rem] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl px-3 text-center text-[0.8rem] font-semibold leading-[1.15] text-ink transition-[filter,scale] duration-200 raised hover:brightness-[0.97] active:scale-95";
-const chipIcon = "cat-chip-icon h-6 w-6 shrink-0";
+  "cat-chip group flex h-[4.9rem] min-w-[6.25rem] max-w-[8rem] shrink-0 flex-col items-center justify-center gap-1.5 rounded-[1.15rem] px-2.5 text-center text-[0.84rem] font-bold leading-[1.1] text-ink transition-[filter,scale] duration-200 raised hover:brightness-[0.97] active:scale-95";
+const chipIcon = "cat-chip-icon h-8 w-8 shrink-0";
 
 /** How far the page must be scrolled for the buttons to reach their small size, in pixels. */
 const SHRINK_OVER = 150;
@@ -42,7 +43,10 @@ function useScrollProgress(row: React.RefObject<HTMLElement | null>, frozen: boo
       frame = 0;
       const t = frozen ? 0 : Math.min(1, Math.max(0, window.scrollY / SHRINK_OVER));
       // Eased at both ends, so the shrinking starts and settles gently.
-      el.style.setProperty("--p", (t * t * (3 - 2 * t)).toFixed(4));
+      const p = (t * t * (3 - 2 * t)).toFixed(4);
+      el.style.setProperty("--p", p);
+      // The header itself is clear at the top of the page and turns milky as the page slides under it.
+      el.closest<HTMLElement>(".site-header")?.style.setProperty("--p", p);
     };
     const onScroll = () => {
       frame ||= requestAnimationFrame(update);
@@ -56,25 +60,25 @@ function useScrollProgress(row: React.RefObject<HTMLElement | null>, frozen: boo
   }, [row, frozen]);
 }
 
-// A 14-point starburst around the centre of a 48×48 box.
+// A 14-point starburst, wider than tall, around the centre of a 48 × 38 box.
 const BURST = Array.from({ length: 28 }, (_, i) => {
   const r = i % 2 ? 19.5 : 23.5;
   const a = (i * Math.PI) / 14;
-  return `${(24 + r * Math.sin(a)).toFixed(2)},${(24 - r * Math.cos(a)).toFixed(2)}`;
+  return `${(24 + r * Math.sin(a)).toFixed(2)},${(19 - r * 0.78 * Math.cos(a)).toFixed(2)}`;
 }).join(" ");
 
 /** The red "NEW" sticker shops put on fresh arrivals. */
 function NewSign({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 48 48" className={className} aria-hidden>
+    <svg viewBox="0 0 48 38" className={className} aria-hidden>
       <polygon points={BURST} className="fill-tomato" />
       <text
         x="24"
-        y="29"
+        y="24.2"
         textAnchor="middle"
-        transform="rotate(-12 24 24)"
+        transform="rotate(-12 24 19)"
         className="fill-white"
-        style={{ font: "900 14.5px var(--font-onest), sans-serif", letterSpacing: "0.02em" }}
+        style={{ font: "900 15px var(--font-onest), sans-serif", letterSpacing: "0.02em" }}
       >
         NEW
       </text>
@@ -269,17 +273,21 @@ export function CategoryNav({
         ref={rowRef}
         aria-label="Категории"
         // Centred on a computer; "safe" keeps the first buttons reachable when the row is wider than the screen.
-        className="cat-row no-scrollbar -mx-2 flex items-center gap-2 overflow-x-auto px-2 pb-3 pt-1 md:justify-center-safe"
+        className="cat-row no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-3 pb-4 pt-1 sm:-mx-2 sm:px-2 md:justify-center-safe"
       >
         {/* Promotions and new products always come first, before the categories. */}
-        <Link href="/promo" className={`${chip} !text-tomato`}>
-          <BadgePercent className={chipIcon} strokeWidth={1.75} aria-hidden />
+        <Link href="/promo" className={chip}>
+          <SaleTag className={`${chipIcon} text-tomato`} strokeWidth={1.75} aria-hidden />
           Промоции
           <SnowCap thin />
         </Link>
         <Link href="/novi" className={chip}>
-          <NewSign className="cat-chip-sign -my-1 h-8 w-8 shrink-0" />
-          Нови продукти
+          <NewSign className="cat-chip-sign -my-0.5 h-9 w-11 shrink-0" />
+          {/* Two short lines, so the first four buttons fit a phone's screen side by side. */}
+          <span>
+            Нови <br />
+            продукти
+          </span>
           <SnowCap thin />
         </Link>
 

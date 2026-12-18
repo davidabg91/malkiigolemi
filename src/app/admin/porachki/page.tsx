@@ -423,7 +423,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                 return (
                   <li key={o.id} className={`px-4 py-4 ${level?.row ?? ""}`}>
                     <div className="flex items-start gap-3">
-                      <input type="checkbox" form={BULK_FORM} name="ids" value={o.id} aria-label={`Избери ${o.number}`} className="mt-0.5 h-5 w-5 shrink-0 accent-[#33484b]" />
+                      <input type="checkbox" form={BULK_FORM} name="ids" value={o.id} aria-label={`Избери ${o.number}`} className="mt-0.5 h-5 w-5 shrink-0 accent-[#2e2320]" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
@@ -485,7 +485,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                   return (
                   <tr key={o.id} className={`transition ${level?.row ?? ""} hover:bg-sand/60`}>
                     <td className={td}>
-                      <input type="checkbox" form={BULK_FORM} name="ids" value={o.id} aria-label={`Избери ${o.number}`} className="h-5 w-5 accent-[#33484b]" />
+                      <input type="checkbox" form={BULK_FORM} name="ids" value={o.id} aria-label={`Избери ${o.number}`} className="h-5 w-5 accent-[#2e2320]" />
                     </td>
                     <td className={td}>
                       <Link href={`/admin/porachki/${o.id}`} className="font-semibold hover:text-forest">

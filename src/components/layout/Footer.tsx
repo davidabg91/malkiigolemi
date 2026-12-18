@@ -20,14 +20,14 @@ export const INFO_PAGES = [
 
 export async function Footer() {
   const season = await getSeason();
-  const link = "text-cream/70 transition hover:text-cyan-300";
+  const link = "text-cream/70 transition hover:text-[#f0bd80]";
   return (
     <footer className="relative mt-20 rounded-t-[2.5rem] bg-forest-deep text-cream">
       {/* The Christmas lights, hanging from the footer's top edge; nothing without the decoration. */}
       <div className="xmas-garland xmas-garland-footer" aria-hidden />
       <div className="container-shop grid gap-10 py-14 md:grid-cols-[1.5fr_1fr_1.2fr]">
         <div>
-          <Logo light />
+          <Logo light festive={season.hat} />
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-cream/70">
             Официален онлайн магазин на Facebook общността „Поръчки за малки и големи“. Любими продукти за цялото семейство с бърза и сигурна доставка.
           </p>
@@ -37,7 +37,7 @@ export async function Footer() {
             rel="noopener noreferrer"
             className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur transition hover:bg-white/20"
           >
-            <FacebookIcon className="h-4 w-4 text-cyan-300" />
+            <FacebookIcon className="h-4 w-4 text-[#f0bd80]" />
             <span>Facebook група (30 000+ членове)</span>
           </a>
           <ShareButton
@@ -45,12 +45,12 @@ export async function Footer() {
             title={site.title}
             label="Сподели магазина"
             className="mt-3 w-fit"
-            buttonClassName="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur transition hover:bg-white/20 [&>svg]:text-cyan-300"
+            buttonClassName="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur transition hover:bg-white/20 [&>svg]:text-[#f0bd80]"
             menuClassName="left-0 bottom-full mb-2"
           />
         </div>
         <nav aria-label="Информация">
-          <h2 className="mb-4 text-sm font-semibold uppercase tracking-[0.16em] text-cyan-300">Информация</h2>
+          <h2 className="mb-4 text-sm font-semibold uppercase tracking-[0.16em] text-[#f0bd80]">Информация</h2>
           <ul className="space-y-2.5">
             {INFO_PAGES.map((p) => (
               <li key={p.href}>
@@ -67,37 +67,37 @@ export async function Footer() {
           </ul>
         </nav>
         <div>
-          <h2 className="mb-4 text-sm font-semibold uppercase tracking-[0.16em] text-cyan-300">Връзка с нас</h2>
+          <h2 className="mb-4 text-sm font-semibold uppercase tracking-[0.16em] text-[#f0bd80]">Връзка с нас</h2>
           <ul className="space-y-3 text-cream/80">
             <li className="flex gap-3">
-              <FacebookIcon className="mt-0.5 h-5 w-5 shrink-0 text-cyan-300" aria-hidden />
+              <FacebookIcon className="mt-0.5 h-5 w-5 shrink-0 text-[#f0bd80]" aria-hidden />
               <a
                 href={site.facebookUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-semibold text-cyan-300 hover:text-white"
+                className="font-semibold text-[#f0bd80] hover:text-white"
               >
                 Facebook група
               </a>
             </li>
             <li className="flex gap-3">
-              <Phone className="mt-0.5 h-5 w-5 shrink-0 text-cyan-300" aria-hidden />
-              <a href={site.phoneHref} className="font-semibold text-cream hover:text-cyan-300">
+              <Phone className="mt-0.5 h-5 w-5 shrink-0 text-[#f0bd80]" aria-hidden />
+              <a href={site.phoneHref} className="font-semibold text-cream hover:text-[#f0bd80]">
                 {site.phone}
               </a>
             </li>
             <li className="flex gap-3">
-              <Mail className="mt-0.5 h-5 w-5 shrink-0 text-cyan-300" aria-hidden />
-              <a href={`mailto:${site.email}`} className="hover:text-cyan-300">
+              <Mail className="mt-0.5 h-5 w-5 shrink-0 text-[#f0bd80]" aria-hidden />
+              <a href={`mailto:${site.email}`} className="hover:text-[#f0bd80]">
                 {site.email}
               </a>
             </li>
             <li className="flex gap-3">
-              <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-cyan-300" aria-hidden />
+              <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#f0bd80]" aria-hidden />
               {site.address}
             </li>
             <li className="flex gap-3">
-              <Clock className="mt-0.5 h-5 w-5 shrink-0 text-cyan-300" aria-hidden />
+              <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#f0bd80]" aria-hidden />
               {site.workHours}
             </li>
           </ul>
@@ -109,7 +109,7 @@ export async function Footer() {
           {/* eslint-disable-next-line @next/next/no-img-element -- a small fixed icon */}
           <img src="/icon-192.png" alt="" width={64} height={64} loading="lazy" className="h-16 w-16 shrink-0 rounded-2xl shadow-soft" />
           <div className="min-w-0 flex-1">
-            <h2 id="footer-app" className="text-sm font-semibold uppercase tracking-[0.16em] text-cyan-300">
+            <h2 id="footer-app" className="text-sm font-semibold uppercase tracking-[0.16em] text-[#f0bd80]">
               Приложение
             </h2>
             <p className="mt-1.5 font-display text-lg font-semibold leading-snug">Магазинът на телефона ти, с едно докосване</p>
@@ -133,7 +133,7 @@ export async function Footer() {
               {COMPANY.vatNumber && <> · ДДС № {COMPANY.vatNumber}</>} · {COMPANY.address}
             </p>
             {/* Moving decoration needs a way to stop it; the choice stays on the visitor's device. */}
-            {season.snow && <SnowToggle className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-cream/70 underline-offset-4 transition hover:text-cyan-300 hover:underline" />}
+            {season.snow && <SnowToggle className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-cream/70 underline-offset-4 transition hover:text-[#f0bd80] hover:underline" />}
           </div>
           <p>
             Изработка и поддръжка:{" "}
@@ -141,7 +141,7 @@ export async function Footer() {
               href="https://davidax.org"
               target="_blank"
               rel="noopener"
-              className="inline-flex items-center gap-1 font-semibold text-cream/80 transition hover:text-cyan-300"
+              className="inline-flex items-center gap-1 font-semibold text-cream/80 transition hover:text-[#f0bd80]"
             >
               DavidaX
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />

@@ -8,7 +8,7 @@ export function ColorDot({ name, className = "h-3.5 w-3.5" }: { name: string; cl
     <span
       aria-hidden
       className={`inline-block shrink-0 rounded-full border border-ink/20 ${className}`}
-      style={{ background: hex ?? "repeating-linear-gradient(45deg, #d9d9d6 0 3px, #f5f5f4 3px 6px)" }}
+      style={{ background: hex ?? "repeating-linear-gradient(45deg, #d9d9d6 0 3px, #f1e4dc 3px 6px)" }}
     />
   );
 }

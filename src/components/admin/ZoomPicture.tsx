@@ -32,7 +32,7 @@ export function ZoomPicture({ children, large, label }: { children: ReactNode; l
         className="m-auto w-[min(92vw,48rem)] overflow-hidden rounded-tile bg-paper p-0 shadow-2xl backdrop:bg-ink/75"
         aria-label={label}
       >
-        <div className="relative grid place-items-center bg-[#f5f5f4] p-4 sm:p-6">
+        <div className="relative grid place-items-center bg-[#f1e4dc] p-4 sm:p-6">
           {large}
           <button
             type="button"

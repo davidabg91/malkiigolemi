@@ -107,7 +107,7 @@ export function BoxNowSettingsForm({
                 key={o.id}
                 className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-3.5 transition has-[:checked]:border-forest has-[:checked]:bg-lime/20"
               >
-                <input type="radio" name="boxnowOrigin" checked={origin.id === o.id} onChange={() => setOrigin({ id: o.id, name: o.name, type: o.type })} className="mt-1 h-4 w-4 accent-[#33484b]" />
+                <input type="radio" name="boxnowOrigin" checked={origin.id === o.id} onChange={() => setOrigin({ id: o.id, name: o.name, type: o.type })} className="mt-1 h-4 w-4 accent-[#2e2320]" />
                 <span className="min-w-0">
                   <span className="flex items-center gap-1.5 font-medium">
                     {o.type === "any-apm" ? <Package className="h-4 w-4 shrink-0 text-forest" aria-hidden /> : <Warehouse className="h-4 w-4 shrink-0 text-forest" aria-hidden />}
@@ -153,7 +153,7 @@ export function BoxNowSettingsForm({
           {field("defaultWeight", "Тегло (кг)", { inputMode: "decimal", required: true })}
         </div>
         <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-3.5 has-[:checked]:border-forest has-[:checked]:bg-lime/20">
-          <input type="checkbox" name="allowReturn" defaultChecked={initial.allowReturn} className="mt-1 h-4 w-4 accent-[#33484b]" />
+          <input type="checkbox" name="allowReturn" defaultChecked={initial.allowReturn} className="mt-1 h-4 w-4 accent-[#2e2320]" />
           <span>
             <span className="block font-medium">Позволи връщане през BOX NOW</span>
             <span className="text-sm text-ink-soft">Клиентът може да върне пратката от автомат (само ако договорът го включва).</span>

@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/db";
 import { settings } from "@/db/schema";
-import { DEFAULT_SEASON, parseSeason, seasonOn, sofiaDay, type Season, type SeasonSettings } from "./season";
+import { DEFAULT_SEASON, parseSeason, SEASON_DESIGN, seasonOn, sofiaDay, type Season, type SeasonSettings } from "./season";
 
 const KEY = "season";
 /** Saving the settings in the admin drops this, so the shop changes at once. */
@@ -21,7 +21,7 @@ export async function getSeasonSettings(): Promise<SeasonSettings> {
 }
 
 export async function saveSeasonSettings(value: SeasonSettings) {
-  const json = JSON.stringify(value);
+  const json = JSON.stringify({ ...value, design: SEASON_DESIGN });
   await db.insert(settings).values({ key: KEY, value: json }).onConflictDoUpdate({ target: settings.key, set: { value: json } });
 }
 

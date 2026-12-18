@@ -38,11 +38,11 @@ export function TilePicker({ value }: { value: string | null }) {
           От продуктите
         </button>
 
-        {Object.entries(TILE_PRESETS).map(([key, items]) => (
+        {Object.entries(TILE_PRESETS).map(([key, src]) => (
           <button key={key} type="button" onClick={() => setChoice(key)} aria-pressed={choice === key} className={cls(key)}>
             {tick(key)}
             {/* eslint-disable-next-line @next/next/no-img-element -- a small preview of the illustration */}
-            <img {...optimizedImage(items[items.length - 1].src, 128)} alt="" loading="lazy" className="h-12 w-auto object-contain drop-shadow-sm" />
+            <img {...optimizedImage(src, 128)} alt="" loading="lazy" className="h-12 w-auto object-contain drop-shadow-sm" />
             <span className="line-clamp-2">{TILE_PRESET_LABELS[key] ?? key}</span>
           </button>
         ))}

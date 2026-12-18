@@ -156,7 +156,7 @@ function PromotionFields({ id, initial, products, categories, fresh }: Props & {
             {shown.map((p) => (
               <li key={p.id}>
                 <label className="flex cursor-pointer items-center gap-3 px-4 py-2.5 text-sm hover:bg-sand/50">
-                  <input type="checkbox" checked={picked.has(p.id)} onChange={() => toggle(p.id)} className="h-5 w-5 accent-[#33484b]" />
+                  <input type="checkbox" checked={picked.has(p.id)} onChange={() => toggle(p.id)} className="h-5 w-5 accent-[#2e2320]" />
                   <span className="min-w-0 flex-1 truncate">{p.label}</span>
                   <span className="shrink-0 tabular-nums text-ink-soft">
                     {formatPrice(p.price)}
@@ -174,7 +174,7 @@ function PromotionFields({ id, initial, products, categories, fresh }: Props & {
       )}
 
       <label className="flex cursor-pointer items-center gap-3 text-sm font-medium">
-        <input type="checkbox" name="enabled" defaultChecked={initial.enabled} className="h-5 w-5 accent-[#33484b]" />
+        <input type="checkbox" name="enabled" defaultChecked={initial.enabled} className="h-5 w-5 accent-[#2e2320]" />
         Включена (изключи я, за да я спреш, без да я триеш)
       </label>
 

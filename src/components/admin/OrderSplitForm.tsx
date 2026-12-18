@@ -36,7 +36,7 @@ export function OrderSplitForm({ orderId, lines }: { orderId: number; lines: Lin
                   value={l.id}
                   checked={Boolean(picked[l.id])}
                   onChange={(e) => setPicked((p) => ({ ...p, [l.id]: e.target.checked }))}
-                  className="h-5 w-5 shrink-0 accent-[#33484b]"
+                  className="h-5 w-5 shrink-0 accent-[#2e2320]"
                 />
                 <span className="min-w-0 text-[0.95rem]">
                   {l.name}

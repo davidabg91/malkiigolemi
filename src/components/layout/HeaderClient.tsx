@@ -250,19 +250,19 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
     };
   }, [mega]);
 
-  const plainBtn = "relative grid h-11 w-11 place-items-center rounded-full text-ink transition hover:bg-sand";
-  const iconBtn = "relative grid h-11 w-11 place-items-center rounded-full text-ink transition raised hover:brightness-[0.97] active:scale-95";
+  const plainBtn = "relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink transition hover:bg-sand";
+  const iconBtn = "relative grid h-[2.4rem] w-[2.4rem] shrink-0 place-items-center md:h-12 md:w-12 rounded-full text-ink transition raised hover:brightness-[0.97] active:scale-95";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line/60 bg-cream/90 backdrop-blur-md" ref={megaRef}>
+    <header className="sticky top-0 z-40 site-header" ref={megaRef}>
       <div className="container-shop">
-        <div className="site-header-row flex h-[4.5rem] items-center gap-2 sm:gap-4">
-          <button type="button" className={`${plainBtn} -ml-2 lg:hidden`} onClick={() => setDrawer(true)} aria-label="Отвори менюто">
-            <Menu className="h-6 w-6" />
+        <div className="site-header-row flex h-[4.25rem] items-center gap-1 max-sm:-mx-1 sm:gap-4 md:h-[5.5rem]">
+          <button type="button" className={`${plainBtn} -ml-2 max-sm:w-10 lg:hidden`} onClick={() => setDrawer(true)} aria-label="Отвори менюто">
+            <Menu className="h-7 w-7" strokeWidth={2.4} />
           </button>
 
-          <span className="group/logo">
-            <Logo />
+          <span className="group/logo min-w-0 max-md:flex-1">
+            <Logo header festive={hat} />
           </span>
 
           <button
@@ -302,25 +302,25 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
           <div className="ml-auto flex items-center gap-2 md:ml-0">
             <AccountButton alerts={adminAlerts} />
             <Link href="/lyubimi" className={iconBtn} aria-label={`Любими продукти (${hydrated ? wishCount : 0})`}>
-              <Heart className="h-[22px] w-[22px]" strokeWidth={1.75} />
+              <Heart className="h-[22px] w-[22px]" strokeWidth={2} />
               <CountBadge n={hydrated ? wishCount : 0} />
             </Link>
             <button
               type="button"
               onClick={() => openCart(true)}
-              className="relative inline-flex h-11 min-w-11 items-center justify-center gap-2.5 rounded-full font-semibold text-ink transition raised hover:brightness-[0.97] active:scale-95 sm:h-12 sm:px-5"
+              className="relative inline-flex h-[2.4rem] min-w-[2.4rem] shrink-0 items-center justify-center gap-2.5 rounded-full font-semibold text-ink transition raised hover:brightness-[0.97] active:scale-95 md:h-12 md:px-5"
               aria-label={`Количка, ${count} продукта`}
             >
               <span className="relative inline-flex">
-                <ShoppingBag className="h-[22px] w-[22px]" strokeWidth={1.75} />
+                <ShoppingBag className="h-[22px] w-[22px]" strokeWidth={2} />
                 <CountBadge n={count} className="-right-3 -top-3" />
               </span>
-              <span className="hidden text-sm tabular-nums sm:inline">{formatPrice(subtotal)}</span>
+              <span className="hidden text-sm tabular-nums md:inline">{formatPrice(subtotal)}</span>
             </button>
           </div>
         </div>
 
-        <SearchBox className="pb-3 md:hidden" />
+        <SearchBox className="pb-3.5 max-sm:-mx-1 md:hidden" />
 
         <CategoryNav tree={tree} isAdmin={isAdmin} />
         {isAdmin && <AdminViewsLoader />}
@@ -492,7 +492,7 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
         createPortal(
           <AnimatePresence>
             {drawer && (
-              <div className={`fixed inset-0 z-50 lg:hidden ${hat ? "xmas-hat" : ""}`} role="dialog" aria-modal="true" aria-label="Меню">
+              <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Меню">
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
@@ -511,7 +511,7 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
                   className="absolute inset-y-0 left-0 flex w-[88%] max-w-sm flex-col bg-cream"
                 >
                   <div className="flex h-[4.5rem] items-center justify-between border-b border-line px-5">
-                    <Logo />
+                    <Logo festive={hat} />
                     <button
                       type="button"
                       className={plainBtn}

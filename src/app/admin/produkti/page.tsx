@@ -128,7 +128,7 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
                 {rows.map(({ product: p, brand, category }) => (
                   <tr key={p.id} className={`transition hover:bg-sand/60 ${p.active ? "" : "opacity-55"}`}>
                     <td className={td}>
-                      <input type="checkbox" form={BULK_PRODUCTS_FORM} name="ids" value={p.id} aria-label={`Избери: ${p.name}`} className="block h-5 w-5 accent-[#33484b]" />
+                      <input type="checkbox" form={BULK_PRODUCTS_FORM} name="ids" value={p.id} aria-label={`Избери: ${p.name}`} className="block h-5 w-5 accent-[#2e2320]" />
                     </td>
                     <td className={td}>
                       <div className="flex items-center gap-3">
