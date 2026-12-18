@@ -1,7 +1,7 @@
 import { deliveryState, type Availability } from "@/lib/availability";
 
 /** A lorry at speed, as on the signs of couriers. Filled, so it still reads when it is drawn very small. */
-function FastTruck({ className }: { className?: string }) {
+export function FastTruck({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 36 24" className={className} aria-hidden focusable="false">
       <path d="M1 8.2h8M3.5 12.4h5.5M0.9 16.6h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" fill="none" />

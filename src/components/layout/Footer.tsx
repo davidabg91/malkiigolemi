@@ -22,7 +22,7 @@ export async function Footer() {
   const season = await getSeason();
   const link = "text-cream/70 transition hover:text-[#f0bd80]";
   return (
-    <footer className="relative mt-20 rounded-t-[2.5rem] bg-forest-deep text-cream">
+    <footer className="site-footer relative mt-20 rounded-t-[2.5rem] bg-forest-deep text-cream">
       {/* The Christmas lights, hanging from the footer's top edge; nothing without the decoration. */}
       <div className="xmas-garland xmas-garland-footer" aria-hidden />
       <div className="container-shop grid gap-10 py-14 md:grid-cols-[1.5fr_1fr_1.2fr]">

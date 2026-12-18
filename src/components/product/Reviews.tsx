@@ -21,7 +21,7 @@ export async function Reviews({ productId, slug }: { productId: number; slug: st
       <section
         id="otzivi"
         aria-labelledby="reviews-heading"
-        className="flex scroll-mt-44 flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-2xl bg-paper px-4 py-3 text-sm shadow-soft sm:px-5 sm:py-3.5"
+        className="sheet flex scroll-mt-4 flex-wrap items-center justify-between gap-x-6 gap-y-1 text-sm md:scroll-mt-44"
       >
         <div className="flex items-center gap-2 whitespace-nowrap">
           <Stars value={0} className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -48,15 +48,15 @@ export async function Reviews({ productId, slug }: { productId: number; slug: st
   }
 
   return (
-    <section id="otzivi" aria-labelledby="reviews-heading" className="scroll-mt-44">
-      <h2 id="reviews-heading" className="font-display text-2xl font-semibold tracking-tight">
+    <section id="otzivi" aria-labelledby="reviews-heading" className="sheet scroll-mt-4 md:scroll-mt-44">
+      <h2 id="reviews-heading" className="text-lg font-bold lg:text-2xl">
         Отзиви {data.count > 0 && <span className="text-ink-soft">({data.count})</span>}
       </h2>
 
-      <div className="mt-6 grid items-start gap-8 lg:grid-cols-[20rem_1fr]">
-        <div className="space-y-5">
+      <div className="mt-4 grid items-start gap-3 lg:gap-6 lg:grid-cols-[20rem_1fr]">
+        <div className="space-y-3 lg:space-y-5">
           {data.count > 0 ? (
-            <div className="rounded-tile bg-paper p-6 shadow-soft">
+            <div className="rounded-2xl bg-[#faf4f0] p-5">
               <p className="flex items-end gap-3">
                 <span className="text-5xl font-bold tabular-nums">{ratingLabel(data.average)}</span>
                 <span className="pb-1.5 text-ink-soft">от 5</span>
@@ -76,10 +76,10 @@ export async function Reviews({ productId, slug }: { productId: number; slug: st
               </ul>
             </div>
           ) : (
-            <p className="rounded-tile bg-paper p-6 text-ink-soft shadow-soft">Още няма отзиви. Отзиви пишат само клиенти, получили продукта.</p>
+            <p className="rounded-2xl bg-[#faf4f0] p-5 text-ink-soft">Още няма отзиви. Отзиви пишат само клиенти, получили продукта.</p>
           )}
 
-          <div className="rounded-tile bg-paper p-6 shadow-soft">
+          <div className="rounded-2xl bg-[#faf4f0] p-5">
             {!session ? (
               <p className="text-sm text-ink-soft">
                 Купил си го?{" "}
@@ -101,9 +101,9 @@ export async function Reviews({ productId, slug }: { productId: number; slug: st
         </div>
 
         {data.list.length > 0 && (
-          <ul className="space-y-4">
+          <ul className="space-y-3 lg:space-y-4">
             {data.list.map((r) => (
-              <li key={r.id} className="rounded-tile bg-paper p-5 shadow-soft">
+              <li key={r.id} className="rounded-2xl bg-[#faf4f0] p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="flex items-center gap-2 font-semibold">
                     {r.name}

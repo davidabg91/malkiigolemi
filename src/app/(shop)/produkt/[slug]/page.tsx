@@ -1,27 +1,30 @@
-import { PackageCheck, ShieldCheck, Truck, Undo2 } from "lucide-react";
+import { Check, ChevronRight, Truck } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ProductAdminActions } from "@/components/admin/ProductAdminActions";
 import { ViewCount } from "@/components/admin/ProductViews";
-import { BuyBox } from "@/components/product/AddToCart";
+import { BackLink } from "@/components/product/BackLink";
+import { CardDelivery, FastTruck } from "@/components/product/CardDelivery";
 import { PixelViewContent } from "@/components/PixelEvents";
 import { Carousel } from "@/components/product/Carousel";
-import { ColorChoiceProvider, ProductPrice } from "@/components/product/ColorChoice";
+import { Description } from "@/components/product/Description";
 import { ProductVisual } from "@/components/product/PackShot";
 import { Badges, PhotoFoot, ProductCard, ProductStamp } from "@/components/product/ProductCard";
+import { ProductBuy } from "@/components/product/ProductBuy";
 import { ProductZoom } from "@/components/product/ProductZoom";
 import { RecentlyViewed } from "@/components/product/Recent";
 import { ShareButton } from "@/components/ShareButton";
 import { Reviews } from "@/components/product/Reviews";
 import { ratingLabel, Stars } from "@/components/product/Stars";
-import { DeliveryPill } from "@/components/product/DeliveryPill";
 import { Breadcrumbs, SectionHeading } from "@/components/ui";
 import { getSession } from "@/lib/auth";
 import { deliveryState } from "@/lib/availability";
 import { FREE_DELIVERY_CARD, freeDeliveriesOf, freeDeliveryLine, freeDeliveryNames, freeDeliveryWhere, freeDeliveryWith } from "@/lib/free-delivery";
 import { priceRange } from "@/lib/product-colors";
 import { getProduct } from "@/lib/queries";
+import { descriptionParts, isLongText } from "@/lib/rich-text";
 import { absoluteUrl, breadcrumbJsonLd, jsonLdHtml, organizationId, productDescription, productImageUrl, productTitle, returnPolicy, schemaAvailability, shippingDetails } from "@/lib/seo";
 import { FREE_SHIPPING_SHORT, ORIGIN_LABELS, site, WITHDRAWAL_DAYS } from "@/lib/site";
 
@@ -65,10 +68,12 @@ async function Content({ params }: Pick<Props, "params">) {
     { label: product.name },
   ];
 
+  // The size or weight, when it says something: "1 бр" is every product.
+  const unit = /^1\s*бр\.?$/i.test(product.unit.trim()) ? "" : product.unit;
   const specs = [
     ["Марка", product.brand],
     ["Произход", product.origin ? (ORIGIN_LABELS[product.origin] ?? product.origin) : null],
-    ["Разфасовка", product.unit],
+    ["Разфасовка", unit],
     ["Артикулен №", product.sku],
   ].filter(([, v]) => v);
 
@@ -115,11 +120,14 @@ async function Content({ params }: Pick<Props, "params">) {
   const isFull = Boolean(product.image && /\.(jpe?g|webp)$/i.test(product.image));
 
   return (
-    <div className="space-y-16 sm:space-y-20">
+    <div className="space-y-2.5 lg:space-y-20">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml(jsonLd)} />
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Breadcrumbs items={crumbs} />
+          <div className="flex min-w-0 items-center gap-3 max-lg:w-full">
+            <BackLink href={crumbs.findLast((c) => "href" in c)?.href ?? "/produkti"} />
+            <Breadcrumbs items={crumbs} slim />
+          </div>
           {isAdmin && (
             <div className="flex flex-wrap items-center gap-2">
               <ViewCount id={product.id} words />
@@ -127,9 +135,9 @@ async function Content({ params }: Pick<Props, "params">) {
             </div>
           )}
         </div>
-        <div className="mt-6 grid gap-8 lg:grid-cols-2 lg:gap-14">
+        <div className="mt-3 lg:mt-6 lg:grid lg:grid-cols-2 lg:gap-10">
           <div
-            className="relative isolate grid aspect-square place-items-center overflow-hidden rounded-tile lg:sticky lg:top-44 lg:aspect-[1/0.95]"
+            className="relative isolate -mx-4 grid aspect-square place-items-center overflow-hidden sm:-mx-6 lg:sticky lg:top-44 lg:mx-0 lg:aspect-[1/0.95] lg:rounded-tile"
             style={{ background: isFull ? "#efefed" : `color-mix(in srgb, ${product.color} 4%, #efefed)` }}
           >
             <ProductZoom label={product.name} zoomed={<ProductVisual product={product} size={1200} className="h-full w-full object-contain rounded-2xl" />}>
@@ -144,7 +152,7 @@ async function Content({ params }: Pick<Props, "params">) {
                 }
               />
             </ProductZoom>
-            <div className="absolute left-5 top-5 scale-110 origin-top-left">
+            <div className="absolute left-3 top-3 origin-top-left lg:left-5 lg:top-5 lg:scale-110">
               <Badges product={cardData} />
             </div>
             <PhotoFoot product={product} large>
@@ -152,92 +160,128 @@ async function Content({ params }: Pick<Props, "params">) {
             </PhotoFoot>
           </div>
 
-          <div className="lg:py-4">
-            <div className="flex items-center justify-between gap-3">
-              <p className="min-w-0 truncate text-xs font-semibold uppercase tracking-[0.18em] text-forest">{product.brand}</p>
-              <ShareButton url={url} title={productTitle(product)} className="shrink-0" />
-            </div>
-            <h1 className="mt-2 font-display text-3xl font-semibold leading-[1.12] tracking-tight sm:text-[2.4rem]">{product.name}</h1>
-            <p className="mt-3 text-lg text-ink-soft">{product.unit}</p>
-            {product.reviewCount ? (
-              <a href="#otzivi" className="mt-2 inline-flex items-center gap-2 text-sm text-ink-soft hover:text-ink">
-                <Stars value={product.rating ?? 0} />
-                <span className="font-semibold text-ink tabular-nums">{ratingLabel(product.rating ?? 0)}</span>
-                <span className="underline underline-offset-2">{product.reviewCount === 1 ? "1 отзив" : `${product.reviewCount} отзива`}</span>
-              </a>
-            ) : null}
-
-            {/* The price follows the colour (or size) chosen in the buy box when that one has a price of its own. */}
-            <ColorChoiceProvider product={cardData}>
-              <ProductPrice product={cardData} />
-              <div className="mt-7">
-                <BuyBox product={cardData} />
-              </div>
-              <PixelViewContent id={cardData.id} sku={cardData.sku} name={cardData.name} price={cardData.price} />
-            </ColorChoiceProvider>
-            <p className="mt-4 flex">
-              <DeliveryPill product={product} large>
-                {state.kind === "available" && "Изпращаме до 24 часа"}
-                {state.kind === "delivery" && (
-                  <>
-                    Срок за доставка: <strong className="font-bold">{product.deliveryTime}</strong>
-                  </>
+          <div className="space-y-2.5 lg:space-y-5">
+            <div className="sheet">
+              <h1 className="text-[1.3rem] font-bold leading-snug tracking-tight sm:text-2xl lg:text-[2rem] lg:leading-[1.15]">{product.name}</h1>
+              <div className="mt-2.5 flex items-center justify-between gap-3">
+                {product.reviewCount ? (
+                  <a href="#otzivi" className="inline-flex min-w-0 items-center gap-1.5 text-sm text-ink-soft hover:text-ink">
+                    <Stars value={product.rating ?? 0} />
+                    <span className="font-semibold text-ink tabular-nums">{ratingLabel(product.rating ?? 0)}</span>
+                    <span className="truncate underline underline-offset-2">{product.reviewCount === 1 ? "1 отзив" : `${product.reviewCount} отзива`}</span>
+                  </a>
+                ) : (
+                  <p className="min-w-0 truncate text-sm text-ink-soft">{[product.brand, unit].filter(Boolean).join(" · ") || `Арт. № ${product.sku}`}</p>
                 )}
-                {state.kind === "expected" && `${state.label} — може да се поръча отсега`}
-              </DeliveryPill>
-            </p>
+                <ShareButton
+                  url={url}
+                  title={productTitle(product)}
+                  className="shrink-0"
+                  buttonClassName="inline-flex h-9 items-center gap-1.5 rounded-full bg-sand px-3.5 text-sm font-semibold transition hover:bg-line active:scale-95"
+                />
+              </div>
 
-            {free.length > 0 && (
-              // The promise in full, next to the price: with whom, where to, and that it covers the whole order.
-              <p className="mt-4 flex items-start gap-3 rounded-2xl bg-[#e4f6ea] px-4 py-3 text-sm text-[#14693a]">
-                <Truck className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={1.9} aria-hidden />
+              <ProductBuy product={cardData} delivery={<CardDelivery product={product} />} />
+              <PixelViewContent id={cardData.id} sku={cardData.sku} name={cardData.name} price={cardData.price} />
+
+              {product.brand && product.brandSlug && (
+                <Link
+                  href={`/marka/${product.brandSlug}`}
+                  className="mt-4 flex min-h-12 items-center justify-between gap-3 rounded-2xl border border-line px-4 py-2 transition hover:border-ink"
+                >
+                  <span className="min-w-0 truncate font-bold">{product.brand}</span>
+                  <span className="flex shrink-0 items-center gap-1 text-sm text-ink-soft">
+                    Всичко от марката
+                    <ChevronRight className="h-4 w-4" aria-hidden />
+                  </span>
+                </Link>
+              )}
+            </div>
+
+            <section className="sheet" aria-labelledby="delivery-heading">
+              <h2 id="delivery-heading" className="text-lg font-bold">
+                Доставка
+              </h2>
+              <p className="mt-3 flex items-center gap-3 text-[0.95rem]">
+                <FastTruck className="w-7 shrink-0 text-tomato" />
                 <span>
-                  {free.length === 1 ? (
-                    <strong className="block text-[0.95rem] font-bold">{freeDeliveryLine(free[0])}</strong>
-                  ) : (
+                  {state.kind === "available" && "Изпращаме до 24 часа"}
+                  {state.kind === "delivery" && (
                     <>
-                      <strong className="block text-[0.95rem] font-bold">Безплатна доставка {FREE_DELIVERY_CARD}</strong>
-                      <span className="my-1 block">
-                        {free.map((f) => (
-                          <span key={f.courier} className="block">
-                            · {freeDeliveryWith(f)} {freeDeliveryWhere(f)}
-                          </span>
-                        ))}
-                      </span>
+                      Срок за доставка: <strong className="font-bold">{product.deliveryTime}</strong>
                     </>
                   )}
-                  Избери {freeDeliveryNames(free)} и плащане с карта онлайн при поръчката и не плащаш доставка — за цялата поръчка, в която е този продукт.
+                  {state.kind === "expected" && `${state.label} — може да се поръча отсега`}
                 </span>
               </p>
+
+              {free.length > 0 ? (
+                // The promise in full: with whom, where to, and that it covers the whole order.
+                <p className="mt-3 flex items-start gap-3 rounded-2xl bg-[#e4f6ea] px-4 py-3 text-sm text-[#14693a]">
+                  <Truck className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={1.9} aria-hidden />
+                  <span>
+                    {free.length === 1 ? (
+                      <strong className="block text-[0.95rem] font-bold">{freeDeliveryLine(free[0])}</strong>
+                    ) : (
+                      <>
+                        <strong className="block text-[0.95rem] font-bold">Безплатна доставка {FREE_DELIVERY_CARD}</strong>
+                        <span className="my-1 block">
+                          {free.map((f) => (
+                            <span key={f.courier} className="block">
+                              · {freeDeliveryWith(f)} {freeDeliveryWhere(f)}
+                            </span>
+                          ))}
+                        </span>
+                      </>
+                    )}
+                    Избери {freeDeliveryNames(free)} и плащане с карта онлайн при поръчката и не плащаш доставка — за цялата поръчка, в която е този продукт.
+                  </span>
+                </p>
+              ) : (
+                // A product that ships free says so; the shop's general "free from 25 €" would only confuse there.
+                <p className="mt-1.5 pl-10 text-sm font-semibold text-[#15803d]">{FREE_SHIPPING_SHORT}</p>
+              )}
+              <Link href="/dostavka" className="mt-3 flex min-h-11 items-center justify-center rounded-full bg-sand px-4 text-sm font-semibold transition hover:bg-line">
+                Виж начините за доставка
+              </Link>
+
+              <h2 className="mt-5 text-lg font-bold">Информация</h2>
+              <ul className="mt-2.5 space-y-2 text-[0.95rem]">
+                {[`Връщане до ${WITHDRAWAL_DAYS} дни`, "Преглед преди плащане", "Оригинален внос"].map((text) => (
+                  <li key={text} className="flex items-center gap-3">
+                    <Check className="h-4 w-4 shrink-0 text-[#15803d]" strokeWidth={3} aria-hidden />
+                    {text}
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {description.trim() && (
+              <section className="sheet" aria-labelledby="description-heading">
+                <h2 id="description-heading" className="text-lg font-bold">
+                  Описание
+                </h2>
+                <Description long={isLongText(description)}>
+                  <p className="mt-2.5 whitespace-pre-line leading-relaxed text-ink/85">
+                    {descriptionParts(description).map((part, i) => (part.bold ? <strong key={i}>{part.text}</strong> : part.text))}
+                  </p>
+                </Description>
+              </section>
             )}
 
-            <ul className="mt-8 grid gap-3 sm:grid-cols-3">
-              {[
-                // A product that ships free says so just above; the shop's general "free from 25 €" would only confuse here.
-                free.length > 0 ? { icon: Undo2, text: `Връщане до ${WITHDRAWAL_DAYS} дни` } : { icon: Truck, text: FREE_SHIPPING_SHORT },
-                { icon: PackageCheck, text: "Преглед преди плащане" },
-                { icon: ShieldCheck, text: "Оригинален внос" },
-              ].map(({ icon: Icon, text }) => (
-                <li key={text} className="flex items-center gap-3 rounded-2xl bg-paper p-4 text-sm font-medium shadow-soft sm:flex-col sm:items-start">
-                  <Icon className="h-5 w-5 shrink-0 text-forest" strokeWidth={1.75} aria-hidden />
-                  {text}
-                </li>
-              ))}
-            </ul>
-
-            <div className="mt-10">
-              <h2 className="font-display text-lg font-semibold">Описание</h2>
-              <p className="mt-3 whitespace-pre-line leading-relaxed text-ink-soft">{description}</p>
-            </div>
-
-            <dl className="mt-8 divide-y divide-line border-y border-line">
-              {specs.map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4 py-3 text-[0.95rem]">
-                  <dt className="text-ink-soft">{k}</dt>
-                  <dd className="text-right font-medium">{v}</dd>
-                </div>
-              ))}
-            </dl>
+            <section className="sheet" aria-labelledby="specs-heading">
+              <h2 id="specs-heading" className="text-lg font-bold">
+                Характеристики
+              </h2>
+              <dl className="mt-3 text-[0.95rem]">
+                {specs.map(([k, v]) => (
+                  <div key={k} className="grid grid-cols-[2fr_3fr] gap-3 rounded-lg px-3 py-2.5 odd:bg-[#faf4f0]">
+                    <dt className="text-ink-soft">{k}</dt>
+                    <dd className="font-medium [overflow-wrap:anywhere]">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
           </div>
         </div>
       </div>
@@ -247,7 +291,7 @@ async function Content({ params }: Pick<Props, "params">) {
       </Suspense>
 
       {related.length > 0 && (
-        <section aria-labelledby="related-heading">
+        <section aria-labelledby="related-heading" className="max-lg:pt-6">
           <SectionHeading id="related-heading" title="Може да ти хареса още" />
           <Carousel label="Подобни продукти">
             {related.map((p) => (
@@ -257,7 +301,9 @@ async function Content({ params }: Pick<Props, "params">) {
         </section>
       )}
 
-      <RecentlyViewed current={cardData} />
+      <div className="max-lg:pt-6">
+        <RecentlyViewed current={cardData} />
+      </div>
     </div>
   );
 }
@@ -266,8 +312,8 @@ function Skeleton() {
   return (
     <div className="space-y-6" aria-hidden>
       <div className="h-5 w-44 animate-pulse rounded-full bg-sand" />
-      <div className="grid gap-8 lg:grid-cols-2 lg:gap-14">
-        <div className="aspect-square animate-pulse rounded-tile bg-sand" />
+      <div className="grid gap-6 lg:grid-cols-2 lg:gap-10">
+        <div className="-mx-4 aspect-square animate-pulse bg-sand sm:-mx-6 lg:mx-0 lg:rounded-tile" />
         <div className="space-y-5 py-4">
           <div className="h-4 w-32 animate-pulse rounded-full bg-sand" />
           <div className="h-12 w-4/5 animate-pulse rounded-2xl bg-sand" />
@@ -281,7 +327,7 @@ function Skeleton() {
 
 export default function ProductPage({ params }: Props) {
   return (
-    <div className="container-shop pt-6 sm:pt-8">
+    <div className="container-shop pt-2 lg:pt-8">
       <Suspense fallback={<Skeleton />}>
         <Content params={params} />
       </Suspense>

@@ -19,7 +19,8 @@ const card = {
   id: products.id,
   slug: products.slug,
   sku: products.sku,
-  name: products.name,
+  // Names pasted from a chat come with its bold marks ("**Име**").
+  name: sql<string>`trim(replace(${products.name}, '**', ''))`,
   unit: products.unit,
   // Prices as the customer pays them right now, live promotions included.
   ...pricedColumns,
@@ -388,7 +389,7 @@ export async function getProduct(slug: string) {
   cacheTag(CATALOG_TAG);
 
   const [row] = await db
-    .select({ ...card, description: products.description, categoryId: products.categoryId, active: products.active })
+    .select({ ...card, brandSlug: brands.slug, description: products.description, categoryId: products.categoryId, active: products.active })
     .from(products)
     .leftJoin(brands, eq(products.brandId, brands.id))
     .where(eq(products.slug, slug))

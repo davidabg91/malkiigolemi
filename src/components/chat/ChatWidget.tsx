@@ -129,7 +129,7 @@ export function ChatWidget({ publicKey, signedIn }: { publicKey: string; signedI
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.8 }}
             transition={{ duration: 0.18 }}
-            className="fixed bottom-4 right-4 z-20 grid h-12 w-12 place-items-center rounded-full text-ink raised hover:brightness-[0.97] active:scale-95 sm:bottom-6 sm:right-6 sm:h-14 sm:w-14"
+            className="chat-button fixed bottom-4 right-4 z-20 grid h-12 w-12 place-items-center rounded-full text-ink raised hover:brightness-[0.97] active:scale-95 sm:bottom-6 sm:right-6 sm:h-14 sm:w-14"
             style={{ marginBottom: "env(safe-area-inset-bottom)" }}
             aria-label={unread > 0 ? `Чат с магазина, ${unread} нови отговора` : "Чат с магазина"}
           >
