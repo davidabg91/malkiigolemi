@@ -404,11 +404,11 @@
   max-width: 15rem;
   height: auto;
 }
-.xmas-foot img + img {
+.xmas-foot picture + picture img {
   width: 27.9vw;
   max-width: 13.5rem;
 }
-/* On a computer they still stand at the window's edges, where the pictures are cut off. `100vw` counts the
+/* On a computer they still stand at the window's edges, where the pictures end. `100vw` counts the
    scrollbar too, so what reaches under it is clipped. */
 @media (width >= 64rem) {
   .xmas main {
@@ -416,6 +416,12 @@
   }
   .xmas .xmas-foot {
     margin: 1rem calc(50% - 50vw) -3.5rem;
+  }
+  .xmas-foot img {
+    max-width: 17rem;
+  }
+  .xmas-foot picture + picture img {
+    max-width: 15.25rem;
   }
 }
 
