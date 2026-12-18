@@ -1,10 +1,11 @@
 import "server-only";
-import { and, eq, gte, ne, sql } from "drizzle-orm";
+import { and, eq, gte, ne, not, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, orderItems, orders, products, users } from "@/db/schema";
 import { COURIERS, isCourierId } from "./couriers";
 import { getFlagIndex } from "./flags";
 import { DELIVERY_METHODS, ORDER_STATUS_LABELS } from "./site";
+import { awaitingPaymentSql } from "./stripe";
 
 /** Who an order belongs to: the e-mail; failing that (Facebook group orders) the phone; failing that the name. */
 const customerKey = (o: { email: string; phone: string; name: string }) =>
@@ -61,6 +62,8 @@ export async function getStats(periodId: PeriodId) {
   const period = PERIODS.find((p) => p.id === periodId) ?? PERIODS[1];
   const now = Date.now();
   const from = period.days ? now - period.days * DAY : 0;
+  // A card order nobody has paid yet is not a sale.
+  const paidOrCash = not(awaitingPaymentSql());
   const prevFrom = period.days ? from - period.days * DAY : 0;
 
   const [orderRows, itemRows, productRows, categoryRows, userRows, lifetime, flags] = await Promise.all([
@@ -81,12 +84,12 @@ export async function getStats(periodId: PeriodId) {
         source: orders.source,
       })
       .from(orders)
-      .where(period.days ? gte(orders.createdAt, new Date(prevFrom)) : undefined),
+      .where(and(paidOrCash, period.days ? gte(orders.createdAt, new Date(prevFrom)) : undefined)),
     db
       .select({ productId: orderItems.productId, name: orderItems.name, qty: orderItems.qty, price: orderItems.price })
       .from(orderItems)
       .innerJoin(orders, eq(orderItems.orderId, orders.id))
-      .where(and(ne(orders.status, "cancelled"), period.days ? gte(orders.createdAt, new Date(from)) : undefined)),
+      .where(and(paidOrCash, ne(orders.status, "cancelled"), period.days ? gte(orders.createdAt, new Date(from)) : undefined)),
     db
       .select({ id: products.id, name: products.name, unit: products.unit, price: products.price, active: products.active, categoryId: products.categoryId })
       .from(products),
@@ -96,7 +99,7 @@ export async function getStats(periodId: PeriodId) {
     db
       .select({ key: customerKeySql, n: sql<number>`count(*)` })
       .from(orders)
-      .where(ne(orders.status, "cancelled"))
+      .where(and(paidOrCash, ne(orders.status, "cancelled")))
       .groupBy(customerKeySql),
     getFlagIndex(),
   ]);

@@ -2,6 +2,7 @@ import { orderStatusLabel } from "@/lib/site";
 
 const STYLES: Record<string, string> = {
   new: "bg-sun/40 text-[#5a4300]",
+  awaiting: "border border-dashed border-ink/30 bg-paper text-ink-soft",
   confirmed: "bg-[#cde5f6] text-[#0c3350]",
   shipped: "bg-[#e2d8f7] text-[#2f1f5c]",
   delivered: "bg-[#cdebd3] text-[#0f3d26]",

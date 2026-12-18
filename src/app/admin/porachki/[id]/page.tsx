@@ -1,5 +1,5 @@
 import { desc, eq, inArray } from "drizzle-orm";
-import { AlertCircle, ArrowLeft, Check, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, Package, PackageCheck, Phone, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, CreditCard, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, Package, PackageCheck, Phone, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -28,7 +28,7 @@ import { courierName } from "@/lib/couriers";
 import { econtMode, econtTrackingUrl, parseEvents } from "@/lib/econt";
 import { getEcontSettings, missingSenderFields } from "@/lib/econt-settings";
 import { defaultWaybill, waybillBlocker } from "@/lib/shipments";
-import { stripePaymentUrl } from "@/lib/stripe";
+import { isAwaitingPayment, PAY_DEADLINE_HOURS, shownStatus, stripePaymentUrl } from "@/lib/stripe";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice, formatTimestamp } from "@/lib/format";
 import { DELIVERY_METHODS, orderStatusLabel, site } from "@/lib/site";
@@ -146,6 +146,23 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
         </div>
       )}
 
+      {isAwaitingPayment(order) && (
+        <div className="mb-6 flex items-start gap-3 rounded-2xl border border-line bg-sun/25 p-4 text-sm">
+          <CreditCard className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+          <div>
+            <p className="text-base font-semibold">Чака плащане с карта — не я изпращай още</p>
+            <p className="mt-1">
+              Щом клиентът плати{order.delivery === "box" ? "" : ` или избере плащане ${order.delivery === "store" ? "в магазина" : "при доставка"}`}, поръчката минава при новите и идва известие. След час без плащане получава имейл с линк, а след{" "}
+              {PAY_DEADLINE_HOURS} часа поръчката се отказва сама. Клиентът я довършва от{" "}
+              <Link href={`/porachka/${order.number}`} className="font-semibold underline underline-offset-2">
+                своята страница
+              </Link>
+              .
+            </p>
+          </div>
+        </div>
+      )}
+
       {order.status === "cancelled" && (
         <div className="mb-6 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-red-900 shadow-xs">
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
@@ -162,7 +179,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
 
       <header className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{order.name.trim() || order.number}</h1>
-        <StatusPill status={order.status} delivery={order.delivery} />
+        <StatusPill status={shownStatus(order)} delivery={order.delivery} />
         {order.readyAt && order.status !== "cancelled" && order.status !== "delivered" && (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#cdebd3] px-3 py-1 text-sm font-semibold text-[#0f3d26]">
             <PackageCheck className="h-4 w-4" aria-hidden />

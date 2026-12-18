@@ -1,4 +1,4 @@
-import { desc, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, ne, not, sql } from "drizzle-orm";
 import { Euro, Package, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -12,6 +12,7 @@ import { site } from "@/lib/site";
 import { mailConfigured, mailSender } from "@/lib/mail";
 import { requireAdmin } from "@/lib/auth";
 import { findFlag, getFlagIndex } from "@/lib/flags";
+import { awaitingPaymentSql, shownStatus } from "@/lib/stripe";
 import { formatDate, formatPrice } from "@/lib/format";
 
 async function AdminDashboard() {
@@ -25,7 +26,7 @@ async function AdminDashboard() {
         revenue: sql<number>`coalesce(sum(${orders.total}), 0)`,
       })
       .from(orders)
-      .where(ne(orders.status, "cancelled")),
+      .where(and(ne(orders.status, "cancelled"), not(awaitingPaymentSql()))),
     db
       .select({
         total: sql<number>`count(*)`,
@@ -95,7 +96,7 @@ async function AdminDashboard() {
                         {findFlag(flags, { userId: o.userId, email: o.email, phone: o.phone }) && <FlagBadge className="ml-2 align-middle" />}
                       </td>
                       <td className={td}>
-                        <StatusPill status={o.status} delivery={o.delivery} />
+                        <StatusPill status={shownStatus(o)} delivery={o.delivery} />
                       </td>
                       <td className={`${td} text-right font-semibold tabular-nums`}>{formatPrice(o.total)}</td>
                     </tr>

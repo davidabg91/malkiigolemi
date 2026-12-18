@@ -1,0 +1,84 @@
+import "server-only";
+import { and, eq, gt, isNull, lt } from "drizzle-orm";
+import type Stripe from "stripe";
+import { db } from "@/db";
+import { orders, type Order } from "@/db/schema";
+import { sendOrderAwaiting } from "./order-mail";
+import { changeOrderStatus } from "./order-status";
+import { awaitingPaymentSql, createCheckout, isAwaitingPayment, PAY_DEADLINE_HOURS, recordPayment, stripe, stripeConfigured } from "./stripe";
+
+/**
+ * What happens to a card order nobody pays. It is kept (the shop has the customer's name and phone) but stays apart
+ * from the new orders. After an hour the customer gets one e-mail with a link to the order's page, where it can be
+ * paid by card or changed to paying on delivery; a day after it was placed the order is cancelled. Stripe keeps the
+ * time: each payment page has an end, and Stripe reports it (checkout.session.expired).
+ */
+
+const cancelUnpaid = (id: number) => changeOrderStatus(id, "cancelled", { allowedFrom: ["new"], note: "Отказана автоматично: плащането с карта не беше завършено." });
+
+/** A payment page ran out. Throws when Stripe cannot open the next one, so that it reports again later. */
+export async function checkoutExpired(session: Stripe.Checkout.Session) {
+  const orderId = Number(session.metadata?.orderId);
+  if (!Number.isInteger(orderId)) return;
+  const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+  // A newer payment page may be open for the same order; only the latest one counts.
+  if (!order || !isAwaitingPayment(order) || order.stripeSessionId !== session.id) return;
+  if (session.metadata?.last !== "1") {
+    await createCheckout(order.id, { last: true });
+    await sendOrderAwaiting(order.id);
+    return;
+  }
+  await cancelUnpaid(order.id);
+}
+
+/**
+ * Changes an unpaid card order to paying on delivery, at that delivery price. False when it cannot be done: it has
+ * been paid or changed meanwhile, or Stripe did not confirm that its payment page is closed.
+ */
+export async function switchToCash(order: Order, shipping: number): Promise<boolean> {
+  const sessionId = order.stripeSessionId;
+  // First the order, then the page: otherwise Stripe's word about the closed page could come while it is still by card.
+  const changed = await db
+    .update(orders)
+    .set({ payment: "cod", shipping, total: order.subtotal + shipping - order.discount, stripeSessionId: null })
+    .where(and(eq(orders.id, order.id), awaitingPaymentSql(), sessionId ? eq(orders.stripeSessionId, sessionId) : isNull(orders.stripeSessionId)))
+    .returning({ id: orders.id });
+  if (!changed.length) return false;
+  if (!sessionId) return true;
+  try {
+    await stripe().checkout.sessions.expire(sessionId);
+    return true;
+  } catch {
+    // Stripe refuses to close a page that has run out already (fine) or that has just been paid.
+    const session = await stripe().checkout.sessions.retrieve(sessionId).catch(() => null);
+    if (session?.status === "expired") return true;
+    await db
+      .update(orders)
+      .set({ payment: order.payment, shipping: order.shipping, total: order.total, stripeSessionId: sessionId })
+      .where(eq(orders.id, order.id));
+    if (session) await recordPayment(session);
+    return false;
+  }
+}
+
+/** Once a day: unpaid card orders past their deadline that Stripe has said nothing about. Older than a week is left alone. */
+export async function settleForgottenCardOrders() {
+  if (!stripeConfigured()) return;
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000);
+  const list = await db
+    .select()
+    .from(orders)
+    .where(and(awaitingPaymentSql(), lt(orders.createdAt, hoursAgo(PAY_DEADLINE_HOURS + 2)), gt(orders.createdAt, hoursAgo(7 * 24))));
+  for (const order of list) {
+    if (order.stripeSessionId) {
+      const session = await stripe().checkout.sessions.retrieve(order.stripeSessionId).catch(() => null);
+      // Not known, or still open: left for tomorrow.
+      if (!session || session.status === "open") continue;
+      if (session.status === "complete") {
+        await recordPayment(session);
+        continue;
+      }
+    }
+    await cancelUnpaid(order.id);
+  }
+}

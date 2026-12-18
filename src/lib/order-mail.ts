@@ -152,6 +152,28 @@ export async function sendOrderPlaced(orderId: number) {
   await notifyAdminsNewOrder(orderId);
 }
 
+/**
+ * A card order whose payment page ran out: the link to its page, where it can be paid by card or (not to a locker)
+ * changed to paying on delivery.
+ */
+export function orderAwaitingMail(o: MailOrder): Mail {
+  const cash = o.delivery === "box" ? "" : ` или да избереш плащане ${o.delivery === "store" ? "при вземане от магазина" : "при доставка"}`;
+  const body = `<p>Здравей, ${firstName(o)}! Записахме поръчка <strong>${escapeHtml(o.number)}</strong>, но плащането с карта не е завършено и още не я подготвяме.</p>
+<p>От бутона по-долу можеш да платиш с карта${cash}. Продуктите вече са в поръчката, не е нужно да ги избираш отново.</p>
+${itemsTable(o)}
+<p style="margin:0">${escapeHtml(deliveryLine(o))}</p>
+<p>Ако не я довършиш до 24 часа от поръчването, поръчката се отказва автоматично и не дължиш нищо. Ако имаш въпроси, обади се на ${escapeHtml(site.phone)}.</p>`;
+  return { subject: `Поръчка ${o.number} чака да я довършиш`, html: mailLayout("Остава една стъпка", body, orderPage(o, "Довърши поръчката"), `<div style="margin-top:24px">${companyLine()}</div>`) };
+}
+
+/** Sends it to the customer. Never throws. */
+export async function sendOrderAwaiting(orderId: number) {
+  const o = await loadOrder(orderId).catch(() => undefined);
+  if (!o?.email) return;
+  const mail = orderAwaitingMail(o);
+  await sendMail(o.email, mail.subject, mail.html);
+}
+
 /** The e-mail for the status the order has now, or null when that step is not announced by e-mail. */
 export function orderStatusMail(o: MailOrder & Pick<Order, "status" | "source" | "paidAt" | "refundedAt">): Mail | null {
   const pickup = o.delivery === "store";
@@ -165,8 +187,8 @@ export function orderStatusMail(o: MailOrder & Pick<Order, "status" | "source" |
     case "delivered":
       return orderDeliveredMail(o);
     case "cancelled":
-      // A card order that was never paid got no "order received" e-mail either (it waits for the payment),
-      // so its customer is not written to about an order they were never told of.
+      // A card order that was never paid got no "order received" e-mail, and the one asking to finish it
+      // (orderAwaitingMail) already says that it is cancelled by itself.
       if (o.payment === "card" && !o.paidAt) return null;
       return orderCancelledMail(o, o.refundedAt ? "done" : o.paidAt ? "coming" : "none");
     default:

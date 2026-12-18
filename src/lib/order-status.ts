@@ -5,7 +5,7 @@ import { orderItems, orders, type OrderStatus } from "@/db/schema";
 import { syncOrderPoints } from "./loyalty";
 import { sendOrderStatus } from "./order-mail";
 import { notifyOrderStatus } from "./push";
-import { refundOrder } from "./stripe";
+import { closeCheckout, refundOrder } from "./stripe";
 
 /**
  * The one place an order's status changes, for the admin (one or many orders) and for a customer cancelling.
@@ -47,6 +47,7 @@ export async function changeOrderStatus(
   });
   // The customer's phone hears about every step, when notifications are on there.
   if (result === "changed") await notifyOrderStatus(orderId);
+  if (result === "changed" && to === "cancelled") await closeCheckout(orderId);
   // A cancelled order paid by card gets its money back; if Stripe refuses, the admin sees a note to do it by hand.
   if (result === "changed" && to === "cancelled" && !(await refundOrder(orderId))) {
     await db

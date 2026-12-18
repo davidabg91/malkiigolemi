@@ -1,10 +1,10 @@
-import { and, asc, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like, not, or, sql, type SQL } from "drizzle-orm";
 import { Check, PackageCheck, Search, X } from "lucide-react";
 import { setOrderCollected } from "@/actions/admin";
 import type { Metadata } from "next";
 import { after } from "next/server";
 import Link from "next/link";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { AdminSkeleton, PageTitle, Panel, td, th } from "@/components/admin/bits";
 import { BULK_FORM, BulkStatusBar, SelectAllOrders } from "@/components/admin/BulkStatus";
 import { FlagBadge } from "@/components/admin/Flag";
@@ -16,8 +16,9 @@ import { type Order, ORDER_STATUSES, orderItems, orders, type OrderStatus } from
 import { requireAdmin } from "@/lib/auth";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice } from "@/lib/format";
-import { DELIVERY_METHODS, ORDER_STATUS_LABELS } from "@/lib/site";
+import { DELIVERY_METHODS, ORDER_STATUS_LABELS, orderStatusLabel } from "@/lib/site";
 import { syncShipmentsIfStale } from "@/lib/shipments";
+import { awaitingPaymentSql, shownStatus } from "@/lib/stripe";
 import { nameQueryParts } from "@/lib/name-key";
 import { searchVariants } from "@/lib/translit";
 import { goodsKey, goodsOfLine, lineIsGoods, openFbOrder, parseGoodsKey, supplyCount, supplyOf } from "@/lib/fb-supply";
@@ -148,7 +149,7 @@ function OrderStatusBits({ order: o, supply: n }: { order: Order; supply: Return
   const tone = n && n.arrived === n.total ? "text-[#0f3d26]" : n && n.arrived > 0 ? "text-[#7a4b00]" : "text-ink-soft";
   return (
     <div>
-      <StatusPill status={o.status} delivery={o.delivery} />
+      <StatusPill status={shownStatus(o)} delivery={o.delivery} />
       {o.readyAt && open && <p className="mt-1 text-[11px] font-semibold text-[#0f3d26]">готова за взимане</p>}
       {supplyText && <p className={`mt-1 text-[11px] font-semibold ${tone}`}>{supplyText}</p>}
       {o.status === "cancelled" && o.note?.includes("Отказана от клиента") && <p className="mt-1 text-[11px] font-semibold text-red-700">от клиента</p>}
@@ -183,7 +184,10 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
   // Bring Econt shipments up to date for the next look, without slowing this one down.
   after(() => syncShipmentsIfStale());
   const sp = await searchParams;
-  const status = ORDER_STATUSES.find((s) => s === sp.status) as OrderStatus | undefined;
+  // "awaiting" is not a status of its own: new card orders that are not paid yet. They are left out of "Нови".
+  const status = (["awaiting", ...ORDER_STATUSES] as const).find((s) => s === sp.status);
+  const awaiting = awaitingPaymentSql();
+  const statusWhere = status === "awaiting" ? awaiting : status === "new" ? and(eq(orders.status, "new"), not(awaiting)) : status ? eq(orders.status, status) : undefined;
   const q = (typeof sp.q === "string" ? sp.q : "").trim().slice(0, 80);
   const searchText = searchWhere(q);
   // Orders new or renamed since the last search get their search key first.
@@ -201,11 +205,15 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
     db
       .select()
       .from(orders)
-      .where(and(search, status ? eq(orders.status, status) : undefined))
+      .where(and(search, statusWhere))
       .orderBy(gotovi ? asc(READY_SINCE) : desc(orders.createdAt))
       .limit(200),
     // The tab counts follow the search, so they say how many matches each status has.
-    db.select({ status: orders.status, n: sql<number>`count(*)` }).from(orders).where(search).groupBy(orders.status),
+    db
+      .select({ status: orders.status, n: sql<number>`count(*)`, awaiting: sql<number>`coalesce(sum(${awaiting}), 0)` })
+      .from(orders)
+      .where(search)
+      .groupBy(orders.status),
     getFlagIndex(),
     // How many open orders from the group are in each state of their goods, within the search.
     Promise.all(
@@ -240,7 +248,8 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
       .where(and(searchText, withGoods, READY_FOR_PICKUP)),
   ]);
   const readyCount = Number(readyRow?.n ?? 0);
-  const countOf = (s: string) => counts.find((c) => c.status === s)?.n ?? 0;
+  const awaitingCount = counts.reduce((sum, c) => sum + Number(c.awaiting), 0);
+  const countOf = (s: OrderStatus) => (counts.find((c) => c.status === s)?.n ?? 0) - (s === "new" ? awaitingCount : 0);
   const all = counts.reduce((sum, c) => sum + c.n, 0);
   const choices = goodsChoices
     .map((g) => ({ key: goodsKey(goodsOfLine(g)), label: `${lineName(g.name, g.color)} · ${g.pieces} бр` }))
@@ -340,11 +349,20 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
           </Link>
         </li>
         {ORDER_STATUSES.map((s) => (
-          <li key={s}>
-            <Link href={href({ status: s })} className={tab(status === s)}>
-              {ORDER_STATUS_LABELS[s]} <span className="opacity-60">{countOf(s)}</span>
-            </Link>
-          </li>
+          <Fragment key={s}>
+            <li>
+              <Link href={href({ status: s })} className={tab(status === s)}>
+                {ORDER_STATUS_LABELS[s]} <span className="opacity-60">{countOf(s)}</span>
+              </Link>
+            </li>
+            {s === "new" && (awaitingCount > 0 || status === "awaiting") && (
+              <li>
+                <Link href={href({ status: "awaiting" })} className={tab(status === "awaiting")} title="Избрали са плащане с карта, но още не са платили. Не ги изпращай.">
+                  {orderStatusLabel("awaiting")} <span className="opacity-60">{awaitingCount}</span>
+                </Link>
+              </li>
+            )}
+          </Fragment>
         ))}
       </ul>
 
