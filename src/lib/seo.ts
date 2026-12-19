@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { cacheTag } from "next/cache";
 import { db } from "@/db";
@@ -24,6 +25,15 @@ export function absoluteUrl(path: string) {
 /** The product's photo as an absolute address, or its share card when it has no photo of its own. */
 export function productImageUrl(p: { slug: string; image: string | null }) {
   return p.image ? absoluteUrl(p.image) : absoluteUrl(`/produkt/${p.slug}/karta.png`);
+}
+
+/**
+ * The share card's address for og:image. Facebook keeps a picture by its address, so everything drawn on the card
+ * (price above all) goes into the address: a new price is a new picture there and in our own cache.
+ */
+export function shareCardUrl(p: { slug: string; name: string; brand: string | null; unit: string; image: string | null; price: number; oldPrice: number | null }) {
+  const drawn = JSON.stringify([p.name, p.brand, p.unit, p.image, p.price, p.oldPrice]);
+  return absoluteUrl(`/produkt/${p.slug}/karta.png?v=${createHash("sha256").update(drawn).digest("hex").slice(0, 10)}`);
 }
 
 /** "Име Марка 500 г": what people type into a search box. */

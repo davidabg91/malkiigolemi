@@ -25,7 +25,7 @@ import { FREE_DELIVERY_CARD, freeDeliveriesOf, freeDeliveryLine, freeDeliveryNam
 import { priceRange } from "@/lib/product-colors";
 import { getProduct } from "@/lib/queries";
 import { descriptionParts, isLongText } from "@/lib/rich-text";
-import { absoluteUrl, breadcrumbJsonLd, jsonLdHtml, organizationId, productDescription, productImageUrl, productTitle, returnPolicy, schemaAvailability, shippingDetails } from "@/lib/seo";
+import { absoluteUrl, breadcrumbJsonLd, jsonLdHtml, organizationId, productDescription, productImageUrl, productTitle, returnPolicy, schemaAvailability, shareCardUrl, shippingDetails } from "@/lib/seo";
 import { FREE_SHIPPING_SHORT, ORIGIN_LABELS, site, WITHDRAWAL_DAYS } from "@/lib/site";
 
 type Props = PageProps<"/produkt/[slug]">;
@@ -43,8 +43,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     alternates: { canonical: `/produkt/${slug}` },
-    // The share card: this product's own title, text and link (the picture comes from opengraph-image.tsx).
-    openGraph: { type: "website", siteName: site.name, locale: "bg_BG", title, description, url: `/produkt/${slug}` },
+    // The share card: this product's own title, text, link and picture (drawn by opengraph-image.tsx). The picture is
+    // named here, because the address Next gives that file stays the same when the price changes.
+    openGraph: {
+      type: "website",
+      siteName: site.name,
+      locale: "bg_BG",
+      title,
+      description,
+      url: `/produkt/${slug}`,
+      images: [{ url: shareCardUrl(product), width: 1200, height: 630, type: "image/png", alt: title }],
+    },
   };
 }
 
