@@ -5,6 +5,8 @@
  * "Голяма"), so each entry may have a price of its own.
  */
 
+import { areFlavours } from "./flavours";
+
 /** Ready-made colours for the admin's picker; the dot next to the name is painted from here. */
 export const COLOR_PRESETS: { name: string; hex: string }[] = [
   { name: "Черен", hex: "#1c1c1c" },
@@ -29,7 +31,7 @@ export const COLOR_PRESETS: { name: string; hex: string }[] = [
 ];
 
 export const MAX_COLORS = 20;
-export const MAX_COLOR_LENGTH = 30;
+export const MAX_COLOR_LENGTH = 60;
 
 const key = (name: string) => name.trim().toLocaleLowerCase("bg");
 const HEX = new Map(COLOR_PRESETS.map((c) => [key(c.name), c.hex]));
@@ -49,16 +51,17 @@ export const isSizeName = (name: string) => SIZE_WORDS.has(key(name).replace(/\s
 
 /**
  * What the choice is called for the customer: "цвят" when every entry is a colour the shop has paint for,
- * "размер" when every entry is a size, otherwise "вариант" (models, a mix, colours the shop cannot tell).
- * All three words are masculine, so the sentences around them stay the same. Pass the product's whole list
+ * "размер" when every entry is a size, "вкус" when every entry is a flavour, otherwise "вариант" (models, a mix, colours the shop cannot tell).
+ * All four words are masculine, so the sentences around them stay the same. Pass the product's whole list
  * where it is at hand, so one product is called one thing; an order line only has its own name.
  */
 export function choiceWord(names: readonly string[] | null | undefined) {
   if (!names?.length || names.every((n) => swatchOf(n))) return "цвят";
-  return names.every(isSizeName) ? "размер" : "вариант";
+  if (names.every(isSizeName)) return "размер";
+  return areFlavours(names) ? "вкус" : "вариант";
 }
 
-/** The same word with a capital letter: "Цвят", "Размер" or "Вариант". */
+/** The same word with a capital letter: "Цвят", "Размер", "Вкус" or "Вариант". */
 export function choiceTitle(names: readonly string[] | null | undefined) {
   const word = choiceWord(names);
   return word[0].toLocaleUpperCase("bg") + word.slice(1);

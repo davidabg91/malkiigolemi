@@ -128,7 +128,7 @@ export async function shareProduct(id: number) {
 /** "24,90 €" with an ordinary space: Facebook's field and the extension's check read it the same. */
 const money = (cents: number) => formatPrice(cents).replace(/\s/g, " ");
 
-const PLURAL: Record<string, string> = { цвят: "Цветове", размер: "Размери", вариант: "Варианти" };
+const PLURAL: Record<string, string> = { цвят: "Цветове", размер: "Размери", вкус: "Вкусове", вариант: "Варианти" };
 
 /**
  * The post as it goes up: the product's name, its description, the price as the shop shows it (with the crossed-out
