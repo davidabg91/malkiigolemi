@@ -44,7 +44,7 @@ export function ColorOptions({ initial }: { initial: ColorChoice[] }) {
           <ul className="mt-4 divide-y divide-line rounded-2xl border border-line" aria-label="Избрани цветове">
             {colors.map((c) => (
               <li key={c.name} className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 px-3 py-2 sm:px-4">
-                <ColorDot name={c.name} className="h-5 w-5" />
+                <ColorDot name={c.name} of={colors.map((x) => x.name)} className="h-5 w-5" />
                 <span className="min-w-0 flex-1 basis-24 truncate font-medium">{c.name}</span>
                 <label className="flex items-center gap-2 text-sm text-ink-soft">
                   <span className="sr-only">Цена за {c.name}, ако е различна от цената на продукта</span>
@@ -112,7 +112,7 @@ export function ColorOptions({ initial }: { initial: ColorChoice[] }) {
 
       <div className="mt-4 flex gap-2">
         <label htmlFor={`${uid}-typed`} className="sr-only">
-          Друг цвят или размер
+          Друг цвят, размер или вкус
         </label>
         <input
           id={`${uid}-typed`}
@@ -126,7 +126,7 @@ export function ColorOptions({ initial }: { initial: ColorChoice[] }) {
           }}
           maxLength={MAX_COLOR_LENGTH * 4}
           disabled={full}
-          placeholder="Друг цвят или размер, напр. Шарен, XL, Голяма…"
+          placeholder="Друг цвят, размер или вкус, напр. Шарен, XL, Пиле…"
           className="field flex-1"
         />
         <button

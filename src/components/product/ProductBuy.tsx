@@ -144,7 +144,7 @@ export function ProductBuy({ product, delivery }: { product: ProductCardData; de
                     }}
                     className="sr-only"
                   />
-                  <ColorDot name={c.name} className="h-4 w-4" />
+                  <ColorDot name={c.name} of={product.colors} className="h-4 w-4" />
                   <span>{c.name}</span>
                   {priced && (
                     <span className="whitespace-nowrap text-xs font-semibold tabular-nums opacity-80">{formatPrice(ownColorPrice(product, c.name)?.price ?? product.price)}</span>
