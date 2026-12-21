@@ -27,8 +27,8 @@ const WORDS: [string, string][] = [
   ["шунк", "#f0818f"],
   ["черен дроб", "#6b2a2a"],
   ["дроб", "#6b2a2a"],
-  ["дивеч", "#5e4a2c"],
-  ["елен", "#5e4a2c"],
+  ["дивеч", "#74803a"],
+  ["елен", "#74803a"],
   ["ориз", "#e8dfbf"],
   ["зеленчу", "#58a84c"],
   ["морков", "#ee7d1f"],
@@ -99,44 +99,41 @@ const distance = (a: string, b: string) => {
 /** Closer than this, two small dots look alike: a known word keeps its colour a little longer than a made-up one is given. */
 const ALIKE = { word: 75, other: 110 };
 
-function paintFor(name: string, taken: string[]) {
+/** The colour of the first ingredient named, unless another choice has it: then the next one ("Пиле", "Пиле и ориз"). */
+function knownPaint(name: string, taken: string[]) {
   const text = spaced(name);
-  const free = (hex: string, room: number) => taken.every((t) => distance(t, hex) >= room);
-  // The first ingredient named, unless another choice has its colour: then the next one ("Пиле", "Пиле и ориз").
-  const known = WORDS.map(([word, hex]) => ({ hex, at: text.indexOf(` ${word}`) }))
+  return WORDS.map(([word, hex]) => ({ hex, at: text.indexOf(` ${word}`) }))
     .filter((w) => w.at >= 0)
     .sort((a, b) => a.at - b.at)
     // "Черен дроб" is liver, not black: one word for each place in the name.
     .filter((w, i, all) => w.at !== all[i - 1]?.at)
-    .find((w) => free(w.hex, ALIKE.word));
-  if (known) return known.hex;
-  // The same name starts from the same place in the palette everywhere.
+    .find((w) => taken.every((t) => distance(t, w.hex) >= ALIKE.word))?.hex;
+}
+
+/** A colour from the palette; the same name starts from the same place in it everywhere. */
+function otherPaint(name: string, taken: string[]) {
   let hash = 0;
-  for (const c of text) hash = (hash * 31 + c.codePointAt(0)!) >>> 0;
+  for (const c of spaced(name)) hash = (hash * 31 + c.codePointAt(0)!) >>> 0;
   const own = PALETTE.map((_, i) => PALETTE[(hash + i) % PALETTE.length]);
   const gap = (hex: string) => Math.min(...taken.map((t) => distance(t, hex)));
-  return own.find((hex) => free(hex, ALIKE.other)) ?? own.reduce((best, hex) => (gap(hex) > gap(best) ? hex : best));
+  return own.find((hex) => gap(hex) >= ALIKE.other) ?? own.reduce((best, hex) => (gap(hex) > gap(best) ? hex : best));
 }
 
 /** The CSS background of each choice's dot, by name; sizes have none. */
 export function variantPaints(names: readonly string[]): Map<string, string> {
   const paints = new Map<string, string>();
-  const rest: string[] = [];
-  // The ready-made colours are what they are; the others keep away from them.
-  for (const name of names) {
-    const hex = swatchOf(name);
-    if (hex) paints.set(name, hex);
-    else if (!isSizeName(name)) rest.push(name);
-  }
-  const taken = [...paints.values()];
-  for (const name of rest) {
-    if (![...paints.values()].includes(MANY) && MANY_WORDS.some((w) => spaced(name).startsWith(w))) {
-      paints.set(name, MANY);
-      continue;
-    }
-    const hex = paintFor(name, taken);
-    taken.push(hex);
+  const taken: string[] = [];
+  const give = (name: string, hex: string | null | undefined) => {
+    if (!hex) return;
     paints.set(name, hex);
-  }
+    taken.push(hex);
+  };
+  const left = () => names.filter((n) => !paints.has(n) && !isSizeName(n));
+  // The surest first, so that the made-up colours keep away from all of them: ready-made colours, known words, the rest.
+  for (const name of names) give(name, swatchOf(name));
+  const mixed = left().find((n) => MANY_WORDS.some((w) => spaced(n).startsWith(w)));
+  if (mixed) paints.set(mixed, MANY);
+  for (const name of left()) give(name, knownPaint(name, taken));
+  for (const name of left()) give(name, otherPaint(name, taken));
   return paints;
 }
