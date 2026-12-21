@@ -113,5 +113,3 @@ export function replaceChosenFile(input: HTMLInputElement, file: File) {
     return false;
   }
 }
-
-export const megabytes = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);

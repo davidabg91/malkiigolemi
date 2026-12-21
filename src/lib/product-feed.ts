@@ -27,6 +27,8 @@ export async function productFeed(opts: { image?: (p: FeedProduct) => string; av
       ["g:product_type", type],
       ["g:color", p.colors.length ? p.colors.slice(0, 3).join("/") : null],
     ];
+    // The product's other photos. Not for Meta, which takes no WebP: `opts.image` is its converted main photo.
+    if (!opts.image) for (const src of p.images) fields.push(["g:additional_image_link", absoluteUrl(src)]);
     return `<item>${fields
       .filter(([, v]) => v)
       .map(([k, v]) => `<${k}>${xml(v!)}</${k}>`)

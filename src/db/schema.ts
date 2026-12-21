@@ -69,6 +69,8 @@ export const products = sqliteTable(
     unit: text("unit").notNull().default(""),
     /** Uploaded photo; when empty the illustrated pack is rendered instead. */
     image: text("image"),
+    /** The product's other photos, in the order they are shown after `image`. Seen on the product's own page only. */
+    images: text("images", { mode: "json" }).$type<string[]>().notNull().default([]),
     pack: text("pack").notNull().default("box"),
     color: text("color").notNull().default("#1F5C3F"),
     /** Colours the product is sold in, by name; when there are any the customer picks one. Empty = no choice. */

@@ -8,9 +8,9 @@ import { db } from "@/db";
 import { brands, categories, categoryRedirects, chatMessages, ORDER_STATUSES, orderItems, orders, products, type OrderStatus } from "@/db/schema";
 import { formatTimestamp } from "@/lib/format";
 import { assertAdmin } from "@/lib/auth";
-import { removeImage, saveImage, tidyStoredPhoto } from "@/lib/images";
+import { isStoredPhoto, removeImage, saveImage, tidyStoredPhoto } from "@/lib/images";
 import { queueFbShare } from "@/lib/fb-share";
-import { PACKS } from "@/lib/listing";
+import { MAX_PHOTOS, PACKS } from "@/lib/listing";
 import { CATALOG_TAG } from "@/lib/queries";
 import { ORIGIN_LABELS, TONES } from "@/lib/site";
 import { searchTextOf, slugify } from "@/lib/slug";
@@ -99,6 +99,23 @@ function readColors(raw: FormDataEntryValue | null) {
   }
 }
 
+/**
+ * Stores one photo from the product form and gives back its address. The photos are sent one by one before the
+ * form itself, because one request has room for about 4 MB (see shrink-image.ts); `saveProduct` then gets the addresses.
+ */
+export async function uploadProductPhoto(formData: FormData): Promise<{ url: string } | { error: string }> {
+  await assertAdmin();
+  const file = formData.get("photo");
+  if (!(file instanceof File) || file.size === 0) return { error: "Няма избрана снимка." };
+  try {
+    return { url: await saveImage(file) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Неуспешно качване на снимката." };
+  }
+}
+
+const photoList = z.array(z.object({ url: z.string().max(500), added: z.boolean() })).max(MAX_PHOTOS);
+
 export async function saveProduct(id: number | null, _prev: AdminFormState, formData: FormData): Promise<AdminFormState> {
   await assertAdmin();
 
@@ -182,24 +199,23 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
   const [current] = id ? await db.select().from(products).where(eq(products.id, id)).limit(1) : [];
   if (id && !current) return { error: "Продуктът не е намерен." };
 
-  let image = current?.image ?? null;
-  const file = formData.get("image");
-  try {
-    if (file instanceof File && file.size > 0) {
-      const saved = await saveImage(file);
-      await removeImage(image);
-      image = saved;
-    } else if (formData.get("removeImage") === "on") {
-      await removeImage(image);
-      image = null;
-    } else if (image) {
-      // A photo uploaded before the shop tidied them: saving the product is enough to have it made smaller
-      // (and, for a PNG without a see-through background, shown edge to edge).
-      image = await tidyStoredPhoto(image);
+  // The photos in order, the main one first. The form sends them only when they were changed in it.
+  const had = current ? [current.image, ...current.images].filter((u) => u !== null) : [];
+  let photos = had;
+  if (formData.has("photos")) {
+    let sent: z.infer<typeof photoList>;
+    try {
+      sent = photoList.parse(JSON.parse(text("photos")));
+    } catch {
+      return { error: `Снимките не можаха да бъдат записани. Продуктът може да има най-много ${MAX_PHOTOS}.` };
     }
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : "Неуспешно качване на изображението.", fieldErrors: { image: "Провери файла." } };
+    // One that is neither the product's nor just uploaded was removed meanwhile, on another device.
+    photos = [...new Set(sent.filter((p) => had.includes(p.url) || (p.added && isStoredPhoto(p.url))).map((p) => p.url))];
   }
+  const dropped = had.filter((u) => !photos.includes(u));
+  // A photo uploaded before the shop tidied them: saving the product is enough to have it made smaller
+  // (and, for a PNG without a see-through background, shown edge to edge).
+  const [image = null, ...images] = await Promise.all(photos.map(tidyStoredPhoto));
 
   const colours = readColors(formData.get("colors"));
   const values = {
@@ -227,6 +243,7 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
     // A colour priced like the product has no price of its own.
     colorPrices: colours.map((c) => (c.price && c.price !== d.price ? c.price : null)),
     image,
+    images,
     isNew: formData.get("isNew") === "on",
     isFeatured: formData.get("isFeatured") === "on",
     active: formData.get("active") === "on",
@@ -241,6 +258,8 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
     if (values.active && formData.get("fbShare") === "on") await queueFbShare(created.id, null, true);
   }
 
+  await Promise.all(dropped.map(removeImage));
+
   const returnUrl = String(formData.get("returnUrl") ?? "");
   updateTag(CATALOG_TAG);
   redirect(returnUrl && returnUrl.startsWith("/") ? returnUrl : "/admin/produkti");
@@ -249,8 +268,8 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
 export async function deleteProduct(id: number) {
   await assertAdmin();
   await db.update(chatMessages).set({ productId: null }).where(eq(chatMessages.productId, id));
-  const [row] = await db.delete(products).where(eq(products.id, id)).returning({ image: products.image });
-  await removeImage(row?.image ?? null);
+  const [row] = await db.delete(products).where(eq(products.id, id)).returning({ image: products.image, images: products.images });
+  if (row) await Promise.all([row.image, ...row.images].map(removeImage));
   updateTag(CATALOG_TAG);
   refresh();
 }
@@ -263,8 +282,8 @@ export async function deleteProducts(_prev: BulkDeleteState, formData: FormData)
   const ids = [...new Set(formData.getAll("ids").map(Number))].filter((n) => Number.isInteger(n) && n > 0).slice(0, 200);
   if (ids.length === 0) return { error: "Не са избрани продукти." };
   await db.update(chatMessages).set({ productId: null }).where(inArray(chatMessages.productId, ids));
-  const rows = await db.delete(products).where(inArray(products.id, ids)).returning({ image: products.image });
-  await Promise.all(rows.map((r) => removeImage(r.image ?? null)));
+  const rows = await db.delete(products).where(inArray(products.id, ids)).returning({ image: products.image, images: products.images });
+  await Promise.all(rows.flatMap((r) => [r.image, ...r.images]).map(removeImage));
   updateTag(CATALOG_TAG);
   refresh();
   return { ok: true, deleted: rows.length };

@@ -13,7 +13,7 @@ import { Description } from "@/components/product/Description";
 import { ProductVisual } from "@/components/product/PackShot";
 import { Badges, PhotoFoot, ProductCard, ProductStamp } from "@/components/product/ProductCard";
 import { ProductBuy } from "@/components/product/ProductBuy";
-import { ProductZoom } from "@/components/product/ProductZoom";
+import { ProductGallery } from "@/components/product/ProductGallery";
 import { RecentlyViewed } from "@/components/product/Recent";
 import { ShareButton } from "@/components/ShareButton";
 import { Reviews } from "@/components/product/Reviews";
@@ -66,7 +66,7 @@ async function Content({ params }: Pick<Props, "params">) {
     notFound();
   }
   const { product, category, parent, related } = data;
-  const { description, ...cardData } = product;
+  const { description, images, ...cardData } = product;
   const root = parent ?? category;
   const state = deliveryState(product);
   const free = freeDeliveriesOf(product);
@@ -108,7 +108,7 @@ async function Content({ params }: Pick<Props, "params">) {
       url,
       sku: product.sku,
       mpn: product.sku,
-      image: [productImageUrl(product)],
+      image: [productImageUrl(product), ...images.map(absoluteUrl)],
       description: description || productDescription(product, category?.name),
       category: [parent?.name, category?.name].filter(Boolean).join(" > ") || undefined,
       brand: { "@type": "Brand", name: product.brand ?? site.name },
@@ -126,7 +126,9 @@ async function Content({ params }: Pick<Props, "params">) {
     ]),
   ];
 
-  const isFull = Boolean(product.image && /\.(jpe?g|webp)$/i.test(product.image));
+  // The main photo (or the drawn pack, when there is none) and then the rest.
+  const photos = [product.image, ...images];
+  const isFullPhoto = (src: string | null) => Boolean(src && /\.(jpe?g|webp)$/i.test(src));
 
   return (
     <div className="space-y-2.5 lg:space-y-20">
@@ -145,29 +147,38 @@ async function Content({ params }: Pick<Props, "params">) {
           )}
         </div>
         <div className="mt-3 lg:mt-6 lg:grid lg:grid-cols-2 lg:gap-10">
-          <div
-            className="relative isolate -mx-4 grid aspect-square place-items-center overflow-hidden sm:-mx-6 lg:sticky lg:top-44 lg:mx-0 lg:aspect-[1/0.95] lg:rounded-tile"
-            style={{ background: isFull ? "#efefed" : `color-mix(in srgb, ${product.color} 4%, #efefed)` }}
+          <ProductGallery
+            label={product.name}
+            slides={photos.map((image, i) => {
+              const photo = { ...product, image, name: i === 0 ? product.name : `${product.name} – снимка ${i + 1}` };
+              const full = isFullPhoto(image);
+              return {
+                key: image ?? "pack",
+                background: full ? "#efefed" : `color-mix(in srgb, ${product.color} 4%, #efefed)`,
+                photo: (
+                  <ProductVisual
+                    product={photo}
+                    size={640}
+                    priority={i === 0}
+                    className={
+                      full
+                        ? "h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+                        : "h-[82%] w-[82%] animate-rise drop-shadow-[0_24px_24px_rgb(20_38_28/0.18)]"
+                    }
+                  />
+                ),
+                thumb: <ProductVisual product={photo} size={96} className={full ? "h-full w-full" : "h-[86%] w-[86%]"} />,
+                zoomed: <ProductVisual product={photo} size={1200} className="h-full w-full object-contain rounded-2xl" />,
+              };
+            })}
           >
-            <ProductZoom label={product.name} zoomed={<ProductVisual product={product} size={1200} className="h-full w-full object-contain rounded-2xl" />}>
-              <ProductVisual
-                product={product}
-                size={640}
-                priority
-                className={
-                  isFull
-                    ? "h-full w-full object-cover transition-transform duration-500 hover:scale-105"
-                    : "h-[82%] w-[82%] animate-rise drop-shadow-[0_24px_24px_rgb(20_38_28/0.18)]"
-                }
-              />
-            </ProductZoom>
             <div className="absolute left-3 top-3 origin-top-left lg:left-5 lg:top-5 lg:scale-110">
               <Badges product={cardData} />
             </div>
             <PhotoFoot product={product} large>
               <ProductStamp className="bottom-3 right-3 h-6 px-1.5 py-1 sm:bottom-4 sm:right-4 sm:h-7" />
             </PhotoFoot>
-          </div>
+          </ProductGallery>
 
           <div className="space-y-2.5 lg:space-y-5">
             <div className="sheet">
