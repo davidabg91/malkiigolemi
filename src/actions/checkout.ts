@@ -15,7 +15,7 @@ import { orderNumber } from "@/lib/orders";
 import { getLoyaltySettings, pointsBalance, redeemable, syncOrderPoints } from "@/lib/loyalty";
 import { freeDeliveryColumns, pricedColumns } from "@/lib/pricing";
 import { freeOffers } from "@/lib/free-delivery";
-import { choiceWord, matchColor } from "@/lib/product-colors";
+import { choiceWord, matchColor, MAX_COLOR_LENGTH } from "@/lib/product-colors";
 import { deliveryNote } from "@/lib/availability";
 import { getAvailableCities, savedOffice } from "@/lib/courier-offices";
 import { sellable } from "@/lib/queries";
@@ -45,7 +45,7 @@ const input = z.object({
   /** The delivery price the customer was looking at, in cents: the order is not taken at another price unseen. */
   shippingShown: z.number().int().min(0).max(100000).optional(),
   items: z
-    .array(z.object({ id: z.number().int().positive(), qty: z.number().int().min(1).max(99), color: z.string().trim().max(40).nullish() }))
+    .array(z.object({ id: z.number().int().positive(), qty: z.number().int().min(1).max(99), color: z.string().trim().max(MAX_COLOR_LENGTH).nullish() }))
     .min(1, "Количката е празна.")
     .max(100),
 }).superRefine((d, ctx) => {

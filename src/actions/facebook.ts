@@ -42,7 +42,7 @@ import { orderNumber } from "@/lib/orders";
 import { freeDeliveryColumns, pricedColumns } from "@/lib/pricing";
 import { freeOffers } from "@/lib/free-delivery";
 import { DELIVERY_METHODS, shippingFor, STORE } from "@/lib/site";
-import { matchColor } from "@/lib/product-colors";
+import { matchColor, MAX_COLOR_LENGTH } from "@/lib/product-colors";
 import { parseSkipWords, parseVariantLines } from "@/lib/fb-parse";
 import { deliveryNote } from "@/lib/availability";
 
@@ -55,7 +55,7 @@ const orderSchema = z
     email: z.union([z.literal(""), z.string().trim().toLowerCase().pipe(z.email("Невалиден имейл."))]),
     qty: z.coerce.number().int().min(1, "Поне 1 бр.").max(99),
     /** For a product sold in several colours: which one. */
-    color: z.string().trim().max(40).optional(),
+    color: z.string().trim().max(MAX_COLOR_LENGTH).optional(),
     delivery: z.enum(DELIVERY_METHODS.map((m) => m.id) as [string, ...string[]]),
     courier: z.string().trim().optional(),
     officeCode: z.string().trim().max(40).optional(),

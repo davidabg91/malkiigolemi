@@ -7,7 +7,7 @@ import { choiceTitle, choiceWord, colorChoices, ownColorPrice, priceRange } from
 import type { ProductCardData } from "@/lib/queries";
 import { useCart } from "@/lib/store";
 import { WishlistButton } from "./AddToCart";
-import { ColorDot } from "./ColorTag";
+import { ChoiceMark } from "./ColorTag";
 
 /**
  * Buying on a product's page: the panel with the price, the colour or size and the quantity, then the heart and the
@@ -131,7 +131,7 @@ export function ProductBuy({ product, delivery }: { product: ProductCardData; de
               {colors.map((c) => (
                 <label
                   key={c.name}
-                  className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-paper px-4 py-1.5 text-sm font-medium transition hover:border-forest has-[:checked]:border-forest has-[:checked]:bg-forest has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-forest has-[:focus-visible]:ring-offset-2"
+                  className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-3xl border border-line bg-paper px-4 py-1.5 has-[img]:py-1 has-[img]:pl-2 text-sm font-medium transition hover:border-forest has-[:checked]:border-forest has-[:checked]:bg-forest has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-forest has-[:focus-visible]:ring-offset-2"
                 >
                   <input
                     type="radio"
@@ -144,7 +144,7 @@ export function ProductBuy({ product, delivery }: { product: ProductCardData; de
                     }}
                     className="sr-only"
                   />
-                  <ColorDot name={c.name} of={product.colors} className="h-4 w-4" />
+                  <ChoiceMark name={c.name} of={product.colors} className="h-4 w-4" plate="h-10 w-10" />
                   <span>{c.name}</span>
                   {priced && (
                     <span className="whitespace-nowrap text-xs font-semibold tabular-nums opacity-80">{formatPrice(ownColorPrice(product, c.name)?.price ?? product.price)}</span>

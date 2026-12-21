@@ -1,3 +1,4 @@
+import { spacedWords } from "./flavours";
 import { isSizeName, swatchOf } from "./product-colors";
 
 /**
@@ -87,8 +88,6 @@ const PALETTE = [
 const MANY = "conic-gradient(#e4572e, #f5cf2e, #3d9a50, #2f6fde, #8a4fc7, #e4572e)";
 const MANY_WORDS = [" шарен", " многоцвет", " микс", " асорти"];
 
-const spaced = (name: string) => ` ${name.toLocaleLowerCase("bg").replace(/[^\p{L}\p{N}]+/gu, " ").trim()}`;
-
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const distance = (a: string, b: string) => {
   const [x, y] = [channels(a), channels(b)];
@@ -101,7 +100,7 @@ const ALIKE = { word: 75, other: 110 };
 
 /** The colour of the first ingredient named, unless another choice has it: then the next one ("Пиле", "Пиле и ориз"). */
 function knownPaint(name: string, taken: string[]) {
-  const text = spaced(name);
+  const text = spacedWords(name);
   return WORDS.map(([word, hex]) => ({ hex, at: text.indexOf(` ${word}`) }))
     .filter((w) => w.at >= 0)
     .sort((a, b) => a.at - b.at)
@@ -113,7 +112,7 @@ function knownPaint(name: string, taken: string[]) {
 /** A colour from the palette; the same name starts from the same place in it everywhere. */
 function otherPaint(name: string, taken: string[]) {
   let hash = 0;
-  for (const c of spaced(name)) hash = (hash * 31 + c.codePointAt(0)!) >>> 0;
+  for (const c of spacedWords(name)) hash = (hash * 31 + c.codePointAt(0)!) >>> 0;
   const own = PALETTE.map((_, i) => PALETTE[(hash + i) % PALETTE.length]);
   const gap = (hex: string) => Math.min(...taken.map((t) => distance(t, hex)));
   return own.find((hex) => gap(hex) >= ALIKE.other) ?? own.reduce((best, hex) => (gap(hex) > gap(best) ? hex : best));
@@ -131,7 +130,7 @@ export function variantPaints(names: readonly string[]): Map<string, string> {
   const left = () => names.filter((n) => !paints.has(n) && !isSizeName(n));
   // The surest first, so that the made-up colours keep away from all of them: ready-made colours, known words, the rest.
   for (const name of names) give(name, swatchOf(name));
-  const mixed = left().find((n) => MANY_WORDS.some((w) => spaced(n).startsWith(w)));
+  const mixed = left().find((n) => MANY_WORDS.some((w) => spacedWords(n).startsWith(w)));
   if (mixed) paints.set(mixed, MANY);
   for (const name of left()) give(name, knownPaint(name, taken));
   for (const name of left()) give(name, otherPaint(name, taken));

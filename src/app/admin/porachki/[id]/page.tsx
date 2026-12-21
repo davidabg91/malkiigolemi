@@ -32,7 +32,7 @@ import { isAwaitingPayment, PAY_DEADLINE_HOURS, shownStatus, stripePaymentUrl } 
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice, formatTimestamp } from "@/lib/format";
 import { DELIVERY_METHODS, orderStatusLabel, site } from "@/lib/site";
-import { ColorDot } from "@/components/product/ColorTag";
+import { ChoiceMark } from "@/components/product/ColorTag";
 import { choiceTitle, lineName } from "@/lib/product-colors";
 import { ZoomPicture } from "@/components/admin/ZoomPicture";
 import { fbGoStamp } from "@/lib/fb-live";
@@ -263,7 +263,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                             {i.color && (
                               <p className="mt-1">
                                 <span className="inline-flex items-center gap-1.5 rounded-full bg-lime px-2.5 py-1 text-xs font-semibold">
-                                  <ColorDot name={i.color} />
+                                  <ChoiceMark name={i.color} />
                                   {choiceTitle([i.color])}: {i.color}
                                 </span>
                               </p>
