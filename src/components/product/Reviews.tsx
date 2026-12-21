@@ -36,7 +36,7 @@ export async function Reviews({ productId, slug }: { productId: number; slug: st
           ) : (
             <>
               Купил си го?{" "}
-              <Link href={`/vhod?next=/produkt/${slug}%23otzivi`} className="font-semibold text-forest hover:underline">
+              <Link href={`/vhod?next=/produkt/${slug}%23otzivi`} rel="nofollow" className="font-semibold text-forest hover:underline">
                 Влез
               </Link>
               , за да го оцениш.
@@ -83,7 +83,7 @@ export async function Reviews({ productId, slug }: { productId: number; slug: st
             {!session ? (
               <p className="text-sm text-ink-soft">
                 Купил си го?{" "}
-                <Link href={`/vhod?next=/produkt/${slug}%23otzivi`} className="font-semibold text-forest hover:underline">
+                <Link href={`/vhod?next=/produkt/${slug}%23otzivi`} rel="nofollow" className="font-semibold text-forest hover:underline">
                   Влез в профила си
                 </Link>
                 , за да го оцениш.

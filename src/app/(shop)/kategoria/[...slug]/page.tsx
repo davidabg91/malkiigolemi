@@ -12,7 +12,13 @@ type Props = PageProps<"/kategoria/[...slug]">;
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const path = await getCategoryPath(slug);
-  if (!path) return { title: "Категорията не е намерена", robots: { index: false } };
+  if (!path) {
+    // A renamed category sends its visitors on (below). A noindex beside that would tell Google to drop the page
+    // instead of following it to the new address.
+    const moved = await getRenamedCategoryPath(slug);
+    if (moved) return { alternates: { canonical: moved } };
+    return { title: "Категорията не е намерена", robots: { index: false } };
+  }
   const current = path.sub ?? path.root;
   const canonical = path.sub ? `/kategoria/${path.root.slug}/${path.sub.slug}` : `/kategoria/${path.root.slug}`;
   const name = path.sub ? `${path.sub.name} — ${path.root.name}` : path.root.name;
