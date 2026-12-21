@@ -389,7 +389,7 @@ export async function getProduct(slug: string) {
   cacheTag(CATALOG_TAG);
 
   const [row] = await db
-    .select({ ...card, brandSlug: brands.slug, description: products.description, categoryId: products.categoryId, active: products.active })
+    .select({ ...card, brandSlug: brands.slug, images: products.images, description: products.description, categoryId: products.categoryId, active: products.active })
     .from(products)
     .leftJoin(brands, eq(products.brandId, brands.id))
     .where(eq(products.slug, slug))

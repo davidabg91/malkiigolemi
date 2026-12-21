@@ -1,23 +1,23 @@
 "use client";
 
-import { ImagePlus, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { startTransition, useActionState, useId, useState, type ReactNode } from "react";
-import { saveProduct, type AdminFormState } from "@/actions/admin";
+import { saveProduct, uploadProductPhoto, type AdminFormState } from "@/actions/admin";
 import { PackShot } from "@/components/product/PackShot";
 import { btn } from "@/components/ui";
 import { DeliveryPill } from "@/components/product/DeliveryPill";
 import { CategoryPicker } from "./CategoryPicker";
 import { ColorOptions } from "./ColorOptions";
+import { ProductPhotos, type FormPhoto } from "./ProductPhotos";
 import type { Brand, Product } from "@/db/schema";
 import { FreeDeliveryBanner } from "@/components/product/FreeDelivery";
 import { AVAILABILITY_OPTIONS, availabilityOf, type Availability } from "@/lib/availability";
 import { COURIERS, type CourierId } from "@/lib/couriers";
 import { FREE_DELIVERY_COURIERS, freeDeliveriesOf, freeDeliveryCourier, freeDeliveryCouriers, freeDeliveryNames, freeDeliveryWhere } from "@/lib/free-delivery";
 import { useFreshForm, type FreshForm } from "@/lib/fresh-form";
-import { MAX_IMAGE_MB, PACKS } from "@/lib/listing";
+import { PACKS } from "@/lib/listing";
 import { colorChoices, DELIVERY_TIME_PRESETS, MAX_DELIVERY_TIME_LENGTH } from "@/lib/product-colors";
-import { megabytes, replaceChosenFile, shrinkImage, UPLOAD_LIMIT } from "@/lib/shrink-image";
 import { ORIGIN_LABELS } from "@/lib/site";
 
 type CategoryOption = { id: number; name: string; children: { id: number; name: string }[] };
@@ -56,7 +56,32 @@ export function ProductForm({ version, ...props }: Props & { version: string }) 
 function ProductFields({ product, brands, categories, couriers, returnUrl, shareDefault = false, fresh }: Props & { fresh: FreshForm }) {
   // Per-form id prefix: the new and edit pages can both stay mounted (hidden) after navigating.
   const uid = useId();
+  const [savedPhotos] = useState<FormPhoto[]>(() => [product?.image, ...(product?.images ?? [])].filter((u) => u != null).map((url) => ({ key: url, src: url, url })));
+  const [photos, setPhotos] = useState(savedPhotos);
+  /** Sends the new photos one by one (a request has room for one) and puts all their addresses in the form; gives back what went wrong. */
+  const sendPhotos = async (formData: FormData) => {
+    // Untouched: the server keeps what it has, even if another device changed it meanwhile.
+    if (photos.length === savedPhotos.length && photos.every((p, i) => p.key === savedPhotos[i].key)) return null;
+    const sent = [...photos];
+    for (const [i, photo] of sent.entries()) {
+      if (photo.url || !photo.file) continue;
+      const body = new FormData();
+      body.set("photo", photo.file);
+      const answer = await uploadProductPhoto(body).catch(() => ({ error: "Връзката прекъсна. Опитай пак." }));
+      if ("error" in answer) return `Снимка ${i + 1} не се качи. ${answer.error}`;
+      // Remembered, so that saving again after a mistake elsewhere in the form does not send it twice.
+      sent[i] = { ...photo, url: answer.url, added: true };
+      setPhotos([...sent]);
+    }
+    formData.set("photos", JSON.stringify(sent.map((p) => ({ url: p.url, added: Boolean(p.added) }))));
+    return null;
+  };
   const [state, action, pending] = useActionState(async (prev: AdminFormState, formData: FormData) => {
+    const failed = await sendPhotos(formData);
+    if (failed) {
+      fresh.done(false);
+      return { error: failed };
+    }
     const next = await saveProduct(product?.id ?? null, prev, formData);
     // An answer means the product was not saved (a save leads to another page): keep what was typed.
     if (next?.error) fresh.done(false);
@@ -78,8 +103,6 @@ function ProductFields({ product, brands, categories, couriers, returnUrl, share
   const freeCouriers = FREE_DELIVERY_COURIERS.filter((c) => couriers.includes(c) || freeChosen.includes(c));
   const freeOff = free.filter((f) => !couriers.includes(f.courier));
   const toggleFree = (c: CourierId, on: boolean) => setFreeChosen((list) => (on ? [...list, c] : list.filter((x) => x !== c)));
-  const [imageError, setImageError] = useState("");
-  const [imageNote, setImageNote] = useState("");
   const [shrinking, setShrinking] = useState(false);
   const errors = state?.fieldErrors ?? {};
   const previewLabel = newBrand || brands.find((b) => String(b.id) === brandId)?.name || "Марка";
@@ -327,66 +350,15 @@ function ProductFields({ product, brands, categories, couriers, returnUrl, share
         <fieldset className="rounded-card bg-paper p-5 shadow-soft">
           <legend className="float-left mb-4 font-display text-lg font-semibold">Визия</legend>
           <div className="clear-both grid place-items-center rounded-2xl p-4" style={{ background: `color-mix(in srgb, ${color} 12%, #f1e4dc)` }}>
-            {product?.image ? (
+            {photos[0] ? (
               // eslint-disable-next-line @next/next/no-img-element -- admin uploads are served as-is
-              <img src={product.image} alt="" className="h-44 w-44 object-contain" />
+              <img src={photos[0].src} alt="" className="h-44 w-44 object-contain" />
             ) : (
               <PackShot pack={pack} color={color} label={previewLabel} className="h-44 w-40" />
             )}
           </div>
           <div className="mt-4 space-y-4">
-            <div>
-              <label htmlFor={`${uid}-image`} className="mb-1.5 flex items-center gap-2 text-sm font-medium">
-                <ImagePlus className="h-4 w-4" aria-hidden />
-                Снимка на продукта
-              </label>
-              <input
-                id={`${uid}-image`}
-                name="image"
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif"
-                onChange={async (e) => {
-                  // A large photo is made smaller here, before it is sent: the request has room for about 4 MB.
-                  const field = e.currentTarget;
-                  const file = field.files?.[0];
-                  setImageError("");
-                  setImageNote("");
-                  if (!file) return;
-                  setShrinking(true);
-                  const result = await shrinkImage(file);
-                  setShrinking(false);
-                  // Another photo was chosen meanwhile: that one is being handled by its own call.
-                  if (field.files?.[0] !== file) return;
-                  if (!result.ok || (result.shrunk && !replaceChosenFile(field, result.file) && file.size > UPLOAD_LIMIT)) {
-                    field.value = "";
-                    setImageError(result.ok ? "Снимката е твърде голяма за този браузър. Опитай с по-малка (до 3,5 MB)." : result.error);
-                    return;
-                  }
-                  if (result.shrunk && field.files?.[0] !== file) {
-                    setImageNote(`Снимката е намалена от ${megabytes(file.size)} на ${megabytes(result.file.size)}, без видима разлика в качеството.`);
-                  }
-                }}
-                className="block w-full text-sm text-ink-soft file:mr-3 file:h-10 file:cursor-pointer file:rounded-full file:border-0 file:bg-sand file:px-4 file:text-sm file:font-semibold file:text-ink hover:file:bg-lime"
-                aria-describedby={`${uid}-image-hint`}
-              />
-              <p id={`${uid}-image-hint`} className="mt-1.5 text-xs text-ink-soft">
-                JPG, PNG, WebP или AVIF до {MAX_IMAGE_MB} MB. Сайтът сам я намалява, за да не заема място. Без снимка се показва илюстрацията.
-              </p>
-              {shrinking && (
-                <p role="status" className="mt-1.5 flex items-center gap-2 text-sm text-ink-soft">
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                  Снимката се обработва…
-                </p>
-              )}
-              {imageNote && !shrinking && <p role="status" className="mt-1.5 text-sm font-medium text-forest">{imageNote}</p>}
-              {(imageError || errors.image) && <p role="alert" className="mt-1.5 text-sm font-medium text-tomato">{imageError || errors.image}</p>}
-              {product?.image && (
-                <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm">
-                  <input type="checkbox" name="removeImage" className="h-4 w-4 accent-[#2e2320]" />
-                  Премахни текущата снимка
-                </label>
-              )}
-            </div>
+            <ProductPhotos photos={photos} onChange={setPhotos} onBusy={setShrinking} disabled={pending} />
             <div className="grid grid-cols-[1fr_auto] gap-3">
               <div>
                 <label htmlFor={`${uid}-pack`} className="mb-1.5 block text-sm font-medium">

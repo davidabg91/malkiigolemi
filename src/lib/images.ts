@@ -174,6 +174,9 @@ export async function productThumbJpeg(src: string): Promise<Buffer | null> {
   }
 }
 
+/** Whether an address is one `saveImage` gives, rather than something typed in or sent by hand. */
+export const isStoredPhoto = (url: string) => LOCAL_URL.test(url) || BLOB_URL.test(url);
+
 /** Deletes a photo previously returned by saveImage. Anything else (external URLs, typos) is left alone. */
 export async function removeImage(url: string | null) {
   if (!url) return;

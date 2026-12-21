@@ -18,6 +18,9 @@ export const MAX_IMAGE_MB = 10;
 /** The largest photo the server takes: what fits in one request next to the rest of the form. */
 export const MAX_UPLOAD_MB = 4;
 
+/** How many photos a product can have, the main one included. */
+export const MAX_PHOTOS = 10;
+
 export const PACKS = {
   bag: "Плик / пакет",
   bottle: "Бутилка",

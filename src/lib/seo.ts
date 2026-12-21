@@ -208,6 +208,7 @@ export async function getSeoCatalog() {
       description: products.description,
       unit: products.unit,
       image: products.image,
+      images: products.images,
       origin: products.origin,
       availability: products.availability,
       deliveryTime: products.deliveryTime,
