@@ -241,8 +241,11 @@ export async function getSeoListings() {
     .select({ id: categories.id, slug: categories.slug, parentId: categories.parentId })
     .from(categories)
     .where(eq(categories.active, true));
+  // Only categories with something in them: Google counts an empty page against the shop.
+  const filled = new Set((await db.selectDistinct({ id: products.categoryId }).from(products).where(sellable)).map((p) => p.id));
   const roots = new Map(cats.filter((c) => c.parentId === null).map((c) => [c.id, c.slug]));
   const categoryPaths = cats.flatMap((c) => {
+    if (!filled.has(c.id) && !cats.some((sub) => sub.parentId === c.id && filled.has(sub.id))) return [];
     if (c.parentId === null) return [`/kategoria/${c.slug}`];
     const root = roots.get(c.parentId);
     return root ? [`/kategoria/${root}/${c.slug}`] : [];
