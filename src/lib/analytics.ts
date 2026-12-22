@@ -238,6 +238,14 @@ export async function getVisitStats(periodId: VisitPeriodId) {
     : [];
   const soldOf = new Map(sold.map((s) => [s.id, Number(s.qty)]));
 
+  // How much goes into one order from the site (not the ones gathered from the Facebook group): whether the products
+  // offered in the cart and under a product make people take more.
+  const [basket] = await db
+    .select({ orders: sql<number>`count(distinct ${orders.id})`, units: sql<number>`coalesce(sum(${orderItems.qty}), 0)` })
+    .from(orderItems)
+    .innerJoin(orders, eq(orders.id, orderItems.orderId))
+    .where(and(eq(orders.source, "site"), gte(orders.createdAt, new Date(Date.now() - period.days * 86_400_000)), sql`${orders.status} != 'cancelled'`));
+
   const dayMap = new Map(byDay.map((d) => [d.day, d]));
   const series = days.map((key) => ({ key, label: dayLabel(key), visitors: Number(dayMap.get(key)?.visitors ?? 0), views: Number(dayMap.get(key)?.views ?? 0) }));
   const hourMap = new Map(byHour.map((h) => [h.hour, Number(h.n)]));
@@ -287,6 +295,8 @@ export async function getVisitStats(periodId: VisitPeriodId) {
       /** Share of visits that left within 10 seconds. */
       bounce: Number(timeRow?.visits) ? Number(timeRow.short) / Number(timeRow.visits) : 0,
       orderValue: Number(orderTotals[0]?.value ?? 0),
+      /** Products (pieces) in an order from the site, on average; 0 without orders. */
+      perOrder: Number(basket?.orders) ? Number(basket.units) / Number(basket.orders) : 0,
     },
     series,
     hours,

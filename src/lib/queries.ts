@@ -386,6 +386,9 @@ export async function listProducts(scope: ListingScope, f: ListingFilters) {
   };
 }
 
+/** How many products the row on a product's page holds. */
+export const RELATED = 10;
+
 export async function getProduct(slug: string) {
   "use cache";
   await catalogCacheLife();
@@ -407,7 +410,7 @@ export async function getProduct(slug: string) {
   const related = await cards()
     .where(and(sellable, eq(products.categoryId, row.categoryId), sql`${products.id} != ${row.id}`))
     .orderBy(...shopOrder)
-    .limit(10);
+    .limit(RELATED);
 
   return { product: row, category: category ?? null, parent: parent ?? null, related };
 }
