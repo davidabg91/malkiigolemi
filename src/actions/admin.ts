@@ -12,7 +12,9 @@ import { isStoredPhoto, removeImage, saveImage, tidyStoredPhoto } from "@/lib/im
 import { queueFbShare } from "@/lib/fb-share";
 import { MAX_PHOTOS, PACKS } from "@/lib/listing";
 import { CATALOG_TAG } from "@/lib/queries";
-import { ORIGIN_LABELS, TONES } from "@/lib/site";
+import { MAX_ORIGIN_LENGTH, toOrigin } from "@/lib/countries";
+import { TONES } from "@/lib/site";
+import { nameKey } from "@/lib/suggest";
 import { searchTextOf, slugify } from "@/lib/slug";
 import { CATEGORY_ICON_NAMES } from "@/lib/icons";
 import { isTileImage, TILE_AUTO, TILE_PRESETS } from "@/lib/tile-art";
@@ -80,7 +82,8 @@ const productSchema = z.object({
   oldPrice: money,
   bulkMinQty: optionalInt,
   bulkPrice: money,
-  origin: z.string().refine((v) => v === "" || v in ORIGIN_LABELS, "Невалиден произход."),
+  // A country from the list, or whatever the admin wrote (see lib/countries.ts).
+  origin: z.string().trim().max(MAX_ORIGIN_LENGTH, `Най-много ${MAX_ORIGIN_LENGTH} знака.`).transform(toOrigin),
   pack: z.string().refine((v) => v in PACKS, "Невалидна опаковка."),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Невалиден цвят."),
   deliveryTime: z.string().trim().max(MAX_DELIVERY_TIME_LENGTH, "Най-много 60 знака."),
@@ -196,7 +199,9 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
   let brandName: string | null = null;
   if (d.newBrand) {
     const slug = slugify(d.newBrand) || `brand-${Date.now()}`;
-    const [existing] = await db.select().from(brands).where(eq(brands.slug, slug)).limit(1);
+    // Added meanwhile, or typed in other letters („LAVAZZA“): the same brand. Its address may differ from its name.
+    const all = await db.select().from(brands);
+    const existing = all.find((b) => nameKey(b.name) === nameKey(d.newBrand)) ?? all.find((b) => b.slug === slug);
     const brand = existing ?? (await db.insert(brands).values({ slug, name: d.newBrand, country: d.origin || null }).returning())[0];
     brandId = brand.id;
     brandName = brand.name;

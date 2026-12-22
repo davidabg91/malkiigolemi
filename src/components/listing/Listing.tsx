@@ -30,7 +30,8 @@ export function parseFilters(sp: SearchParams): Current & { page: number } {
   return {
     categories: list(sp.cat),
     brands: list(sp.brand),
-    origins: list(sp.origin).map((o) => o.toUpperCase()),
+    // A country is its two-letter code; an origin outside the list is the text itself.
+    origins: list(sp.origin).map((o) => (/^[a-z]{2}$/i.test(o) ? o.toUpperCase() : o)),
     min: euros(sp.min),
     max: euros(sp.max),
     only: list(sp.only).filter((k) => k === "promo" || k === "new"),

@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { ArrowLeft, ExternalLink, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -17,12 +17,13 @@ import { ProductForm } from "./ProductForm";
 /** Shared by the "new" and "edit" admin pages. */
 export async function ProductEditor({ id, returnUrl }: { id?: number; returnUrl?: string }) {
   await requireAdmin();
-  const [allCategories, allBrands, product, activeCouriers, share] = await Promise.all([
+  const [allCategories, allBrands, product, activeCouriers, share, origins] = await Promise.all([
     db.select().from(categories).orderBy(asc(categories.sort), asc(categories.id)),
     db.select().from(brands).orderBy(asc(brands.name)),
     id ? db.select().from(products).where(eq(products.id, id)).limit(1) : Promise.resolve([]),
     getActiveCouriersConfig(),
     getFbShareSettings(),
+    db.select({ origin: products.origin }).from(products).where(isNotNull(products.origin)).groupBy(products.origin).orderBy(desc(sql`count(*)`)).limit(8),
   ]);
   if (id && !product[0]) notFound();
 
@@ -76,6 +77,7 @@ export async function ProductEditor({ id, returnUrl }: { id?: number; returnUrl?
         product={product[0]}
         brands={allBrands}
         categories={tree}
+        origins={origins.flatMap((o) => o.origin ?? [])}
         // The couriers switched on in Админ → Куриери: a product can ship free with one of them.
         couriers={FREE_DELIVERY_COURIERS.filter((c) => activeCouriers[c])}
         returnUrl={returnUrl}

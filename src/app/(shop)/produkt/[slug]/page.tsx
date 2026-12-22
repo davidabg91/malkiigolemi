@@ -26,7 +26,8 @@ import { getProduct } from "@/lib/queries";
 import { descriptionParts, isLongText } from "@/lib/rich-text";
 import { withoutPriceLines } from "@/lib/search-text";
 import { absoluteUrl, breadcrumbJsonLd, cleanDescription, jsonLdHtml, lowestPrice, organizationId, productDescription, productImageUrl, productPageTitle, productTitle, realColors, returnPolicy, schemaAvailability, shareCardUrl, shippingDetails } from "@/lib/seo";
-import { FREE_SHIPPING_SHORT, ORIGIN_LABELS, site, WITHDRAWAL_DAYS } from "@/lib/site";
+import { originLabel } from "@/lib/countries";
+import { FREE_SHIPPING_SHORT, site, WITHDRAWAL_DAYS } from "@/lib/site";
 
 type Props = PageProps<"/produkt/[slug]">;
 
@@ -85,7 +86,7 @@ async function Content({ params }: Pick<Props, "params">) {
   const unit = /^1\s*бр\.?$/i.test(product.unit.trim()) ? "" : product.unit;
   const specs = [
     ["Марка", product.brand],
-    ["Произход", product.origin ? (ORIGIN_LABELS[product.origin] ?? product.origin) : null],
+    ["Произход", product.origin ? originLabel(product.origin) : null],
     ["Разфасовка", unit],
     ["Артикулен №", product.sku],
   ].filter(([, v]) => v);
@@ -116,7 +117,7 @@ async function Content({ params }: Pick<Props, "params">) {
       description: cleanDescription(description) || productDescription(product, category?.name),
       category: [parent?.name, category?.name].filter(Boolean).join(" > ") || undefined,
       brand: product.brand ? { "@type": "Brand", name: product.brand } : undefined,
-      countryOfOrigin: product.origin && ORIGIN_LABELS[product.origin] ? ORIGIN_LABELS[product.origin] : undefined,
+      countryOfOrigin: product.origin ? originLabel(product.origin) : undefined,
       color: colors.length ? colors.join(", ") : undefined,
       offers: offer,
       aggregateRating: product.reviewCount

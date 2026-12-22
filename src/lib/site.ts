@@ -144,16 +144,14 @@ export const ORIGIN_FLAGS: Record<string, { stripes: string[]; vertical?: boolea
   GR: { stripes: ["#1F6FB5", "#FFFFFF", "#1F6FB5", "#FFFFFF", "#1F6FB5"] },
   BG: { stripes: ["#FFFFFF", "#00966E", "#D62612"] },
   DE: { stripes: ["#111111", "#DD0000", "#FFCE00"] },
+  RO: { stripes: ["#002B7F", "#FCD116", "#CE1126"], vertical: true },
+  BE: { stripes: ["#111111", "#FDDA24", "#EF3340"], vertical: true },
+  IE: { stripes: ["#169B62", "#FFFFFF", "#FF883E"], vertical: true },
+  PL: { stripes: ["#FFFFFF", "#DC143C"] },
+  NL: { stripes: ["#AE1C28", "#FFFFFF", "#21468B"] },
+  AT: { stripes: ["#C8102E", "#FFFFFF", "#C8102E"] },
+  HU: { stripes: ["#CE2939", "#FFFFFF", "#477050"] },
   ES: { stripes: ["#AA151B", "#F1BF00", "#F1BF00", "#AA151B"] },
-};
-
-export const ORIGIN_LABELS: Record<string, string> = {
-  IT: "Италия",
-  GR: "Гърция",
-  BG: "България",
-  DE: "Германия",
-  ES: "Испания",
-  FR: "Франция",
 };
 
 /** Background / ink pairs for category tiles and pack illustrations. */

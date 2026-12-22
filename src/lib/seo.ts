@@ -10,7 +10,8 @@ import { catalogCacheLife, freeDeliveryColumns, pricedColumns } from "./pricing"
 import { choiceWord, ownColorPrice, priceRange } from "./product-colors";
 import { CATALOG_TAG, sellable } from "./queries";
 import { deliveryDays, descriptionLine, extraUnit, plainText, shortTitle, tidyName, withoutPriceLines } from "./search-text";
-import { COMPANY, ORIGIN_LABELS, shippingFor, site, STORE, WITHDRAWAL_DAYS } from "./site";
+import { originLabel } from "./countries";
+import { COMPANY, shippingFor, site, STORE, WITHDRAWAL_DAYS } from "./site";
 
 /**
  * What search engines and Google Shopping read about the shop: absolute addresses, the whole catalogue in
@@ -86,7 +87,7 @@ export function productDescription(
   const facts = [
     own.includes(productTitle(p)) ? null : productTitle(p),
     categoryName ? `от категория ${categoryName}` : null,
-    p.origin && ORIGIN_LABELS[p.origin] ? `произход ${ORIGIN_LABELS[p.origin]}` : null,
+    p.origin ? `произход ${originLabel(p.origin)}` : null,
   ].filter(Boolean);
   const lead = own ? `${own}${/[.!?…]$/.test(own) ? "" : "."} ` : "";
   const rest = facts.join(", ");

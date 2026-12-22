@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, like, lte, or, sql, type S
 import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/db";
 import { brands, categories, categoryRedirects, products, type Category } from "@/db/schema";
+import { originLabel } from "./countries";
 import { PER_PAGE, type SortKey } from "./listing";
 import { catalogCacheLife, effectiveOldPrice, effectivePrice, freeDeliveryColumns, pricedColumns, promoPercent } from "./pricing";
 
@@ -374,7 +375,7 @@ export async function listProducts(scope: ListingScope, f: ListingFilters) {
       /** Whether `categories` are the subcategories of the page's own category. */
       subcategories: subs.length > 0,
       brands: brandFacet,
-      origins: originFacet,
+      origins: originFacet.flatMap((o) => (o.origin ? [{ origin: o.origin, label: originLabel(o.origin), n: o.n }] : [])),
       priceMin: range.min,
       priceMax: range.max,
       /** Products in the scope before any filter, and how many of them are discounted and new. */
