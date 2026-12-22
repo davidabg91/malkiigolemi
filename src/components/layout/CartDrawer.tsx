@@ -12,7 +12,7 @@ import { ColorTag } from "@/components/product/ColorTag";
 import { FreeDeliveryPill } from "@/components/product/FreeDelivery";
 import { DeliveryPill } from "@/components/product/DeliveryPill";
 import { CartSuggestions } from "@/components/checkout/CartSuggestions";
-import { FreeShippingProgress } from "@/components/checkout/FreeShippingProgress";
+import { FreeShippingLine } from "@/components/checkout/FreeShippingProgress";
 import { freeOffers } from "@/lib/free-delivery";
 import { ownColorPrice } from "@/lib/product-colors";
 import { cartTotals, lineKey, useCart, useHydrated, type CartItem } from "@/lib/store";
@@ -100,9 +100,16 @@ export function CartDrawer() {
               <h2 className="font-display text-xl font-semibold">
                 Количка{count > 0 && <span className="ml-2 text-base font-normal text-ink-soft">({count})</span>}
               </h2>
-              <button type="button" onClick={close} className="grid h-11 w-11 place-items-center rounded-full hover:bg-sand" aria-label="Затвори количката">
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                {items.length > 0 && (
+                  <Link href="/kolichka" onClick={close} className="py-2.5 text-sm font-medium text-ink-soft underline-offset-4 hover:text-ink hover:underline">
+                    Виж количката
+                  </Link>
+                )}
+                <button type="button" onClick={close} className="-mr-2 grid h-11 w-11 place-items-center rounded-full hover:bg-sand" aria-label="Затвори количката">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
 
             {items.length === 0 ? (
@@ -125,19 +132,19 @@ export function CartDrawer() {
                     ))}
                   </ul>
                 </div>
-                <div className="space-y-3 border-t border-line bg-paper px-5 py-5 sm:rounded-bl-[2rem] sm:px-6">
+                {/* Kept low, so that the products above stay in view: one line for the delivery, one for the sum and the button. */}
+                <div className="space-y-3 border-t border-line bg-paper px-5 pb-4 pt-3 sm:rounded-bl-[2rem] sm:px-6">
                   <CartSuggestions onNavigate={close} className="[@media(max-height:35rem)]:hidden" />
-                  <FreeShippingProgress subtotal={subtotal} offers={freeOffers(items)} />
-                  <div className="flex items-baseline justify-between">
-                    <span className="text-ink-soft">Междинна сума</span>
-                    <span className="text-2xl font-bold tabular-nums">{formatPrice(subtotal)}</span>
+                  <FreeShippingLine subtotal={subtotal} offers={freeOffers(items)} />
+                  <div className="flex items-center gap-4">
+                    <p className="shrink-0 leading-tight">
+                      <span className="block text-xs text-ink-soft">Междинна сума</span>
+                      <span className="text-xl font-bold tabular-nums">{formatPrice(subtotal)}</span>
+                    </p>
+                    <Link href="/porachka" onClick={close} className={`${btn.primary} min-w-0 flex-1`}>
+                      Към поръчка
+                    </Link>
                   </div>
-                  <Link href="/porachka" onClick={close} className={`${btn.primary} w-full`}>
-                    Към поръчка
-                  </Link>
-                  <Link href="/kolichka" onClick={close} className="block text-center text-sm font-medium text-ink-soft underline-offset-4 hover:text-ink hover:underline">
-                    Виж количката
-                  </Link>
                 </div>
               </>
             )}
