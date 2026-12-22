@@ -82,6 +82,12 @@ export function freeDeliveryMethod(offer: FreeDelivery): "box" | "office" {
   return COURIERS[offer.courier].hasOffices ? "office" : "box";
 }
 
+/**
+ * The offer the checkout starts on: one with offices first, where the customer can also choose cash on delivery.
+ * A locker takes card payments only, so starting there would greet everyone with that choice closed.
+ */
+export const startingOffer = (offers: FreeDelivery[]): FreeDelivery | null => offers.find((o) => COURIERS[o.courier].hasOffices) ?? offers[0] ?? null;
+
 /** "BoxNow", "Еконт": the courier as the shop words it. */
 export const freeDeliveryCourier = (free: FreeDelivery) => NAMES[free.courier].name;
 

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { btn } from "@/components/ui";
 import { META_PIXEL_ID } from "@/lib/consent";
-import { CONSENT_EVENT, CONSENT_OPEN_EVENT, loadPixel, pixelEvent, readConsent, saveConsent } from "@/lib/pixel";
+import { CONSENT_EVENT, CONSENT_OPEN_EVENT, loadPixel, pixelEvent, readConsent, saveConsent, useConsentAsking } from "@/lib/pixel";
 
 /**
  * The cookie banner and the Meta pixel behind it. Nothing of Meta's loads until the visitor presses
@@ -39,7 +39,10 @@ export function MetaPixel() {
     if (consent === "1") pixelEvent("PageView");
   }, [consent, pathname]);
 
-  if (!META_PIXEL_ID || consent === undefined || (consent !== null && !asking)) return null;
+  const shown = Boolean(META_PIXEL_ID) && consent !== undefined && (consent === null || asking);
+  useEffect(() => useConsentAsking.setState({ asking: shown }), [shown]);
+
+  if (!shown) return null;
 
   const answer = (value: "1" | "0") => {
     const withdrawn = value === "0" && consent === "1";
@@ -54,23 +57,23 @@ export function MetaPixel() {
       role="dialog"
       aria-modal="false"
       aria-labelledby="consent-title"
-      className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-xl animate-rise rounded-3xl border border-line bg-paper p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-lift sm:bottom-6"
+      className="consent-card fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-xl animate-rise rounded-3xl border border-line bg-paper p-4 shadow-lift sm:bottom-6 sm:p-5"
     >
-      <p id="consent-title" className="font-display text-base font-semibold">
+      <p id="consent-title" className="font-display text-[0.95rem] font-semibold sm:text-base">
         Бисквитки за реклама
       </p>
-      <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
-        С твое съгласие ползваме пиксела на Meta (Facebook), за да мерим кои реклами водят до поръчки и да ти показваме по-подходящи.
+      <p className="mt-1 text-[0.8rem] leading-snug text-ink-soft sm:text-sm sm:leading-relaxed">
+        С твое съгласие ползваме пиксела на Meta (Facebook), за да мерим рекламите си и да ти показваме по-подходящи.
         Без него сайтът работи напълно.{" "}
         <Link href="/poveritelnost#biskvitki" className="font-medium text-ink underline underline-offset-2">
           Повече
         </Link>
       </p>
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => answer("0")} className={btn.ghost}>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => answer("0")} className={btn.sm}>
           Отказвам
         </button>
-        <button type="button" onClick={() => answer("1")} className={btn.primary}>
+        <button type="button" onClick={() => answer("1")} className={btn.smPrimary}>
           Приемам
         </button>
       </div>

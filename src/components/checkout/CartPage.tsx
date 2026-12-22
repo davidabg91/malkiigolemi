@@ -88,7 +88,8 @@ export function CartPage() {
             )}
           </div>
         </dl>
-        <FreeShippingProgress subtotal={subtotal} />
+        {/* With a product that ships free, the line above already says so. */}
+        {offers.length === 0 && <FreeShippingProgress subtotal={subtotal} />}
         <div className="flex items-baseline justify-between border-t border-line pt-4">
           <span className="font-semibold">Междинна сума</span>
           <span className="text-2xl font-bold tabular-nums">{formatPrice(subtotal)}</span>
