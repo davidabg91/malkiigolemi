@@ -31,7 +31,7 @@ export async function Header() {
     icon: c.icon,
     tone: c.tone,
     count: c.count,
-    children: c.children.map((s) => ({ slug: s.slug, name: s.name })),
+    children: c.children.filter((s) => s.count > 0).map((s) => ({ slug: s.slug, name: s.name })),
   }));
 
   return (
