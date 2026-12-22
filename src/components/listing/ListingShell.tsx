@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, useTransition, type ReactNode } from "react";
 import { btn } from "@/components/ui";
 import { SORTS, type SortKey } from "@/lib/listing";
-import { ORIGIN_LABELS } from "@/lib/site";
 
 export type Facets = {
   /** Main categories, or on a main category's page its subcategories (`subcategories`). */
@@ -17,7 +16,7 @@ export type Facets = {
   /** "Show only" switches worth offering: discounted, new. */
   only: { key: string; label: string; n: number }[];
   brands: { slug: string; name: string; n: number }[];
-  origins: { origin: string | null; n: number }[];
+  origins: { origin: string; label: string; n: number }[];
   /** Whole euros. */
   priceMin: number;
   priceMax: number;
@@ -193,18 +192,15 @@ export function ListingShell({
       {hasOrigins && (
         <fieldset>
           <legend className="mb-2 text-sm font-semibold uppercase tracking-[0.14em]">Произход</legend>
-          {facets.origins.map(
-            (o) =>
-              o.origin && (
-                <CheckRow
-                  key={o.origin}
-                  label={ORIGIN_LABELS[o.origin] ?? o.origin}
-                  count={o.n}
-                  checked={current.origins.includes(o.origin)}
-                  onChange={() => go({ origins: toggle(current.origins, o.origin!) })}
-                />
-              ),
-          )}
+          {facets.origins.map((o) => (
+            <CheckRow
+              key={o.origin}
+              label={o.label}
+              count={o.n}
+              checked={current.origins.includes(o.origin)}
+              onChange={() => go({ origins: toggle(current.origins, o.origin) })}
+            />
+          ))}
         </fieldset>
       )}
       {hasBrands && (

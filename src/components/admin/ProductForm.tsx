@@ -2,7 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
-import { startTransition, useActionState, useId, useState, type ReactNode } from "react";
+import { startTransition, useActionState, useId, useMemo, useState, type ReactNode } from "react";
 import { saveProduct, uploadProductPhoto, type AdminFormState } from "@/actions/admin";
 import { PackShot } from "@/components/product/PackShot";
 import { btn } from "@/components/ui";
@@ -10,17 +10,23 @@ import { DeliveryPill } from "@/components/product/DeliveryPill";
 import { CategoryPicker } from "./CategoryPicker";
 import { ColorOptions } from "./ColorOptions";
 import { ProductPhotos, type FormPhoto } from "./ProductPhotos";
+import { SuggestField } from "./SuggestField";
 import type { Brand, Product } from "@/db/schema";
 import { FreeDeliveryBanner } from "@/components/product/FreeDelivery";
 import { AVAILABILITY_OPTIONS, availabilityOf, type Availability } from "@/lib/availability";
+import { COUNTRIES, MAX_ORIGIN_LENGTH, originLabel } from "@/lib/countries";
 import { COURIERS, type CourierId } from "@/lib/couriers";
 import { FREE_DELIVERY_COURIERS, freeDeliveriesOf, freeDeliveryCourier, freeDeliveryCouriers, freeDeliveryNames, freeDeliveryWhere } from "@/lib/free-delivery";
 import { useFreshForm, type FreshForm } from "@/lib/fresh-form";
 import { PACKS } from "@/lib/listing";
 import { colorChoices, DELIVERY_TIME_PRESETS, MAX_DELIVERY_TIME_LENGTH } from "@/lib/product-colors";
-import { ORIGIN_LABELS } from "@/lib/site";
+import { exactSuggestion } from "@/lib/suggest";
 
 type CategoryOption = { id: number; name: string; children: { id: number; name: string }[] };
+
+const COUNTRY_ITEMS = COUNTRIES.map((c) => ({ code: c.code, label: c.name, also: [c.code, ...c.also] }));
+/** Offered before anything is typed, after the ones already used in the shop. */
+const USUAL_ORIGINS = ["BG", "IT", "GR", "TR", "CN", "DE", "PL"];
 
 const euros = (cents: number | null | undefined) => (cents == null ? "" : (cents / 100).toFixed(2));
 
@@ -37,6 +43,8 @@ type Props = {
   product?: Product;
   brands: Brand[];
   categories: CategoryOption[];
+  /** The origins products already have, the most used first. */
+  origins: string[];
   /** The couriers switched on in Админ → Куриери, which a product can ship free with. */
   couriers: CourierId[];
   returnUrl?: string;
@@ -53,7 +61,7 @@ export function ProductForm({ version, ...props }: Props & { version: string }) 
   return <ProductFields key={key} {...props} fresh={fresh} />;
 }
 
-function ProductFields({ product, brands, categories, couriers, returnUrl, shareDefault = false, fresh }: Props & { fresh: FreshForm }) {
+function ProductFields({ product, brands, categories, origins, couriers, returnUrl, shareDefault = false, fresh }: Props & { fresh: FreshForm }) {
   // Per-form id prefix: the new and edit pages can both stay mounted (hidden) after navigating.
   const uid = useId();
   const [savedPhotos] = useState<FormPhoto[]>(() => [product?.image, ...(product?.images ?? [])].filter((u) => u != null).map((url) => ({ key: url, src: url, url })));
@@ -89,8 +97,15 @@ function ProductFields({ product, brands, categories, couriers, returnUrl, share
   }, undefined);
   const [pack, setPack] = useState(product?.pack ?? "box");
   const [color, setColor] = useState(product?.color ?? "#1F5C3F");
-  const [brandId, setBrandId] = useState(product?.brandId ? String(product.brandId) : "");
-  const [newBrand, setNewBrand] = useState("");
+  const brandItems = useMemo(() => brands.map((b) => ({ id: b.id, label: b.name })), [brands]);
+  const [brandText, setBrandText] = useState(() => brands.find((b) => b.id === product?.brandId)?.name ?? "");
+  const brand = exactSuggestion(brandItems, brandText);
+  const [originText, setOriginText] = useState(product?.origin ? originLabel(product.origin) : "");
+  // The countries the shop already has come first, before anything is typed and among those that fit equally well.
+  const [originItems, originStarters] = useMemo(() => {
+    const first = [...new Set([...origins, ...USUAL_ORIGINS])].map((o) => COUNTRY_ITEMS.find((c) => c.code === o) ?? { code: o, label: o, also: [] });
+    return [[...first, ...COUNTRY_ITEMS.filter((c) => !first.includes(c))], first];
+  }, [origins]);
   const [initialColors] = useState(() => colorChoices({ colors: product?.colorOptions, colorPrices: product?.colorPrices }));
   const [availability, setAvailability] = useState<Availability>(() => (product ? availabilityOf(product) : "available"));
   const [deliveryTime, setDeliveryTime] = useState(product?.deliveryTime ?? "");
@@ -105,7 +120,7 @@ function ProductFields({ product, brands, categories, couriers, returnUrl, share
   const toggleFree = (c: CourierId, on: boolean) => setFreeChosen((list) => (on ? [...list, c] : list.filter((x) => x !== c)));
   const [shrinking, setShrinking] = useState(false);
   const errors = state?.fieldErrors ?? {};
-  const previewLabel = newBrand || brands.find((b) => String(b.id) === brandId)?.name || "Марка";
+  const previewLabel = brand?.label || brandText.trim() || "Марка";
 
   const input = (name: string, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}, wide = false) => (
     <div className={wide ? "sm:col-span-2" : ""}>
@@ -170,38 +185,47 @@ function ProductFields({ product, brands, categories, couriers, returnUrl, share
             {errors.categoryId && <p role="alert" className="mt-1.5 text-sm font-medium text-tomato">{errors.categoryId}</p>}
           </div>
           <div>
-            <label htmlFor={`${uid}-origin`} className="mb-1.5 block text-sm font-medium">
-              Произход
-            </label>
-            <select id={`${uid}-origin`} name="origin" defaultValue={product?.origin ?? ""} className="field">
-              <option value="">Не е посочен</option>
-              {Object.entries(ORIGIN_LABELS).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor={`${uid}-brandId`} className="mb-1.5 block text-sm font-medium">
+            <label htmlFor={`${uid}-brand`} className="mb-1.5 block text-sm font-medium">
               Марка
             </label>
-            <select id={`${uid}-brandId`} name="brandId" value={brandId} onChange={(e) => setBrandId(e.target.value)} disabled={newBrand !== ""} className="field disabled:opacity-50">
-              <option value="">Без марка</option>
-              {brands.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-            {/* A disabled select is not submitted, so mirror its value. */}
-            {newBrand !== "" && <input type="hidden" name="brandId" value="" />}
+            <SuggestField
+              id={`${uid}-brand`}
+              value={brandText}
+              onChange={setBrandText}
+              items={brandItems}
+              addLabel="Добави нова марка"
+              placeholder="Пиши и избери, или добави нова"
+              maxLength={80}
+              describedBy={`${uid}-brand-hint`}
+            />
+            {/* An existing brand goes by its number, a new one by its name. */}
+            <input type="hidden" name="brandId" value={brand?.id ?? ""} />
+            <input type="hidden" name="newBrand" value={brand ? "" : brandText.trim()} />
+            <p id={`${uid}-brand-hint`} className="mt-1.5 text-xs text-ink-soft">
+              {brandText.trim() === "" ? "Празно = без марка." : brand ? "Марката вече е в сайта." : `Нова марка „${brandText.trim()}“. Ще се добави при запис.`}
+            </p>
           </div>
           <div>
-            <label htmlFor={`${uid}-newBrand`} className="mb-1.5 block text-sm font-medium">
-              …или нова марка
+            <label htmlFor={`${uid}-origin`} className="mb-1.5 block text-sm font-medium">
+              Държава на произход
             </label>
-            <input id={`${uid}-newBrand`} name="newBrand" value={newBrand} onChange={(e) => setNewBrand(e.target.value)} maxLength={80} className="field" placeholder="Име на новата марка" />
+            <SuggestField
+              id={`${uid}-origin`}
+              value={originText}
+              onChange={setOriginText}
+              items={originItems}
+              starters={originStarters}
+              addLabel="Запиши"
+              moreHint="Започни да пишеш и ще излязат всички държави."
+              placeholder="Пиши, напр. Турция"
+              maxLength={MAX_ORIGIN_LENGTH}
+              invalid={!!errors.origin}
+              describedBy={`${uid}-origin-hint`}
+            />
+            <input type="hidden" name="origin" value={originText.trim()} />
+            <p id={`${uid}-origin-hint`} className="mt-1.5 text-xs text-ink-soft">
+              {originText.trim() === "" ? "Празно = не се показва." : exactSuggestion(originItems, originText) ? "Клиентът я вижда при продукта." : `„${originText.trim()}“ не е в списъка с държави. Ще се запише, както е написано.`}
+            </p>
           </div>
           <div className="sm:col-span-2">
             <label htmlFor={`${uid}-description`} className="mb-1.5 block text-sm font-medium">

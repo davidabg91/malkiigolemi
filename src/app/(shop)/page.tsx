@@ -17,7 +17,8 @@ import { formatPrice } from "@/lib/format";
 import { getCategoryShowcase, getCategoryTree, getHomeData } from "@/lib/queries";
 import { getSeason } from "@/lib/season-settings";
 import { jsonLdHtml, organizationJsonLd, storeJsonLd, websiteJsonLd } from "@/lib/seo";
-import { ORIGIN_FLAGS, ORIGIN_LABELS } from "@/lib/site";
+import { originLabel } from "@/lib/countries";
+import { ORIGIN_FLAGS } from "@/lib/site";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
@@ -123,9 +124,9 @@ export default async function HomePage() {
       <OriginTabs
         tabs={home.byOrigin.map((o) => ({
           id: o.origin,
-          label: ORIGIN_LABELS[o.origin] ?? o.origin,
+          label: originLabel(o.origin),
           flag: ORIGIN_FLAGS[o.origin] ?? null,
-          blurb: `${o.count} ${o.count === 1 ? "продукт" : "продукта"} с произход ${ORIGIN_LABELS[o.origin] ?? o.origin}.`,
+          blurb: `${o.count} ${o.count === 1 ? "продукт" : "продукта"} с произход ${originLabel(o.origin)}.`,
           products: o.products,
         }))}
       />

@@ -5,12 +5,12 @@ import { Listing, ListingHeader, ListingSkeleton } from "@/components/listing/Li
 import { listingMeta } from "@/lib/page-meta";
 import { getBrand } from "@/lib/queries";
 import { breadcrumbJsonLd, jsonLdHtml } from "@/lib/seo";
-import { ORIGIN_LABELS } from "@/lib/site";
+import { originLabel } from "@/lib/countries";
 
 type Props = PageProps<"/marka/[slug]">;
 
 const describe = (name: string, country: string | null) =>
-  `Всички продукти на ${name}${country && ORIGIN_LABELS[country] ? ` — произход ${ORIGIN_LABELS[country]}` : ""}.`;
+  `Всички продукти на ${name}${country ? ` — произход ${originLabel(country)}` : ""}.`;
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
