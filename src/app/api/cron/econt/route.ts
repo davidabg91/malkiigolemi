@@ -1,6 +1,10 @@
+import { revalidateTag } from "next/cache";
+import { db } from "@/db";
+import { retireNewProducts } from "@/db/new-products";
 import { pruneEvents } from "@/lib/analytics";
 import { syncBoxNowParcels } from "@/lib/boxnow-shipments";
 import { settleForgottenCardOrders } from "@/lib/card-orders";
+import { CATALOG_TAG } from "@/lib/queries";
 import { syncShipments } from "@/lib/shipments";
 
 /**
@@ -14,6 +18,10 @@ export async function GET(request: Request) {
   }
   // The same daily run clears visit statistics older than 90 days.
   await pruneEvents().catch((e) => console.error("pruneEvents failed:", e));
+  // Once a week the oldest products stop being „Ново“.
+  await retireNewProducts(db)
+    .then((n) => n > 0 && revalidateTag(CATALOG_TAG, { expire: 0 }))
+    .catch((e) => console.error("retireNewProducts failed:", e));
   // Unpaid card orders whose end Stripe never reported.
   await settleForgottenCardOrders().catch((e) => console.error("settleForgottenCardOrders failed:", e));
   // BOX NOW reports by webhook; this daily pass catches anything a missed call left behind.

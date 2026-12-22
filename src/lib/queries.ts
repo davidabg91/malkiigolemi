@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNotNull, like, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, like, lte, or, sql, type SQL } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/db";
 import { brands, categories, categoryRedirects, products, type Category } from "@/db/schema";
@@ -147,6 +147,9 @@ export async function getCategoryShowcase() {
   return out;
 }
 
+/** A country gets its own tab on the home page once it has more products on sale than this. */
+const MORE_THAN = 4;
+
 export async function getHomeData() {
   "use cache";
   await catalogCacheLife();
@@ -158,14 +161,14 @@ export async function getHomeData() {
     // Enough for a few pages of the auto-advancing shelf.
     cards().where(and(active, eq(products.isNew, true))).orderBy(desc(products.createdAt)).limit(30),
     cards().where(and(active, isNotNull(products.bulkPrice))).orderBy(...shopOrder).limit(4),
-    // The countries the shop actually sells most products from, for the "by origin" tabs.
+    // The countries for the "by origin" tabs: only those with enough products to fill a row.
     db
       .select({ origin: products.origin, n: sql<number>`count(*)` })
       .from(products)
       .where(and(active, isNotNull(products.origin)))
       .groupBy(products.origin)
-      .orderBy(desc(sql`count(*)`))
-      .limit(4),
+      .having(gt(sql`count(*)`, MORE_THAN))
+      .orderBy(desc(sql`count(*)`), asc(products.origin)),
     // Only brands with something on sale: each one links to its own page.
     db
       .select({ id: brands.id, slug: brands.slug, name: brands.name })

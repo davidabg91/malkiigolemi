@@ -371,7 +371,7 @@ function ProductFields({ product, brands, categories, origins, couriers, returnU
 
         <Group title="Видимост">
           {check("active", "Показвай в магазина", "Изключи, за да скриеш временно.", product?.active ?? true)}
-          {check("isNew", "Нов продукт", "Етикет „Ново“ и страница „Нови“.", product?.isNew ?? false)}
+          {check("isNew", "Нов продукт", "Етикет „Ново“ и страница „Нови“. Пада сам 2 седмици след добавянето, но поне 40 продукта винаги остават нови.", product?.isNew ?? false)}
           {check("isFeatured", "Препоръчан", "По-напред в списъците и началната страница.", product?.isFeatured ?? false)}
           {!product &&
             check("fbShare", "Публикувай в групата във Facebook", "Разширението пуска пост със снимката, описанието, цената и линка, ако продуктът е показан в магазина.", shareDefault)}
