@@ -16,6 +16,7 @@ import { AccountButton } from "./AccountButton";
 import { AdminViewsLoader } from "@/components/admin/ProductViews";
 import { ShareButton } from "@/components/ShareButton";
 import { arrayMove, CategoryNav } from "./CategoryNav";
+import { MegaMenuGrid } from "./MegaMenuGrid";
 import { SearchBox } from "./SearchBox";
 
 export type MenuCategory = {
@@ -337,9 +338,9 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6, transition: { duration: 0.12 } }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute inset-x-0 top-full hidden border-b border-line bg-paper shadow-lift lg:block"
+            className="absolute inset-x-0 top-full hidden max-h-[calc(100dvh-100%)] overflow-y-auto overscroll-contain border-b border-line bg-cream shadow-lift lg:block"
           >
-            <div className="container-shop py-8">
+            <div className="container-shop py-5">
               {/* Admin reordering banner inside Mega Menu */}
               {megaReordering && (
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-forest-deep px-5 py-3.5 text-cream shadow-lift animate-rise">
@@ -371,57 +372,61 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
                 </div>
               )}
 
-              <div className="grid grid-cols-4 gap-x-8 gap-y-7">
-                {catItems.map((c, index) => {
-                  const isOdd = index % 2 !== 0;
-                  const isCurrentDragging = draggingId === c.id;
-                  const isOver = dragOverId === c.id && draggingId !== c.id;
-                  const wiggleClass = megaReordering
-                    ? isOdd
+              {!megaReordering ? (
+                <MegaMenuGrid
+                  categories={catItems}
+                  onNavigate={() => setMega(false)}
+                  press={{
+                    onPointerDown: handleMegaCardPointerDown,
+                    onPointerMove: handleMegaCardPointerMove,
+                    onPointerUp: handleMegaCardPointerUp,
+                    onPointerCancel: handleMegaCardPointerUp,
+                  }}
+                />
+              ) : (
+                <div className="grid grid-cols-4 gap-4">
+                  {catItems.map((c, index) => {
+                    const isOdd = index % 2 !== 0;
+                    const isCurrentDragging = draggingId === c.id;
+                    const isOver = dragOverId === c.id && draggingId !== c.id;
+                    const wiggleClass = isOdd
                       ? "animate-[ios-jiggle_0.28s_ease-in-out_infinite_alternate]"
-                      : "animate-[ios-jiggle-alt_0.31s_ease-in-out_infinite_alternate]"
-                    : "";
+                      : "animate-[ios-jiggle-alt_0.31s_ease-in-out_infinite_alternate]";
 
-                  return (
-                    <div
-                      key={c.id}
-                      draggable={megaReordering}
-                      onPointerDown={handleMegaCardPointerDown}
-                      onPointerMove={handleMegaCardPointerMove}
-                      onPointerUp={handleMegaCardPointerUp}
-                      onPointerCancel={handleMegaCardPointerUp}
-                      onDragStart={(e) => {
-                        if (!megaReordering) return;
-                        setDraggingId(c.id);
-                        e.dataTransfer.effectAllowed = "move";
-                        e.dataTransfer.setData("text/plain", String(c.id));
-                      }}
-                      onDragOver={(e) => {
-                        if (!megaReordering || draggingId === null) return;
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = "move";
-                        if (dragOverId !== c.id) setDragOverId(c.id);
-                      }}
-                      onDrop={(e) => {
-                        if (!megaReordering || draggingId === null) return;
-                        e.preventDefault();
-                        const fromIndex = catItems.findIndex((x) => x.id === draggingId);
-                        const toIndex = catItems.findIndex((x) => x.id === c.id);
-                        if (fromIndex !== -1 && toIndex !== -1 && fromIndex !== toIndex) {
-                          setCatItems((prev) => arrayMove(prev, fromIndex, toIndex));
-                        }
-                        setDraggingId(null);
-                        setDragOverId(null);
-                      }}
-                      onDragEnd={() => {
-                        setDraggingId(null);
-                        setDragOverId(null);
-                      }}
-                      className={`relative rounded-2xl transition-all ${wiggleClass} ${
-                        isCurrentDragging ? "opacity-30 scale-95" : ""
-                      } ${isOver ? "ring-2 ring-lime ring-offset-4 bg-sand/40 p-2" : ""}`}
-                    >
-                      {megaReordering ? (
+                    return (
+                      <div
+                        key={c.id}
+                        draggable
+                        onDragStart={(e) => {
+                          setDraggingId(c.id);
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", String(c.id));
+                        }}
+                        onDragOver={(e) => {
+                          if (draggingId === null) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = "move";
+                          if (dragOverId !== c.id) setDragOverId(c.id);
+                        }}
+                        onDrop={(e) => {
+                          if (draggingId === null) return;
+                          e.preventDefault();
+                          const fromIndex = catItems.findIndex((x) => x.id === draggingId);
+                          const toIndex = catItems.findIndex((x) => x.id === c.id);
+                          if (fromIndex !== -1 && toIndex !== -1 && fromIndex !== toIndex) {
+                            setCatItems((prev) => arrayMove(prev, fromIndex, toIndex));
+                          }
+                          setDraggingId(null);
+                          setDragOverId(null);
+                        }}
+                        onDragEnd={() => {
+                          setDraggingId(null);
+                          setDragOverId(null);
+                        }}
+                        className={`relative rounded-2xl transition-all ${wiggleClass} ${
+                          isCurrentDragging ? "opacity-30 scale-95" : ""
+                        } ${isOver ? "ring-2 ring-lime ring-offset-4 bg-sand/40 p-2" : ""}`}
+                      >
                         <div className="rounded-2xl border border-forest/20 bg-cream/70 p-3 shadow-soft">
                           <div className="flex items-center justify-between gap-1 mb-2">
                             <button
@@ -451,39 +456,11 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
                             <span className="font-semibold text-ink">{c.name}</span>
                           </div>
                         </div>
-                      ) : (
-                        <>
-                          <Link href={`/kategoria/${c.slug}`} onClick={() => setMega(false)} className="group flex items-center gap-3">
-                            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-ink transition raised group-hover:scale-105">
-                              <CategoryIcon name={c.icon} className="h-5 w-5" />
-                            </span>
-                            <span className="font-semibold group-hover:text-forest">{c.name}</span>
-                          </Link>
-                          <ul className="mt-3 space-y-1.5 pl-14">
-                            {c.children.map((s) => (
-                              <li key={s.slug}>
-                                <Link href={`/kategoria/${c.slug}/${s.slug}`} onClick={() => setMega(false)} className="text-sm text-ink-soft hover:text-ink hover:underline">
-                                  {s.name}
-                                </Link>
-                              </li>
-                            ))}
-                          </ul>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-                <div className="flex flex-col gap-3">
-                  <Link href="/promo" onClick={() => setMega(false)} className="rounded-2xl bg-tomato px-5 py-4 font-semibold text-white transition hover:brightness-95">
-                    Промоции
-                    <span className="mt-0.5 block text-sm font-normal text-white/85">Намаления и цени за количество</span>
-                  </Link>
-                  <Link href="/novi" onClick={() => setMega(false)} className="rounded-2xl px-5 py-4 font-semibold text-ink transition raised hover:brightness-[0.97]">
-                    Нови продукти
-                    <span className="mt-0.5 block text-sm font-normal text-ink/75">Току-що пристигнали</span>
-                  </Link>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
+              )}
             </div>
           </motion.div>
         )}
