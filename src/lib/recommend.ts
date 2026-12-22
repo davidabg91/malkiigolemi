@@ -79,7 +79,7 @@ const WANTED_DAYS = 14;
  * „Най-търсени“: the products opened by the most different visitors in the last two weeks. When too few were
  * opened, the most opened of all time follow.
  */
-export async function getMostWanted(count = 12): Promise<ProductCardData[]> {
+export async function getMostWantedIds(count: number): Promise<number[]> {
   "use cache";
   await catalogCacheLife();
   cacheTag(CATALOG_TAG);
@@ -97,7 +97,15 @@ export async function getMostWanted(count = 12): Promise<ProductCardData[]> {
   ]);
   const onSale = new Set(entries.map((e) => e.id));
   const ids = new Set([...opened.map((p) => p.id).filter((id) => onSale.has(id)), ...entries.map((e) => e.id)]);
-  return inOrder([...ids].slice(0, count));
+  return [...ids].slice(0, count);
+}
+
+export async function getMostWanted(count = 12): Promise<ProductCardData[]> {
+  "use cache";
+  await catalogCacheLife();
+  cacheTag(CATALOG_TAG);
+
+  return inOrder(await getMostWantedIds(count));
 }
 
 /** Sums in cents: what counts as a small addition once delivery is free already, and the least the limit goes down to. */

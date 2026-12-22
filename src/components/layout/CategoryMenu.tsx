@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronRight, Percent, Sparkles } from "lucide-react";
+import { Check, ChevronRight, SlidersHorizontal } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type HTMLAttributes } from "react";
@@ -20,7 +20,20 @@ const panel = "rounded-2xl border border-line bg-paper shadow-lift";
  * What the „Категории“ button opens on a computer: a small list under the button, and beside it the subcategories
  * of the category under the mouse. `press` holds the admin's long press that starts the reordering.
  */
-export function CategoryMenu({ categories, onNavigate, press, saved }: { categories: MenuCategory[]; onNavigate: () => void; press: HTMLAttributes<HTMLElement>; saved: boolean }) {
+export function CategoryMenu({
+  categories,
+  onNavigate,
+  onReorder,
+  press,
+  saved,
+}: {
+  categories: MenuCategory[];
+  onNavigate: () => void;
+  /** For an admin only. */
+  onReorder?: () => void;
+  press: HTMLAttributes<HTMLElement>;
+  saved: boolean;
+}) {
   const [opened, setOpened] = useState<{ id: number; top: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -94,16 +107,14 @@ export function CategoryMenu({ categories, onNavigate, press, saved }: { categor
             </li>
           );
         })}
-        <li className="mt-1.5 border-t border-line pt-1.5" onMouseEnter={(e) => open(null, e.currentTarget)} onFocus={(e) => open(null, e.currentTarget, 0)}>
-          <Link href="/novi" onClick={onNavigate} className={`${row} hover:bg-sand`}>
-            <Sparkles className="h-5 w-5 shrink-0" aria-hidden />
-            Нови продукти
-          </Link>
-          <Link href="/promo" onClick={onNavigate} className={`${row} !text-tomato hover:bg-sand`}>
-            <Percent className="h-5 w-5 shrink-0" aria-hidden />
-            Промоции
-          </Link>
-        </li>
+        {onReorder && (
+          <li className="mt-1.5 border-t border-line pt-1.5" onMouseEnter={(e) => open(null, e.currentTarget)}>
+            <button type="button" onClick={onReorder} className={`${row} w-full text-sm !text-ink-soft hover:bg-sand`}>
+              <SlidersHorizontal className="h-4 w-5 shrink-0" aria-hidden />
+              Подреди категориите
+            </button>
+          </li>
+        )}
       </ul>
     </motion.div>
   );

@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { brands, categories, categoryRedirects, products, type Category } from "@/db/schema";
 import { originLabel } from "./countries";
 import { PER_PAGE, type SortKey } from "./listing";
-import { catalogCacheLife, effectiveOldPrice, effectivePrice, freeDeliveryColumns, pricedColumns, promoPercent } from "./pricing";
+import { catalogCacheLife, effectiveOldPrice, effectivePrice, freeDeliveryColumns, liveFreeDelivery, pricedColumns, promoPercent } from "./pricing";
 
 /**
  * The shop's order: products the admin arranged by hand keep their place, the rest go newest first
@@ -241,6 +241,14 @@ export type ListingScope = {
   brandId?: number;
   promo?: boolean;
   isNew?: boolean;
+  /** Only what is sent at once, with nothing to wait for (see availabilityOf in lib/availability.ts). */
+  atOnce?: boolean;
+  /** Only what ships free right now with at least one courier. */
+  freeDelivery?: boolean;
+  /** Only what costs this much at most right now, in cents. */
+  upTo?: number;
+  /** Exactly these products; the page's own order is then the order of the ids. */
+  ids?: number[];
   q?: string;
 };
 
@@ -263,6 +271,10 @@ function scopeWhere(scope: ListingScope) {
   if (scope.brandId) where.push(eq(products.brandId, scope.brandId));
   if (scope.promo) where.push(isPromo);
   if (scope.isNew) where.push(eq(products.isNew, true));
+  if (scope.atOnce) where.push(sql`(${products.availability} = 'available' or (${products.availability} = 'delivery' and coalesce(${products.deliveryTime}, '') = ''))`);
+  if (scope.freeDelivery) where.push(sql`${liveFreeDelivery} is not null`);
+  if (scope.upTo != null) where.push(lte(effectivePrice, scope.upTo));
+  if (scope.ids) where.push(inArray(products.id, scope.ids.length ? scope.ids : [-1]));
   if (scope.q) {
     for (const word of scope.q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5)) {
       where.push(like(products.searchText, `%${word.replace(/[%_]/g, "")}%`));
@@ -270,6 +282,9 @@ function scopeWhere(scope: ListingScope) {
   }
   return where;
 }
+
+/** How many products such a list has, before any filter. */
+export const countProducts = (scope: ListingScope) => db.$count(products, and(...scopeWhere(scope)));
 
 export async function listProducts(scope: ListingScope, f: ListingFilters) {
   "use cache";
@@ -351,7 +366,7 @@ export async function listProducts(scope: ListingScope, f: ListingFilters) {
   if (f.max != null) where.push(lte(effectivePrice, f.max));
 
   const order = {
-    popular: shopOrder,
+    popular: scope.ids?.length ? [sql`case ${products.id} ${sql.join(scope.ids.map((id, i) => sql`when ${id} then ${i}`), sql` `)} end`] : shopOrder,
     "price-asc": [asc(effectivePrice)],
     "price-desc": [desc(effectivePrice)],
     discount: [sql`(case when ${effectiveOldPrice} is null then 0 else 1.0 - 1.0 * ${effectivePrice} / ${effectiveOldPrice} end) desc`],
