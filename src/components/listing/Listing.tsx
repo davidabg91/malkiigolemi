@@ -34,7 +34,7 @@ export function parseFilters(sp: SearchParams): Current & { page: number } {
     origins: list(sp.origin).map((o) => (/^[a-z]{2}$/i.test(o) ? o.toUpperCase() : o)),
     min: euros(sp.min),
     max: euros(sp.max),
-    only: list(sp.only).filter((k) => k === "promo" || k === "new"),
+    only: list(sp.only).filter((k) => k === "now" || k === "promo" || k === "new"),
     sort: (sort in SORTS ? sort : "popular") as SortKey,
     page: Math.max(1, Math.floor(Number(one(sp.page))) || 1),
   };
@@ -142,6 +142,7 @@ export async function Listing({
         // A filter that would keep everything, or nothing, is not offered.
         only: (
           [
+            ["now", "Налични веднага", result.facets.atOnce],
             ["promo", "С намаление", result.facets.promo],
             ["new", "Нови", result.facets.fresh],
           ] as const

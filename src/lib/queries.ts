@@ -259,11 +259,14 @@ export type ListingFilters = {
   origins?: string[];
   min?: number;
   max?: number;
-  /** "promo", "new": show only discounted or new products. */
+  /** "now", "promo", "new": show only what is sent at once, discounted or new. */
   only?: string[];
   sort?: SortKey;
   page?: number;
 };
+
+/** Sent at once, with nothing to wait for (the same rule as availabilityOf in lib/availability.ts). */
+const isAtOnce = sql`(${products.availability} = 'available' or (${products.availability} = 'delivery' and coalesce(${products.deliveryTime}, '') = ''))`;
 
 function scopeWhere(scope: ListingScope) {
   const where: SQL[] = [sellable];
@@ -271,7 +274,7 @@ function scopeWhere(scope: ListingScope) {
   if (scope.brandId) where.push(eq(products.brandId, scope.brandId));
   if (scope.promo) where.push(isPromo);
   if (scope.isNew) where.push(eq(products.isNew, true));
-  if (scope.atOnce) where.push(sql`(${products.availability} = 'available' or (${products.availability} = 'delivery' and coalesce(${products.deliveryTime}, '') = ''))`);
+  if (scope.atOnce) where.push(isAtOnce);
   if (scope.freeDelivery) where.push(sql`${liveFreeDelivery} is not null`);
   if (scope.upTo != null) where.push(lte(effectivePrice, scope.upTo));
   if (scope.ids) where.push(inArray(products.id, scope.ids.length ? scope.ids : [-1]));
@@ -329,12 +332,13 @@ export async function listProducts(scope: ListingScope, f: ListingFilters) {
           .where(and(...base))
           .groupBy(products.categoryId)
       : Promise.resolve([]),
-    // How many products in the scope are discounted and new, for the "show only" filters.
+    // How many products in the scope are sent at once, discounted and new, for the "show only" filters.
     db
       .select({
         total: sql<number>`count(*)`,
         promo: sql<number>`coalesce(sum(case when ${isPromo} then 1 else 0 end), 0)`,
         fresh: sql<number>`coalesce(sum(case when ${products.isNew} then 1 else 0 end), 0)`,
+        atOnce: sql<number>`coalesce(sum(case when ${isAtOnce} then 1 else 0 end), 0)`,
       })
       .from(products)
       .where(and(...base)),
@@ -355,6 +359,7 @@ export async function listProducts(scope: ListingScope, f: ListingFilters) {
       : tree.filter((r) => f.categories!.includes(r.slug)).flatMap((r) => [r.id, ...r.children.map((c) => c.id)]);
     where.push(inArray(products.categoryId, ids.length ? ids : [-1]));
   }
+  if (f.only?.includes("now")) where.push(isAtOnce);
   if (f.only?.includes("promo")) where.push(isPromo);
   if (f.only?.includes("new")) where.push(eq(products.isNew, true));
   if (f.brands?.length) {
@@ -396,10 +401,11 @@ export async function listProducts(scope: ListingScope, f: ListingFilters) {
       origins: originFacet.flatMap((o) => (o.origin ? [{ origin: o.origin, label: originLabel(o.origin), n: o.n }] : [])),
       priceMin: range.min,
       priceMax: range.max,
-      /** Products in the scope before any filter, and how many of them are discounted and new. */
+      /** Products in the scope before any filter, and how many of them are discounted, new and sent at once. */
       scopeTotal: Number(counts.total),
       promo: Number(counts.promo),
       fresh: Number(counts.fresh),
+      atOnce: Number(counts.atOnce),
     },
   };
 }
