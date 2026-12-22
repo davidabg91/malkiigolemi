@@ -64,7 +64,8 @@ async function Content({ params, searchParams }: Props) {
               Всички
             </Link>
           </li>
-          {root.children.map((c) => (
+          {/* An empty one comes back by itself with its first product. */}
+          {root.children.filter((c) => c.count > 0 || c.id === sub?.id).map((c) => (
             <li key={c.id}>
               <Link
                 href={`${base}/${c.slug}`}
