@@ -13,7 +13,7 @@ export type Facets = {
   subcategories: boolean;
   /** Products on the page before any filter. */
   scopeTotal: number;
-  /** "Show only" switches worth offering: discounted, new. */
+  /** "Show only" switches worth offering: sent at once, discounted, new. */
   only: { key: string; label: string; n: number }[];
   brands: { slug: string; name: string; n: number }[];
   origins: { origin: string; label: string; n: number }[];
