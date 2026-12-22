@@ -1,5 +1,6 @@
 "use client";
 
+import { create } from "zustand";
 import { CONSENT_COOKIE, CONSENT_MAX_AGE, META_PIXEL_ID } from "./consent";
 
 type Fbq = ((...args: unknown[]) => void) & { callMethod?: (...a: unknown[]) => void; queue: unknown[]; loaded?: boolean; version?: string; push?: unknown; disablePushState?: boolean };
@@ -20,6 +21,9 @@ export function readConsent(): "1" | "0" | null {
 export const CONSENT_EVENT = "mg-consent";
 /** Opens the banner again, from the footer's "Бисквитки" link. */
 export const CONSENT_OPEN_EVENT = "mg-consent-open";
+
+/** Whether the banner is on screen now: the product page keeps its buy bar in reach under it. */
+export const useConsentAsking = create<{ asking: boolean }>(() => ({ asking: false }));
 
 export function saveConsent(value: "1" | "0") {
   const secure = location.protocol === "https:" ? "; Secure" : "";

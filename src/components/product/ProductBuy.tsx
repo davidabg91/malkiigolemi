@@ -4,6 +4,7 @@ import { Check, Minus, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { discountPercent, formatPrice } from "@/lib/format";
 import { choiceTitle, choiceWord, colorChoices, ownColorPrice, priceRange } from "@/lib/product-colors";
+import { useConsentAsking } from "@/lib/pixel";
 import type { ProductCardData } from "@/lib/queries";
 import { useCart } from "@/lib/store";
 import { WishlistButton } from "./AddToCart";
@@ -27,6 +28,9 @@ export function ProductBuy({ product, delivery }: { product: ProductCardData; de
   const [done, setDone] = useState(false);
   const [missing, setMissing] = useState(false);
   const [inSight, setInSight] = useState(true);
+  // The cookie banner can lie over the buttons in the page, so the bar under it stays until it is answered.
+  const asking = useConsentAsking((s) => s.asking);
+  const away = inSight && !asking;
   const add = useCart((s) => s.add);
   const openCart = useCart((s) => s.setOpen);
   const row = useRef<HTMLDivElement>(null);
@@ -179,7 +183,7 @@ export function ProductBuy({ product, delivery }: { product: ProductCardData; de
       </div>
 
       {/* Out of the way (and out of reach of the keyboard) while the same buttons are seen in the page. */}
-      <div className="buy-bar lg:hidden" data-away={inSight || undefined} inert={inSight}>
+      <div className="buy-bar lg:hidden" data-away={away || undefined} inert={away}>
         <div className="buy-row">{buttons}</div>
       </div>
     </>

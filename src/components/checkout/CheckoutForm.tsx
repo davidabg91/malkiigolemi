@@ -19,7 +19,7 @@ import { FreeShippingProgress } from "@/components/checkout/FreeShippingProgress
 import { liveCartData } from "@/actions/cart";
 import { cartTotals, lineKey, productQty, useCart, useFreshCartPrices, useHydrated } from "@/lib/store";
 import { getCouriersForDelivery, type CourierId, type CourierOffice } from "@/lib/couriers";
-import { FREE_DELIVERY_CARD, freeCourierFor, freeDeliveryCourier, freeDeliveryMethod, freeDeliveryWhere, freeDeliveryWith, freeOffers, shipsFree, type FreeDelivery } from "@/lib/free-delivery";
+import { FREE_DELIVERY_CARD, freeCourierFor, freeDeliveryCourier, freeDeliveryMethod, freeDeliveryWhere, freeDeliveryWith, freeOffers, shipsFree, startingOffer, type FreeDelivery } from "@/lib/free-delivery";
 import { pointsForGoods, redeemable, type LoyaltySettings } from "@/lib/loyalty-math";
 
 export type CheckoutDefaults = {
@@ -133,7 +133,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
   const items = useCart((s) => s.items);
   const clear = useCart((s) => s.clear);
   // With no delivery saved, the form starts on the one the cart's products ship free with (lib/free-delivery.ts).
-  const [proposed] = useState(() => (isDeliveryId(defaults.delivery) ? null : (freeOffers(useCart.getState().items)[0] ?? null)));
+  const [proposed] = useState(() => (isDeliveryId(defaults.delivery) ? null : startingOffer(freeOffers(useCart.getState().items))));
   const [delivery, setDelivery] = useState<DeliveryId>(isDeliveryId(defaults.delivery) ? defaults.delivery : proposed ? freeDeliveryMethod(proposed) : "office");
   const [courier, setCourier] = useState<CourierId>(proposed?.courier ?? ((defaults.courier as CourierId) || (defaults.delivery === "box" ? "boxnow" : "speedy")));
   const [city, setCity] = useState<string>(defaults.city || "Плевен");
@@ -196,6 +196,14 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
       setSelectedOffice(null);
     }
     setPayment("card");
+  };
+
+  /** From a locker (card only) to an office, where cash on delivery is possible. */
+  const payCourier = () => {
+    setDelivery("office");
+    setSelectedOffice(null);
+    setCourier(courierFor("office"));
+    setPayment("cod");
   };
 
   // Econt prices each parcel itself: ask for the price of this one once the office (or the settlement) is known.
@@ -293,8 +301,8 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
   return (
     <form onSubmit={onSubmit} noValidate className="grid items-start gap-8 lg:grid-cols-[1fr_25rem]">
       <PixelInitiateCheckout />
-      <div className="space-y-6">
-        <fieldset className="rounded-tile bg-paper p-6 shadow-soft sm:p-8">
+      <div className="min-w-0 space-y-6">
+        <fieldset className="min-w-0 rounded-tile bg-paper p-6 shadow-soft sm:p-8">
           <legend className="float-left mb-5 font-display text-lg font-semibold">1. Данни за контакт</legend>
           <div className="clear-both grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
@@ -305,7 +313,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
           </div>
         </fieldset>
 
-        <fieldset className="rounded-tile bg-paper p-6 shadow-soft sm:p-8">
+        <fieldset className="min-w-0 rounded-tile bg-paper p-6 shadow-soft sm:p-8">
           <legend className="float-left mb-5 font-display text-lg font-semibold">2. Доставка</legend>
           <div className="clear-both">
             <DeliveryOptions
@@ -439,7 +447,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
           </div>
         </fieldset>
 
-        <fieldset className="rounded-tile bg-paper p-6 shadow-soft sm:p-8">
+        <fieldset className="min-w-0 rounded-tile bg-paper p-6 shadow-soft sm:p-8">
           <legend className="float-left mb-5 font-display text-lg font-semibold">3. Плащане</legend>
           <div className="clear-both grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Начин на плащане">
             <PaymentOption
@@ -480,6 +488,9 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
               <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-forest" aria-hidden />
               <span>
                 <strong>Задължително плащане с карта:</strong> Автоматите на BoxNow работят напълно автоматизирано и не приемат плащане в брой. Затова за доставка до автомат поръчката се заплаща сигурно с банкова карта.
+                <button type="button" onClick={payCourier} className="mt-2.5 block rounded-full bg-forest px-4 py-2 text-left font-semibold text-white transition hover:bg-forest-deep">
+                  Искам да платя на куриера
+                </button>
               </span>
             </p>
           ) : effectivePayment === "card" ? (

@@ -569,7 +569,8 @@
     .chat-button {
       bottom: calc(var(--bar) + 0.75rem);
     }
-    .install-card {
+    .install-card,
+    .consent-card {
       bottom: calc(var(--bar) + 0.6rem + env(safe-area-inset-bottom));
     }
     .site-footer {
