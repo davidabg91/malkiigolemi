@@ -4,12 +4,14 @@ import { Suspense } from "react";
 import { WithdrawalForm } from "@/components/account/WithdrawalForm";
 import { InfoPage } from "@/components/InfoPage";
 import { getSession } from "@/lib/auth";
+import { pageMeta } from "@/lib/page-meta";
 import { COMPANY, site, STORE, WITHDRAWAL_DAYS } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: "Откажете се от договора тук",
-  description: `Отказ от покупка в ${WITHDRAWAL_DAYS}-дневен срок без да посочваш причина.`,
-};
+export const metadata: Metadata = pageMeta({
+  title: "Отказ от договора и връщане",
+  description: `Откажи се от покупката в срок от ${WITHDRAWAL_DAYS} дни, без да посочваш причина: онлайн формуляр, условия за връщане и възстановяване на сумата.`,
+  path: "/otkaz",
+});
 
 type Props = PageProps<"/otkaz">;
 

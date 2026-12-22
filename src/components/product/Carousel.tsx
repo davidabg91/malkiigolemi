@@ -196,7 +196,7 @@ export function Carousel({ children, label, autoplay = false, rows = 1 }: { chil
               onClick={() => move((a) => a.scrollTo(i))}
               aria-label={`Група ${i + 1} от ${pages}`}
               aria-current={i === page ? "true" : undefined}
-              className="group/dot grid h-7 place-items-center px-1"
+              className="group/dot grid h-7 min-w-6 place-items-center px-1"
             >
               <span
                 className={`relative block h-2 overflow-hidden rounded-full transition-[width,background-color] duration-300 ease-out-soft ${i === page ? "w-9 bg-ink/15" : "w-2 bg-ink/20 group-hover/dot:bg-ink/45"}`}

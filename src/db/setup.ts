@@ -10,6 +10,7 @@ config({ path: ".env.local" });
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { ensureAdmin, isCatalogEmpty, seedCatalog } from "./catalog";
 import { fillOrderSearchKeys } from "./order-search";
+import { applySeoFixes } from "./seo-fixes";
 import { applyWarmDesign } from "./warm-design";
 
 async function main() {
@@ -27,6 +28,8 @@ async function main() {
     console.log(`db:setup — empty database, loaded sample catalogue (${n.products} products)`);
   }
   if (await applyWarmDesign(db)) console.log("db:setup — new category icons and tile pictures");
+  const corrected = await applySeoFixes(db);
+  if (corrected) console.log(`db:setup — SEO corrections on ${corrected} products`);
   // A database that already has a catalogue is left exactly as the admin made it: nothing deleted in the
   // admin panel is ever created again by a deploy.
 

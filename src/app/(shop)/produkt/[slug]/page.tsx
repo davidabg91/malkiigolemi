@@ -22,10 +22,10 @@ import { Breadcrumbs, SectionHeading } from "@/components/ui";
 import { getSession } from "@/lib/auth";
 import { deliveryState } from "@/lib/availability";
 import { FREE_DELIVERY_CARD, freeDeliveriesOf, freeDeliveryLine, freeDeliveryNames, freeDeliveryWhere, freeDeliveryWith } from "@/lib/free-delivery";
-import { priceRange } from "@/lib/product-colors";
 import { getProduct } from "@/lib/queries";
 import { descriptionParts, isLongText } from "@/lib/rich-text";
-import { absoluteUrl, breadcrumbJsonLd, jsonLdHtml, organizationId, productDescription, productImageUrl, productTitle, returnPolicy, schemaAvailability, shareCardUrl, shippingDetails } from "@/lib/seo";
+import { withoutPriceLines } from "@/lib/search-text";
+import { absoluteUrl, breadcrumbJsonLd, cleanDescription, jsonLdHtml, lowestPrice, organizationId, productDescription, productImageUrl, productPageTitle, productTitle, realColors, returnPolicy, schemaAvailability, shareCardUrl, shippingDetails } from "@/lib/seo";
 import { FREE_SHIPPING_SHORT, ORIGIN_LABELS, site, WITHDRAWAL_DAYS } from "@/lib/site";
 
 type Props = PageProps<"/produkt/[slug]">;
@@ -40,7 +40,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = productTitle(product);
   const description = productDescription(product, category?.name);
   return {
-    title,
+    // Without the shop's name after it: that would push the end of most names out of what Google shows.
+    title: { absolute: productPageTitle(product) },
     description,
     alternates: { canonical: `/produkt/${slug}` },
     // The share card: this product's own title, text, link and picture (drawn by opengraph-image.tsx). The picture is
@@ -66,7 +67,10 @@ async function Content({ params }: Pick<Props, "params">) {
     notFound();
   }
   const { product, category, parent, related } = data;
-  const { description, images, ...cardData } = product;
+  const { description: written, images, ...cardData } = product;
+  // A price typed in the text stays behind when the real one changes; the page shows the real one itself.
+  const description = withoutPriceLines(written);
+  const colors = realColors(product.colors);
   const root = parent ?? category;
   const state = deliveryState(product);
   const free = freeDeliveriesOf(product);
@@ -91,7 +95,7 @@ async function Content({ params }: Pick<Props, "params">) {
     "@type": "Offer",
     url,
     // What the page shows before a colour is chosen: the lowest price among the colours.
-    price: (priceRange(product).min / 100).toFixed(2),
+    price: (lowestPrice(product).price / 100).toFixed(2),
     priceCurrency: "EUR",
     availability: schemaAvailability(product),
     itemCondition: "https://schema.org/NewCondition",
@@ -107,13 +111,13 @@ async function Content({ params }: Pick<Props, "params">) {
       name: productTitle(product),
       url,
       sku: product.sku,
-      mpn: product.sku,
+      gtin: product.gtin ?? undefined,
       image: [productImageUrl(product), ...images.map(absoluteUrl)],
-      description: description || productDescription(product, category?.name),
+      description: cleanDescription(description) || productDescription(product, category?.name),
       category: [parent?.name, category?.name].filter(Boolean).join(" > ") || undefined,
-      brand: { "@type": "Brand", name: product.brand ?? site.name },
+      brand: product.brand ? { "@type": "Brand", name: product.brand } : undefined,
       countryOfOrigin: product.origin && ORIGIN_LABELS[product.origin] ? ORIGIN_LABELS[product.origin] : undefined,
-      color: product.colors.length ? product.colors.join(", ") : undefined,
+      color: colors.length ? colors.join(", ") : undefined,
       offers: offer,
       aggregateRating: product.reviewCount
         ? { "@type": "AggregateRating", ratingValue: product.rating, reviewCount: product.reviewCount, bestRating: 5, worstRating: 1 }
@@ -122,7 +126,7 @@ async function Content({ params }: Pick<Props, "params">) {
     breadcrumbJsonLd([
       ...(root ? [{ name: root.name, path: `/kategoria/${root.slug}` }] : []),
       ...(parent && category ? [{ name: category.name, path: `/kategoria/${parent.slug}/${category.slug}` }] : []),
-      { name: product.name, path: `/produkt/${product.slug}` },
+      { name: productTitle(product), path: `/produkt/${product.slug}` },
     ]),
   ];
 
@@ -159,16 +163,17 @@ async function Content({ params }: Pick<Props, "params">) {
                   <ProductVisual
                     product={photo}
                     size={640}
+                    sizes="(min-width: 1024px) 620px, 100vw"
                     priority={i === 0}
                     className={
                       full
                         ? "h-full w-full object-cover transition-transform duration-500 hover:scale-105"
-                        : "h-[82%] w-[82%] animate-rise drop-shadow-[0_24px_24px_rgb(20_38_28/0.18)]"
+                        : "h-[82%] w-[82%] animate-settle drop-shadow-[0_24px_24px_rgb(20_38_28/0.18)]"
                     }
                   />
                 ),
                 thumb: <ProductVisual product={photo} size={96} className={full ? "h-full w-full" : "h-[86%] w-[86%]"} />,
-                zoomed: <ProductVisual product={photo} size={1200} className="h-full w-full object-contain rounded-2xl" />,
+                zoomed: <ProductVisual product={photo} size={1200} sizes="100vw" className="h-full w-full object-contain rounded-2xl" />,
               };
             })}
           >
@@ -276,7 +281,7 @@ async function Content({ params }: Pick<Props, "params">) {
               </ul>
             </section>
 
-            {description.trim() && (
+            {description && (
               <section className="sheet" aria-labelledby="description-heading">
                 <h2 id="description-heading" className="text-lg font-bold">
                   Описание

@@ -1,8 +1,18 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Listing, ListingHeader, ListingSkeleton } from "@/components/listing/Listing";
+import { listingMeta } from "@/lib/page-meta";
 
-export const metadata: Metadata = { title: "Нови продукти", description: "Последните попълнения в магазина.", alternates: { canonical: "/novi" } };
+export async function generateMetadata({ searchParams }: PageProps<"/novi">): Promise<Metadata> {
+  return listingMeta(
+    {
+      title: "Нови продукти",
+      description: "Последните попълнения в магазина: нови стоки за дома, кухнята, децата и красотата, с цени в евро и доставка в цяла България.",
+      path: "/novi",
+    },
+    await searchParams,
+  );
+}
 
 async function Content({ searchParams }: Pick<PageProps<"/novi">, "searchParams">) {
   return <Listing scope={{ isNew: true }} searchParams={await searchParams} basePath="/novi" />;

@@ -6,6 +6,10 @@ import { optimizedImage } from "@/lib/optimized-image";
 import type { CategoryNode, ProductCardData } from "@/lib/queries";
 import { isTileImage, TILE_PRESETS } from "@/lib/tile-art";
 
+/** How wide a tile's picture is drawn: half the screen on a phone (more in a wide tile), a third on a computer. */
+const artSizes = (wide: boolean) => (wide ? "(min-width: 768px) 384px, 62vw" : "(min-width: 768px) 384px, 48vw");
+const frameSizes = "(min-width: 768px) 200px, 40vw";
+
 const art = "tile-art absolute object-contain transition-transform duration-500 ease-out-soft group-hover:scale-[1.03]";
 /** Where a tile's picture stands: across the bottom of a square tile, to the right of the name in a wide one. */
 const artPlace = (wide: boolean) =>
@@ -15,7 +19,7 @@ const artPlace = (wide: boolean) =>
 function CategoryArt({ src, wide }: { src: string; wide: boolean }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- sized by the tile's classes; the file itself is resized by optimizedImage
-    <img {...optimizedImage(src, 640)} alt="" className={`${art} ${artPlace(wide)}`} loading="eager" decoding="async" />
+    <img {...optimizedImage(src, 384, artSizes(wide))} alt="" className={`${art} ${artPlace(wide)}`} loading="eager" decoding="async" />
   );
 }
 
@@ -36,14 +40,14 @@ function UploadedArt({ src, wide }: { src: string; wide: boolean }) {
       <div className={framesPlace(wide)}>
         <span className={frame}>
           {/* eslint-disable-next-line @next/next/no-img-element -- sized by the tile's classes; the file itself is resized by optimizedImage */}
-          <img {...optimizedImage(src, 640)} alt="" className={`${framed} object-cover`} loading="lazy" decoding="async" />
+          <img {...optimizedImage(src, 384, artSizes(wide))} alt="" className={`${framed} object-cover`} loading="lazy" decoding="async" />
         </span>
       </div>
     );
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element -- sized by the tile's classes; the file itself is resized by optimizedImage
-    <img {...optimizedImage(src, 640)} alt="" className={`${art} ${artPlace(wide)} drop-shadow-[0_12px_12px_rgb(90_55_40/0.25)]`} loading="lazy" decoding="async" />
+    <img {...optimizedImage(src, 384, artSizes(wide))} alt="" className={`${art} ${artPlace(wide)} drop-shadow-[0_12px_12px_rgb(90_55_40/0.25)]`} loading="lazy" decoding="async" />
   );
 }
 
@@ -60,7 +64,7 @@ function TileArt({ products, icon, wide }: { products: ProductCardData[]; icon: 
     <div className={framesPlace(wide)} aria-hidden>
       {products.slice(0, wide ? 3 : 2).map((p) => (
         <span key={p.id} className={frame}>
-          <ProductVisual product={p} className={framed} />
+          <ProductVisual product={p} sizes={frameSizes} className={framed} />
         </span>
       ))}
     </div>
@@ -87,7 +91,7 @@ function CategoryTile({
     // The tile clips its picture, so the Christmas snow lies on this wrapper instead (see christmas.css):
     // it stands above the tile, and the sheen that crosses the tile stays inside it.
     // A grid of one cell: the tile fills it, whatever height the row gives.
-    <div className={`snowy grid animate-rise ${wide ? "min-h-[min(32vw,12rem)]" : "min-h-[min(44vw,14rem)]"} ${area}`} style={{ animationDelay: `${80 + index * 60}ms` }}>
+    <div className={`snowy grid ${index < 6 ? "animate-settle" : "animate-rise"} ${wide ? "min-h-[min(32vw,12rem)]" : "min-h-[min(44vw,14rem)]"} ${area}`} style={{ animationDelay: `${Math.min(80 + index * 60, 500)}ms` }}>
     <Link
       href={`/kategoria/${category.slug}`}
       className="bento-tile group relative isolate overflow-hidden rounded-tile px-[1.05rem] pt-3.5 text-ink transition-shadow duration-300 hover:shadow-lift sm:px-6 sm:pt-5"

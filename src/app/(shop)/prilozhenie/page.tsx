@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { InfoPage } from "@/components/InfoPage";
 import { InstallButton } from "@/components/InstallApp";
+import { pageMeta } from "@/lib/page-meta";
 import { site } from "@/lib/site";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: "Приложение за телефона",
   description: "Добави магазина на началния екран на телефона си и го отваряй като приложение, без App Store и Google Play.",
-};
+  path: "/prilozhenie",
+});
 
 export default function Page() {
   return (

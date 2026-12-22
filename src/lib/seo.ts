@@ -7,8 +7,10 @@ import { brands, categories, products } from "@/db/schema";
 import { deliveryState } from "./availability";
 import { freeDeliveriesOf, type FreeDeliverySource } from "./free-delivery";
 import { catalogCacheLife, freeDeliveryColumns, pricedColumns } from "./pricing";
+import { choiceWord, ownColorPrice, priceRange } from "./product-colors";
 import { CATALOG_TAG, sellable } from "./queries";
-import { COMPANY, ORIGIN_LABELS, shippingFor, site, WITHDRAWAL_DAYS } from "./site";
+import { deliveryDays, descriptionLine, extraUnit, plainText, shortTitle, tidyName, withoutPriceLines } from "./search-text";
+import { COMPANY, ORIGIN_LABELS, shippingFor, site, STORE, WITHDRAWAL_DAYS } from "./site";
 
 /**
  * What search engines and Google Shopping read about the shop: absolute addresses, the whole catalogue in
@@ -36,26 +38,59 @@ export function shareCardUrl(p: { slug: string; name: string; brand: string | nu
   return absoluteUrl(`/produkt/${p.slug}/karta.png?v=${createHash("sha256").update(drawn).digest("hex").slice(0, 10)}`);
 }
 
-/** "Име Марка 500 г": what people type into a search box. */
-export function productTitle(p: { name: string; brand: string | null; unit: string }) {
-  const brand = p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase()) ? ` ${p.brand}` : "";
-  return `${p.name}${brand}${p.unit ? ` ${p.unit}` : ""}`.replace(/\s+/g, " ").trim();
+type Titled = { name: string; seoName?: string | null; brand: string | null; unit: string };
+
+/**
+ * "Име Марка 500 г": what people type into a search box, without the emoji and capitals of the name in the shop
+ * (lib/search-text.ts). A name the admin wrote for Google is taken as it is.
+ */
+export function productTitle(p: Titled) {
+  if (p.seoName?.trim()) return p.seoName.trim();
+  const name = tidyName(p.name);
+  const brand = p.brand && !name.toLowerCase().includes(p.brand.toLowerCase()) ? ` ${p.brand}` : "";
+  const unit = extraUnit(name, p.unit);
+  return `${name}${brand}${unit ? ` ${unit}` : ""}`;
+}
+
+/** The same, no longer than Google shows: the page's <title>. */
+export const productPageTitle = (p: Titled) => shortTitle(productTitle(p));
+
+/** The product's description for schema.org and the feeds: without emoji and without prices typed in it. */
+export const cleanDescription = (description: string) =>
+  plainText(withoutPriceLines(description)).replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+
+/** The colours, only when they are colours: the same list also holds sizes, flavours and models. */
+export const realColors = (colors: readonly string[]) => (colors.length > 0 && choiceWord(colors) === "цвят" ? [...colors] : []);
+
+/**
+ * The lowest price the product is sold at, and the crossed-out one that belongs to it. It is what the product's
+ * page shows before anything is chosen, so the page, its structured data and the feeds all state the same price.
+ */
+export function lowestPrice(p: { price: number; oldPrice: number | null; colors: string[]; colorPrices: (number | null)[]; promoPercent: number | null }) {
+  const { min, max } = priceRange(p);
+  if (min === p.price) return { price: min, oldPrice: p.oldPrice, from: max > min };
+  const own = p.colors.map((c) => ownColorPrice(p, c)).find((o) => o?.price === min);
+  return { price: min, oldPrice: own?.oldPrice ?? null, from: max > min };
 }
 
 /** The text a page shows in search results: the product's own description, or one built from its facts. */
 export function productDescription(
-  p: { name: string; brand: string | null; unit: string; description: string; origin: string | null; price: number },
+  p: Titled & { description: string; origin: string | null } & Parameters<typeof lowestPrice>[0],
   categoryName?: string | null,
 ) {
-  const own = p.description.replace(/\s+/g, " ").trim();
+  const text = descriptionLine(p.description, p.name);
+  // A name written for Google says what the text often does not, and tells apart products described in the same words.
+  const own = p.seoName && text && !text.includes(p.seoName) ? `${p.seoName}. ${text}` : text;
   if (own.length >= 70) return clip(own, 160);
+  const { price, from } = lowestPrice(p);
   const facts = [
-    productTitle(p),
+    own.includes(productTitle(p)) ? null : productTitle(p),
     categoryName ? `от категория ${categoryName}` : null,
     p.origin && ORIGIN_LABELS[p.origin] ? `произход ${ORIGIN_LABELS[p.origin]}` : null,
   ].filter(Boolean);
-  const lead = own ? `${own} ` : "";
-  return clip(`${lead}${facts.join(", ")} — ${euro(p.price)}. Поръчай онлайн с доставка до офис, адрес или автомат в цяла България.`, 160);
+  const lead = own ? `${own}${/[.!?…]$/.test(own) ? "" : "."} ` : "";
+  const rest = facts.join(", ");
+  return clip(`${lead}${rest.charAt(0).toUpperCase()}${rest.slice(1)} — ${from ? "от " : ""}${euro(price)}. Поръчай онлайн с доставка до офис, адрес или автомат в цяла България.`, 160);
 }
 
 function clip(text: string, max: number) {
@@ -121,6 +156,29 @@ export function organizationJsonLd() {
   };
 }
 
+/** The shop in Pleven, where people walk in: apart from the company, whose registered address is another one. */
+export function storeJsonLd() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Store",
+    "@id": `${site.url}/#store`,
+    name: site.name,
+    url: absoluteUrl("/kontakti"),
+    image: absoluteUrl("/opengraph-image"),
+    telephone: site.phoneHref.replace("tel:", ""),
+    email: site.email,
+    address: { "@type": "PostalAddress", streetAddress: STORE.street, addressLocality: STORE.city, addressCountry: "BG" },
+    hasMap: STORE.mapsUrl,
+    openingHoursSpecification: {
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: ["Tuesday", "Wednesday", "Thursday", "Friday"],
+      opens: "11:30",
+      closes: "18:30",
+    },
+    parentOrganization: { "@id": organizationId },
+  };
+}
+
 export function websiteJsonLd() {
   return {
     "@context": "https://schema.org",
@@ -159,16 +217,32 @@ export function returnPolicy() {
  */
 export const cheapestShipping = (p: FreeDeliverySource) => (freeDeliveriesOf(p).length > 0 ? 0 : shippingFor("office", 0));
 
-/** Cheapest delivery for the product, 1–3 days to send and 1–2 days on the road. */
-export function shippingDetails(p: FreeDeliverySource) {
+/** Days on the road once the parcel is sent. */
+const TRANSIT = { min: 1, max: 3 };
+
+/**
+ * Days until the parcel is sent: at once, or what is left of the time written on the product ("7 дни" is until it
+ * reaches the customer). Null when goods are on their way to the shop and nobody has said for when.
+ */
+function handlingDays(p: { availability?: string | null; deliveryTime?: string | null }) {
+  if (deliveryState(p).kind === "available") return { min: 0, max: 1 };
+  const days = deliveryDays(p.deliveryTime);
+  if (!days) return null;
+  const max = Math.max(1, days.max - TRANSIT.max);
+  return { min: Math.min(max, Math.max(0, days.min - TRANSIT.min)), max };
+}
+
+/** Cheapest delivery for the product and how long it takes. */
+export function shippingDetails(p: FreeDeliverySource & { availability?: string | null; deliveryTime?: string | null }) {
+  const handling = handlingDays(p);
   return {
     "@type": "OfferShippingDetails",
     shippingDestination: { "@type": "DefinedRegion", addressCountry: "BG" },
     shippingRate: { "@type": "MonetaryAmount", value: (cheapestShipping(p) / 100).toFixed(2), currency: "EUR" },
     deliveryTime: {
       "@type": "ShippingDeliveryTime",
-      handlingTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: 1, unitCode: "DAY" },
-      transitTime: { "@type": "QuantitativeValue", minValue: 1, maxValue: 3, unitCode: "DAY" },
+      handlingTime: handling ? { "@type": "QuantitativeValue", minValue: handling.min, maxValue: handling.max, unitCode: "DAY" } : undefined,
+      transitTime: { "@type": "QuantitativeValue", minValue: TRANSIT.min, maxValue: TRANSIT.max, unitCode: "DAY" },
     },
   };
 }
@@ -205,6 +279,8 @@ export async function getSeoCatalog() {
       slug: products.slug,
       sku: products.sku,
       name: products.name,
+      seoName: products.seoName,
+      gtin: products.gtin,
       description: products.description,
       unit: products.unit,
       image: products.image,
@@ -214,6 +290,7 @@ export async function getSeoCatalog() {
       deliveryTime: products.deliveryTime,
       ...freeDeliveryColumns,
       colors: products.colorOptions,
+      colorPrices: products.colorPrices,
       createdAt: products.createdAt,
       ...pricedColumns,
       brand: brands.name,

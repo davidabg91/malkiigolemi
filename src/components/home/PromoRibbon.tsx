@@ -33,7 +33,8 @@ function Spotlight({ product }: { product: ProductCardData }) {
       >
         <ProductVisual
           product={product}
-          size={512}
+          size={384}
+          sizes="(min-width: 640px) 384px, 100vw"
           className={`absolute inset-0 m-auto transition-transform duration-500 ease-out-soft group-hover:scale-105 ${isFull ? "h-full w-full" : "h-[84%] w-[84%]"}`}
         />
         <ProductStamp className="bottom-2 right-2 h-5 px-1.5 py-0.5" />

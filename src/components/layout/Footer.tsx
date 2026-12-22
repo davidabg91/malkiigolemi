@@ -5,7 +5,7 @@ import { SnowToggle } from "@/components/season/Snow";
 import { ShareButton } from "@/components/ShareButton";
 import { FacebookIcon, Logo } from "@/components/ui";
 import { getSeason } from "@/lib/season-settings";
-import { COMPANY, site } from "@/lib/site";
+import { COMPANY, site, STORE } from "@/lib/site";
 import { META_PIXEL_ID } from "@/lib/consent";
 
 export const INFO_PAGES = [
@@ -94,7 +94,12 @@ export async function Footer() {
             </li>
             <li className="flex gap-3">
               <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#f0bd80]" aria-hidden />
-              {site.address}
+              <span>
+                <a href={STORE.mapsUrl} target="_blank" rel="noopener noreferrer" className="hover:text-[#f0bd80]">
+                  Магазин: {STORE.address}
+                </a>
+                <span className="mt-1 block text-sm text-cream/70">Доставка до всяка точка на България</span>
+              </span>
             </li>
             <li className="flex gap-3">
               <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#f0bd80]" aria-hidden />
@@ -125,12 +130,12 @@ export async function Footer() {
         </div>
       </section>
       <div className="border-t border-cream/10">
-        <div className="container-shop flex flex-col gap-1.5 py-5 text-sm text-cream/50 sm:flex-row sm:items-center sm:justify-between">
+        <div className="container-shop flex flex-col gap-1.5 py-5 text-sm text-cream/65 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p>© 2026 {site.name}. Всички права запазени.</p>
             <p className="mt-1 text-xs">
               {COMPANY.name} · ЕИК {COMPANY.eik}
-              {COMPANY.vatNumber && <> · ДДС № {COMPANY.vatNumber}</>} · {COMPANY.address}
+              {COMPANY.vatNumber && <> · ДДС № {COMPANY.vatNumber}</>} · Седалище: {COMPANY.address}
             </p>
             {/* Moving decoration needs a way to stop it; the choice stays on the visitor's device. */}
             {season.snow && <SnowToggle className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-cream/70 underline-offset-4 transition hover:text-[#f0bd80] hover:underline" />}

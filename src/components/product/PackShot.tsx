@@ -283,12 +283,15 @@ export function ProductVisual({
   product,
   className,
   size = 256,
+  sizes,
   priority = false,
 }: {
   product: { image: string | null; pack: string; color: string; brand: string | null; name: string };
   className?: string;
   /** Roughly how wide the photo is drawn, in CSS pixels. Picks which resized copy is downloaded. */
   size?: number;
+  /** How wide it is drawn on which screen (the HTML attribute), for photos bigger than a thumbnail. */
+  sizes?: string;
   /** The page's main picture: downloaded first instead of lazily, so it shows (and is measured) sooner. */
   priority?: boolean;
 }) {
@@ -301,7 +304,7 @@ export function ProductVisual({
     return (
       // eslint-disable-next-line @next/next/no-img-element -- sized by the caller's classes; the file itself is resized by optimizedImage
       <img
-        {...optimizedImage(product.image, size)}
+        {...optimizedImage(product.image, size, sizes)}
         // Name and brand: what people search for, in Google Images too.
         alt={product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) ? `${product.name} – ${product.brand}` : product.name}
         loading={priority ? "eager" : "lazy"}

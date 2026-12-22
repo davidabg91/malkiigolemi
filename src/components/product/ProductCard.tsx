@@ -4,6 +4,7 @@ import { ViewCount } from "@/components/admin/ProductViews";
 import { LogoArt } from "@/components/ui";
 import { discountPercent, formatPrice } from "@/lib/format";
 import type { FreeDeliverySource } from "@/lib/free-delivery";
+import { CARD_SIZES } from "@/lib/optimized-image";
 import { priceRange } from "@/lib/product-colors";
 import type { ProductCardData } from "@/lib/queries";
 import { WishlistButton } from "./AddToCart";
@@ -104,6 +105,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
         >
           <ProductVisual
             product={product}
+            sizes={CARD_SIZES}
             className={`absolute inset-0 m-auto ${
               isFull
                 ? "h-full w-full transition-transform duration-500 ease-out-soft group-hover:scale-105"

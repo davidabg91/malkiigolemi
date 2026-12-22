@@ -28,10 +28,12 @@ export const metadata: Metadata = {
   category: "shopping",
   icons: {
     icon: [
-      { url: "/favicon.svg", type: "image/svg+xml" },
-      { url: "/favicon.png", sizes: "512x512", type: "image/png" },
+      // Small files: the browser downloads one on every first visit (the 512 px one is 255 KB).
+      { url: "/favicon-48.png", sizes: "48x48", type: "image/png" },
+      { url: "/favicon-96.png", sizes: "96x96", type: "image/png" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
     ],
-    shortcut: "/favicon.png",
+    shortcut: "/favicon-48.png",
     apple: "/apple-touch-icon.png",
   },
   // On an iPhone's home screen the shop opens full screen under this name.
