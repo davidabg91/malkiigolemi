@@ -11,6 +11,7 @@ import { formatPrice, unitPriceFor } from "@/lib/format";
 import { ColorTag } from "@/components/product/ColorTag";
 import { FreeDeliveryPill } from "@/components/product/FreeDelivery";
 import { DeliveryPill } from "@/components/product/DeliveryPill";
+import { CartSuggestions } from "@/components/checkout/CartSuggestions";
 import { FreeShippingProgress } from "@/components/checkout/FreeShippingProgress";
 import { freeOffers } from "@/lib/free-delivery";
 import { ownColorPrice } from "@/lib/product-colors";
@@ -125,6 +126,7 @@ export function CartDrawer() {
                   </ul>
                 </div>
                 <div className="space-y-3 border-t border-line bg-paper px-5 py-5 sm:rounded-bl-[2rem] sm:px-6">
+                  <CartSuggestions onNavigate={close} className="[@media(max-height:35rem)]:hidden" />
                   <FreeShippingProgress subtotal={subtotal} offers={freeOffers(items)} />
                   <div className="flex items-baseline justify-between">
                     <span className="text-ink-soft">Междинна сума</span>

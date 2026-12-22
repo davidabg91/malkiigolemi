@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CartLine } from "@/components/layout/CartDrawer";
 import { ProductGrid } from "@/components/product/ProductCard";
 import { btn } from "@/components/ui";
+import { CartSuggestions } from "@/components/checkout/CartSuggestions";
 import { FreeShippingProgress } from "@/components/checkout/FreeShippingProgress";
 import { formatPrice } from "@/lib/format";
 import { FREE_DELIVERY_CARD, freeDeliveryWhere, freeDeliveryWith, freeOffers } from "@/lib/free-delivery";
@@ -45,7 +46,7 @@ export function CartPage() {
 
   return (
     <div className="grid items-start gap-8 lg:grid-cols-[1fr_24rem]">
-      <div className="rounded-tile bg-paper px-5 py-2 shadow-soft sm:px-7">
+      <div className="min-w-0 rounded-tile bg-paper px-5 py-2 shadow-soft sm:px-6">
         <ul className="divide-y divide-line">
           {items.map((i) => (
             <CartLine key={lineKey(i)} item={i} />
@@ -56,6 +57,7 @@ export function CartPage() {
             Изпразни количката
           </button>
         </div>
+        <CartSuggestions className="border-t border-line pb-4 pt-4" />
       </div>
 
       <aside className="space-y-4 rounded-tile bg-paper p-6 shadow-soft lg:sticky lg:top-44" aria-label="Обобщение">

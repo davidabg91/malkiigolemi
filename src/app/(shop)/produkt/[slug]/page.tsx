@@ -13,6 +13,7 @@ import { Description } from "@/components/product/Description";
 import { ProductVisual } from "@/components/product/PackShot";
 import { Badges, PhotoFoot, ProductCard, ProductStamp } from "@/components/product/ProductCard";
 import { ProductBuy } from "@/components/product/ProductBuy";
+import { Explore } from "@/components/product/Explore";
 import { ProductGallery } from "@/components/product/ProductGallery";
 import { RecentlyViewed } from "@/components/product/Recent";
 import { ShareButton } from "@/components/ShareButton";
@@ -22,10 +23,11 @@ import { Breadcrumbs, SectionHeading } from "@/components/ui";
 import { getSession } from "@/lib/auth";
 import { deliveryState } from "@/lib/availability";
 import { FREE_DELIVERY_CARD, freeDeliveriesOf, freeDeliveryLine, freeDeliveryNames, freeDeliveryWhere, freeDeliveryWith } from "@/lib/free-delivery";
-import { getProduct } from "@/lib/queries";
+import { getProduct, RELATED } from "@/lib/queries";
 import { descriptionParts, isLongText } from "@/lib/rich-text";
 import { withoutPriceLines } from "@/lib/search-text";
 import { absoluteUrl, breadcrumbJsonLd, cleanDescription, jsonLdHtml, lowestPrice, organizationId, productDescription, productImageUrl, productPageTitle, productTitle, realColors, returnPolicy, schemaAvailability, shareCardUrl, shippingDetails } from "@/lib/seo";
+import { relatedFromElsewhere } from "@/lib/recommend";
 import { originLabel } from "@/lib/countries";
 import { FREE_SHIPPING_SHORT, site, WITHDRAWAL_DAYS } from "@/lib/site";
 
@@ -68,6 +70,8 @@ async function Content({ params }: Pick<Props, "params">) {
     notFound();
   }
   const { product, category, parent, related } = data;
+  // The rest of a small category's row comes from the categories near it and from what is opened most.
+  const others = [...related, ...(await relatedFromElsewhere(product.categoryId, RELATED - related.length))];
   const { description: written, images, ...cardData } = product;
   // A price typed in the text stays behind when the real one changes; the page shows the real one itself.
   const description = withoutPriceLines(written);
@@ -151,40 +155,43 @@ async function Content({ params }: Pick<Props, "params">) {
             </div>
           )}
         </div>
-        <div className="mt-3 lg:mt-6 lg:grid lg:grid-cols-2 lg:gap-10">
-          <ProductGallery
-            label={product.name}
-            slides={photos.map((image, i) => {
-              const photo = { ...product, image, name: i === 0 ? product.name : `${product.name} – снимка ${i + 1}` };
-              const full = isFullPhoto(image);
-              return {
-                key: image ?? "pack",
-                background: full ? "#efefed" : `color-mix(in srgb, ${product.color} 4%, #efefed)`,
-                photo: (
-                  <ProductVisual
-                    product={photo}
-                    size={640}
-                    sizes="(min-width: 1024px) 620px, 100vw"
-                    priority={i === 0}
-                    className={
-                      full
-                        ? "h-full w-full object-cover transition-transform duration-500 hover:scale-105"
-                        : "h-[82%] w-[82%] animate-settle drop-shadow-[0_24px_24px_rgb(20_38_28/0.18)]"
-                    }
-                  />
-                ),
-                thumb: <ProductVisual product={photo} size={96} className={full ? "h-full w-full" : "h-[86%] w-[86%]"} />,
-                zoomed: <ProductVisual product={photo} size={1200} sizes="100vw" className="h-full w-full object-contain rounded-2xl" />,
-              };
-            })}
-          >
-            <div className="absolute left-3 top-3 origin-top-left lg:left-5 lg:top-5 lg:scale-110">
-              <Badges product={cardData} />
-            </div>
-            <PhotoFoot product={product} large>
-              <ProductStamp className="bottom-3 right-3 h-6 px-1.5 py-1 sm:bottom-4 sm:right-4 sm:h-7" />
-            </PhotoFoot>
-          </ProductGallery>
+        <div className="mt-3 lg:mt-6 lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-x-10">
+          {/* The photo stays in view beside the texts, inside this column only: not over the row of products under it. */}
+          <div className="min-w-0 lg:row-span-2">
+            <ProductGallery
+              label={product.name}
+              slides={photos.map((image, i) => {
+                const photo = { ...product, image, name: i === 0 ? product.name : `${product.name} – снимка ${i + 1}` };
+                const full = isFullPhoto(image);
+                return {
+                  key: image ?? "pack",
+                  background: full ? "#efefed" : `color-mix(in srgb, ${product.color} 4%, #efefed)`,
+                  photo: (
+                    <ProductVisual
+                      product={photo}
+                      size={640}
+                      sizes="(min-width: 1024px) 620px, 100vw"
+                      priority={i === 0}
+                      className={
+                        full
+                          ? "h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+                          : "h-[82%] w-[82%] animate-settle drop-shadow-[0_24px_24px_rgb(20_38_28/0.18)]"
+                      }
+                    />
+                  ),
+                  thumb: <ProductVisual product={photo} size={96} className={full ? "h-full w-full" : "h-[86%] w-[86%]"} />,
+                  zoomed: <ProductVisual product={photo} size={1200} sizes="100vw" className="h-full w-full object-contain rounded-2xl" />,
+                };
+              })}
+            >
+              <div className="absolute left-3 top-3 origin-top-left lg:left-5 lg:top-5 lg:scale-110">
+                <Badges product={cardData} />
+              </div>
+              <PhotoFoot product={product} large>
+                <ProductStamp className="bottom-3 right-3 h-6 px-1.5 py-1 sm:bottom-4 sm:right-4 sm:h-7" />
+              </PhotoFoot>
+            </ProductGallery>
+          </div>
 
           <div className="space-y-2.5 lg:space-y-5">
             <div className="sheet">
@@ -281,7 +288,21 @@ async function Content({ params }: Pick<Props, "params">) {
                 ))}
               </ul>
             </section>
+          </div>
 
+          {/* On a phone right after the price and the delivery, before the long texts; on a computer across the page, under them. */}
+          {others.length > 0 && (
+            <section aria-labelledby="related-heading" className="min-w-0 py-6 lg:order-last lg:col-span-2 lg:pb-0 lg:pt-20">
+              <SectionHeading id="related-heading" title="Може да ти хареса още" />
+              <Carousel label="Подобни продукти">
+                {others.map((p) => (
+                  <ProductCard key={p.id} product={p} />
+                ))}
+              </Carousel>
+            </section>
+          )}
+
+          <div className="space-y-2.5 lg:mt-5 lg:space-y-5">
             {description && (
               <section className="sheet" aria-labelledby="description-heading">
                 <h2 id="description-heading" className="text-lg font-bold">
@@ -316,20 +337,11 @@ async function Content({ params }: Pick<Props, "params">) {
         <Reviews productId={product.id} slug={product.slug} />
       </Suspense>
 
-      {related.length > 0 && (
-        <section aria-labelledby="related-heading" className="max-lg:pt-6">
-          <SectionHeading id="related-heading" title="Може да ти хареса още" />
-          <Carousel label="Подобни продукти">
-            {related.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </Carousel>
-        </section>
-      )}
-
       <div className="max-lg:pt-6">
         <RecentlyViewed current={cardData} />
       </div>
+
+      <Explore not={[product.id, ...others.map((p) => p.id)]} />
     </div>
   );
 }

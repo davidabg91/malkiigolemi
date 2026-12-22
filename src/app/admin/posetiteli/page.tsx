@@ -153,7 +153,13 @@ async function Visitors({ searchParams }: Pick<PageProps<"/admin/posetiteli">, "
             <StatTile
               label="Поръчаха"
               value={`${funnel.order} (${percent(funnel.order, funnel.visitors)})`}
-              hint={kpis.orderValue ? `от посетителите · ${formatPrice(kpis.orderValue)} общо` : "от посетителите"}
+              hint={[
+                "от посетителите",
+                kpis.orderValue ? `${formatPrice(kpis.orderValue)} общо` : "",
+                kpis.perOrder ? `средно ${kpis.perOrder.toFixed(1).replace(".", ",")} продукта в поръчка` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             />
           </ul>
 
