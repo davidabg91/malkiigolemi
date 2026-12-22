@@ -1,21 +1,20 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Globe } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Carousel } from "@/components/product/Carousel";
 import { ProductCard } from "@/components/product/ProductCard";
 import type { ProductCardData } from "@/lib/queries";
 
-type Tab = { id: string; label: string; flag: { stripes: string[]; vertical?: boolean } | null; blurb: string; products: ProductCardData[] };
+type Tab = { id: string; label: string; /** Address of the flag's picture. */ flag: string | null; blurb: string; products: ProductCardData[] };
 
-function Flag({ stripes, vertical }: { stripes: string[]; vertical?: boolean }) {
+/** The country's flag; a globe for an origin the admin wrote in their own words. */
+function Flag({ src }: { src: string | null }) {
+  if (!src) return <Globe className="h-4 w-4 shrink-0" aria-hidden />;
   return (
-    <span className={`flex h-4 w-6 overflow-hidden rounded-[3px] ring-1 ring-ink/10 ${vertical ? "" : "flex-col"}`} aria-hidden>
-      {stripes.map((c, i) => (
-        <span key={i} className="flex-1" style={{ background: c }} />
-      ))}
-    </span>
+    // eslint-disable-next-line @next/next/no-img-element -- a tiny drawing, nothing to resize
+    <img src={src} alt="" width={24} height={16} loading="lazy" decoding="async" className="h-4 w-6 shrink-0 rounded-[3px] object-cover ring-1 ring-ink/10" />
   );
 }
 
@@ -43,7 +42,7 @@ export function OriginTabs({ tabs }: { tabs: Tab[] }) {
               onClick={() => setActive(t.id)}
               className={`inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-semibold transition ${t.id === tab.id ? "bg-ink text-cream shadow-soft" : "text-ink-soft hover:text-ink"}`}
             >
-              {t.flag && <Flag stripes={t.flag.stripes} vertical={t.flag.vertical} />}
+              <Flag src={t.flag} />
               {t.label}
             </button>
           ))}

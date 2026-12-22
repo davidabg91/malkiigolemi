@@ -15,10 +15,10 @@ import { ProductCard } from "@/components/product/ProductCard";
 import { btn, SectionHeading } from "@/components/ui";
 import { formatPrice } from "@/lib/format";
 import { getCategoryShowcase, getCategoryTree, getHomeData } from "@/lib/queries";
+import { getMostWanted } from "@/lib/recommend";
 import { getSeason } from "@/lib/season-settings";
 import { jsonLdHtml, organizationJsonLd, storeJsonLd, websiteJsonLd } from "@/lib/seo";
-import { originLabel } from "@/lib/countries";
-import { ORIGIN_FLAGS } from "@/lib/site";
+import { originFlag, originLabel } from "@/lib/countries";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
@@ -35,10 +35,11 @@ const BENEFITS = [
 const seeAll = "inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-semibold text-forest hover:underline sm:gap-1.5 sm:text-base";
 
 export default async function HomePage() {
-  const [tree, showcase, home, season] = await Promise.all([
+  const [tree, showcase, home, wanted, season] = await Promise.all([
     getCategoryTree(),
     getCategoryShowcase(),
     getHomeData(),
+    getMostWanted(),
     getSeason(),
   ]);
 
@@ -57,6 +58,17 @@ export default async function HomePage() {
           </div>
         )}
       </div>
+
+      {wanted.length > 0 && (
+        <section aria-labelledby="wanted-heading">
+          <SectionHeading id="wanted-heading" eyebrow="Какво разглеждат клиентите" title="Най-търсени" />
+          <Carousel label="Най-търсени продукти">
+            {wanted.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </Carousel>
+        </section>
+      )}
 
       <PromoRibbon products={home.promo} />
 
@@ -125,22 +137,23 @@ export default async function HomePage() {
         tabs={home.byOrigin.map((o) => ({
           id: o.origin,
           label: originLabel(o.origin),
-          flag: ORIGIN_FLAGS[o.origin] ?? null,
-          blurb: `${o.count} ${o.count === 1 ? "продукт" : "продукта"} с произход ${originLabel(o.origin)}.`,
+          flag: originFlag(o.origin),
+          blurb: `${o.count} продукта с произход ${originLabel(o.origin)}.`,
           products: o.products,
         }))}
       />
 
       {/* At Christmas a fir garland with cones and berries hangs along the top of this panel; the next
           one gets snow and a string of lights. */}
-      <div className="xmas-fir-wrap">
-        <RegisterBanner />
-        <FirGarland />
+      <div className="grid gap-6 lg:grid-cols-2 lg:gap-10">
+        <div className="xmas-fir-wrap grid">
+          <RegisterBanner />
+          <FirGarland />
+        </div>
+        <Snowy wide lights className="grid">
+          <FacebookSection />
+        </Snowy>
       </div>
-
-      <Snowy wide lights>
-        <FacebookSection />
-      </Snowy>
 
       <section aria-labelledby="why-heading">
         <SectionHeading id="why-heading" eyebrow="Поръчки за малки и големи" title="Пазаруване без изненади" />

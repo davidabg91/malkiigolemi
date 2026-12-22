@@ -1,9 +1,9 @@
 import "server-only";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { cacheTag } from "next/cache";
 import { db } from "@/db";
 import { EXPLORE_PAGE } from "@/components/product/product-grid";
-import { categories, products } from "@/db/schema";
+import { categories, events, products } from "@/db/schema";
 import { catalogCacheLife } from "./pricing";
 import { CATALOG_TAG, getLiveCards, sellable, type ProductCardData } from "./queries";
 
@@ -70,6 +70,34 @@ export async function relatedFromElsewhere(categoryId: number, room: number): Pr
   const others = entries.filter((e) => e.categoryId !== categoryId);
   const more = [...others.filter((e) => close.has(e.categoryId)), ...others.filter((e) => !close.has(e.categoryId))].slice(0, room);
   return inOrder(more.map((e) => e.id));
+}
+
+/** How far back „Най-търсени“ looks. */
+const WANTED_DAYS = 14;
+
+/**
+ * „Най-търсени“: the products opened by the most different visitors in the last two weeks. When too few were
+ * opened, the most opened of all time follow.
+ */
+export async function getMostWanted(count = 12): Promise<ProductCardData[]> {
+  "use cache";
+  await catalogCacheLife();
+  cacheTag(CATALOG_TAG);
+
+  const since = new Date(Date.now() - WANTED_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const [{ entries }, opened] = await Promise.all([
+    getPool(),
+    db
+      .select({ id: products.id })
+      .from(events)
+      .innerJoin(products, eq(events.path, sql`'/produkt/' || ${products.slug}`))
+      .where(and(eq(events.type, "view"), eq(events.kind, "product"), gte(events.day, since)))
+      .groupBy(products.id)
+      .orderBy(desc(sql`count(distinct ${events.visitor})`), desc(products.views)),
+  ]);
+  const onSale = new Set(entries.map((e) => e.id));
+  const ids = new Set([...opened.map((p) => p.id).filter((id) => onSale.has(id)), ...entries.map((e) => e.id)]);
+  return inOrder([...ids].slice(0, count));
 }
 
 /** Sums in cents: what counts as a small addition once delivery is free already, and the least the limit goes down to. */

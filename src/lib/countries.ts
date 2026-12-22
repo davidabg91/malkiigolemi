@@ -196,6 +196,12 @@ const NAMES = new Map(COUNTRIES.map((c) => [c.code, c.name]));
 /** What a stored origin reads like: „Италия“ for "IT"; text the admin wrote stays as it is. */
 export const originLabel = (origin: string) => NAMES.get(origin) ?? origin;
 
+/**
+ * The picture of a country's flag: every country in the list has one in public/flags (from country-flag-icons, MIT).
+ * Null for text the admin wrote. A country added to the list needs its picture there too.
+ */
+export const originFlag = (origin: string) => (NAMES.has(origin) ? `/flags/${origin.toLowerCase()}.svg` : null);
+
 export const MAX_ORIGIN_LENGTH = 60;
 
 /**
