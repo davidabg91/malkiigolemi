@@ -100,17 +100,19 @@ export function cartTotals(items: CartItem[]) {
   return { subtotal, count, savings };
 }
 
-type WishlistState = {
+/** Whole cards kept in the browser. */
+type Remembered = {
   items: ProductCardData[];
-  toggle: (p: ProductCardData) => void;
-};
-
-type RecentState = {
-  items: ProductCardData[];
-  push: (p: ProductCardData) => void;
   /** Takes the fresh cards of the products in `asked` and forgets those that came back without one. */
   refresh: (asked: number[], fresh: ProductCardData[]) => void;
 };
+
+type WishlistState = Remembered & { toggle: (p: ProductCardData) => void };
+
+type RecentState = Remembered & { push: (p: ProductCardData) => void };
+
+const onlyLive = (items: ProductCardData[], asked: number[], fresh: ProductCardData[]) =>
+  items.flatMap((i) => (asked.includes(i.id) ? (fresh.find((p) => p.id === i.id) ?? []) : i));
 
 export const useWishlist = create<WishlistState>()(
   persist(
@@ -122,6 +124,7 @@ export const useWishlist = create<WishlistState>()(
             ? s.items.filter((i) => i.id !== p.id)
             : [p, ...s.items],
         })),
+      refresh: (asked, fresh) => set((s) => ({ items: onlyLive(s.items, asked, fresh) })),
     }),
     { name: "limona-wishlist" },
   ),
@@ -132,8 +135,7 @@ export const useRecent = create<RecentState>()(
     (set) => ({
       items: [],
       push: (p) => set((s) => ({ items: [p, ...s.items.filter((i) => i.id !== p.id)].slice(0, 10) })),
-      refresh: (asked, fresh) =>
-        set((s) => ({ items: s.items.flatMap((i) => (asked.includes(i.id) ? (fresh.find((p) => p.id === i.id) ?? []) : i)) })),
+      refresh: (asked, fresh) => set((s) => ({ items: onlyLive(s.items, asked, fresh) })),
     }),
     { name: "limona-recent" },
   ),

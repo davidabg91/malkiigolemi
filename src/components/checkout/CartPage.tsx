@@ -2,6 +2,7 @@
 
 import { ArrowRight, Heart, ShoppingBag } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { CartLine } from "@/components/layout/CartDrawer";
 import { ProductGrid } from "@/components/product/ProductCard";
 import { btn } from "@/components/ui";
@@ -10,6 +11,7 @@ import { FreeShippingProgress } from "@/components/checkout/FreeShippingProgress
 import { formatPrice } from "@/lib/format";
 import { FREE_DELIVERY_CARD, freeDeliveryWhere, freeDeliveryWith, freeOffers } from "@/lib/free-delivery";
 import { liveCartData } from "@/actions/cart";
+import { askLiveCards } from "@/lib/live-cards";
 import { cartTotals, lineKey, useCart, useFreshCartPrices, useHydrated, useWishlist } from "@/lib/store";
 
 function Empty({ icon: Icon, title, text }: { icon: typeof Heart; title: string; text: string }) {
@@ -105,12 +107,31 @@ export function CartPage() {
   );
 }
 
+/** The browser keeps whole cards: before they are shown the shop is asked which are still on sale and at what price. */
 export function WishlistPage() {
   const hydrated = useHydrated();
   const items = useWishlist((s) => s.items);
+  const refresh = useWishlist((s) => s.refresh);
+  const [checked, setChecked] = useState(false);
+
+  useEffect(() => {
+    const ids = useWishlist.getState().items.map((p) => p.id);
+    if (ids.length === 0) return;
+    const stop = new AbortController();
+    askLiveCards(ids, stop.signal)
+      .then((fresh) => refresh(ids, fresh))
+      // Without an answer the customer still gets the list as it was saved.
+      .catch(() => {})
+      .finally(() => {
+        if (!stop.signal.aborted) setChecked(true);
+      });
+    return () => stop.abort();
+  }, [refresh]);
+
   if (!hydrated) return <Loading />;
   if (items.length === 0) {
     return <Empty icon={Heart} title="Още нямаш любими" text="Натисни сърцето върху продукт, за да го запазиш тук за по-късно." />;
   }
+  if (!checked) return <Loading />;
   return <ProductGrid products={items} />;
 }
