@@ -1,5 +1,6 @@
-import { ArrowRight, BadgePercent, Headset, PackageCheck, ShieldCheck, Truck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { Benefits } from "@/components/home/Benefits";
 import { Bento } from "@/components/home/Bento";
 import { BrandMarquee } from "@/components/home/BrandMarquee";
 import { FacebookSection } from "@/components/home/FacebookSection";
@@ -7,7 +8,6 @@ import { OriginTabs } from "@/components/home/OriginTabs";
 import { PromoRibbon } from "@/components/home/PromoRibbon";
 import { RegisterBanner } from "@/components/home/RegisterBanner";
 import { FirGarland } from "@/components/season/FirGarland";
-import { SnowCap } from "@/components/season/SnowCap";
 import { Snowy } from "@/components/season/Snowy";
 import { Carousel } from "@/components/product/Carousel";
 import { ProductVisual } from "@/components/product/PackShot";
@@ -22,14 +22,6 @@ import { originFlag, originLabel } from "@/lib/countries";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
-
-const BENEFITS = [
-  { icon: Truck, title: "Доставка за 24 часа", text: "Изпращаме в деня на поръчката до офис, адрес или автомат." },
-  { icon: PackageCheck, title: "Преглед преди плащане", text: "Отваряш пратката и плащаш само ако всичко е наред." },
-  { icon: ShieldCheck, title: "Подбрана селекция", text: "Работим директно с производители от Италия и Гърция." },
-  { icon: BadgePercent, title: "Цени за количество", text: "Купуваш повече — плащаш по-малко на брой." },
-  { icon: Headset, title: "Жив човек на телефона", text: "Помагаме при въпроси и обемни поръчки за офиса." },
-];
 
 // Shown on phones too: there the header has no "Нови продукти" link, so this is the way in.
 const seeAll = "inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-semibold text-forest hover:underline sm:gap-1.5 sm:text-base";
@@ -155,21 +147,7 @@ export default async function HomePage() {
         </Snowy>
       </div>
 
-      <section aria-labelledby="why-heading">
-        <SectionHeading id="why-heading" eyebrow="Поръчки за малки и големи" title="Пазаруване без изненади" />
-        <ul className="snowy-rows grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
-          {BENEFITS.map(({ icon: Icon, title, text }, i) => (
-            <li key={title} className={`snowy rounded-card p-6 ${i === 0 ? "bg-lime" : "bg-paper shadow-soft"}`}>
-              <span className={`grid h-12 w-12 place-items-center rounded-2xl ${i === 0 ? "bg-ink text-lime" : "bg-sand text-forest"}`}>
-                <Icon className="h-6 w-6" strokeWidth={1.75} aria-hidden />
-              </span>
-              <h3 className="mt-5 font-semibold leading-snug">{title}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{text}</p>
-              <SnowCap />
-            </li>
-          ))}
-        </ul>
-      </section>
+      <Benefits />
 
       <BrandMarquee brands={home.brands} />
     </div>
