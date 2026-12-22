@@ -2,8 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { InfoPage, DeliveryTable } from "@/components/InfoPage";
 import { StoreLocation } from "@/components/StoreLocation";
+import { pageMeta } from "@/lib/page-meta";
 
-export const metadata: Metadata = { title: "Доставка и плащане" };
+export const metadata: Metadata = pageMeta({
+  title: "Доставка и плащане",
+  description: "Доставка до офис, автомат или адрес: цени, срокове и плащане с карта или наложен платеж. Безплатна до офис или автомат над 25 € с карта.",
+  path: "/dostavka",
+});
 
 export default function Page() {
   return (
@@ -16,6 +21,9 @@ export default function Page() {
       <StoreLocation />
       <h2>Срокове</h2>
       <p>Поръчки, направени до 15:00 ч. в работен ден, се изпращат същия ден и пристигат на следващия работен ден.</p>
+      <p>
+        Продуктите с означение <strong>„Доставка“</strong> и срок (например „Доставка 7 дни“) поръчваме за теб и пристигат в посочения срок. Тези с „Очаква се“ изпращаме, щом пристигнат в магазина.
+      </p>
       <h2>Плащане</h2>
       <p>
         С <strong>наложен платеж</strong> — в брой или с карта при куриера, след като прегледаш пратката — или <strong>с карта онлайн</strong> при

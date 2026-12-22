@@ -8,7 +8,7 @@ export function FacebookSection() {
     <section aria-labelledby="fb-community-heading" className="overflow-hidden rounded-tile border border-sky-100 bg-gradient-to-br from-sky-50/70 via-white to-cyan-50/50 p-6 shadow-soft sm:p-10 lg:p-12">
       <div className="grid items-center gap-10 lg:grid-cols-[1.1fr_0.9fr]">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full bg-[#1877F2]/10 px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-[#1877F2]">
+          <div className="inline-flex items-center gap-2 rounded-full bg-[#1467d6]/10 px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-[#1467d6]">
             <FacebookIcon className="h-3.5 w-3.5" />
             Официална Facebook общност
           </div>
@@ -18,7 +18,7 @@ export function FacebookSection() {
             className="mt-4 font-display text-2xl font-bold leading-tight tracking-tight text-ink sm:text-3xl lg:text-4xl"
           >
             Започнахме във Facebook — <br className="hidden sm:inline" />
-            <span className="text-[#1877F2]">сега сме и с модерен онлайн магазин!</span>
+            <span className="text-[#1467d6]">сега сме и с модерен онлайн магазин!</span>
           </h2>
 
           <p className="mt-4 max-w-xl text-base leading-relaxed text-ink-soft sm:text-lg">
@@ -27,7 +27,7 @@ export function FacebookSection() {
 
           <ul className="mt-6 grid gap-3 sm:grid-cols-2">
             <li className="flex items-center gap-2.5 rounded-xl bg-white/80 p-3 text-sm font-medium text-ink shadow-xs">
-              <Users className="h-5 w-5 shrink-0 text-[#1877F2]" />
+              <Users className="h-5 w-5 shrink-0 text-[#1467d6]" />
               <span>Хиляди активни членове</span>
             </li>
             <li className="flex items-center gap-2.5 rounded-xl bg-white/80 p-3 text-sm font-medium text-ink shadow-xs">
@@ -49,7 +49,7 @@ export function FacebookSection() {
               href={site.facebookUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-12 items-center gap-2.5 rounded-full bg-[#1877F2] px-6 text-sm font-semibold text-white shadow-md shadow-[#1877F2]/25 transition hover:bg-[#166fe5] hover:shadow-lg hover:shadow-[#1877F2]/30"
+              className="inline-flex h-12 items-center gap-2.5 rounded-full bg-[#1467d6] px-6 text-sm font-semibold text-white shadow-md shadow-[#1467d6]/25 transition hover:bg-[#1259bd] hover:shadow-lg hover:shadow-[#1467d6]/30"
             >
               <FacebookIcon className="h-4 w-4" />
               <span>Към Facebook групата</span>
@@ -110,7 +110,7 @@ export function FacebookSection() {
                   href={site.facebookUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#1877F2] py-2.5 text-xs font-semibold text-white transition hover:bg-[#166fe5]"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#1467d6] py-2.5 text-xs font-semibold text-white transition hover:bg-[#1259bd]"
                 >
                   <FacebookIcon className="h-3.5 w-3.5" />
                   Присъедини се в групата

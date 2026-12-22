@@ -16,7 +16,7 @@ import { btn, SectionHeading } from "@/components/ui";
 import { formatPrice } from "@/lib/format";
 import { getCategoryShowcase, getCategoryTree, getHomeData } from "@/lib/queries";
 import { getSeason } from "@/lib/season-settings";
-import { jsonLdHtml, organizationJsonLd, websiteJsonLd } from "@/lib/seo";
+import { jsonLdHtml, organizationJsonLd, storeJsonLd, websiteJsonLd } from "@/lib/seo";
 import { ORIGIN_FLAGS, ORIGIN_LABELS } from "@/lib/site";
 import type { Metadata } from "next";
 
@@ -43,14 +43,14 @@ export default async function HomePage() {
 
   return (
     <div className="container-shop space-y-16 pt-1 sm:space-y-24 sm:pt-6">
-      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml([organizationJsonLd(), websiteJsonLd()])} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml([organizationJsonLd(), storeJsonLd(), websiteJsonLd()])} />
       <div>
         {/* Only categories with something on sale in them. */}
         <Bento tree={tree.filter((c) => c.count > 0)} showcase={showcase} />
         {season.active && (
           <div className="xmas-foot" aria-hidden>
             {/* eslint-disable @next/next/no-img-element -- made by scripts/xmas-foot/make.py, sized by christmas.css */}
-            <img src="/xmas-cone.webp?v=2" alt="" width={684} height={620} loading="lazy" decoding="async" />
+            <img src="/xmas-cone-400.webp" alt="" width={684} height={620} loading="lazy" decoding="async" />
             <img src="/xmas-gift.webp" alt="" width={615} height={770} loading="lazy" decoding="async" />
             {/* eslint-enable @next/next/no-img-element */}
           </div>

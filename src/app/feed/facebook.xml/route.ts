@@ -1,5 +1,6 @@
 import { productFeed } from "@/lib/product-feed";
 import { absoluteUrl, feedAvailability, productImageUrl } from "@/lib/seo";
+import { site } from "@/lib/site";
 
 /**
  * Product feed for a Meta catalogue (Commerce Manager → Catalogue → Data sources → Data feed → scheduled,
@@ -12,6 +13,7 @@ export async function GET() {
     // The photo's file name rides along, so Meta fetches the picture again when the photo is changed.
     image: (p) => (p.image ? absoluteUrl(`/feed/img/${p.id}.jpg?v=${encodeURIComponent(p.image.split("/").pop() ?? "")}`) : productImageUrl(p)),
     availability: (p) => META_AVAILABILITY[feedAvailability(p)] ?? "in stock",
+    brandless: site.name,
   });
 }
 

@@ -53,11 +53,23 @@ const optionalInt = z
     return n;
   });
 
+/** A barcode number (EAN-8, UPC, EAN-13, GTIN-14) whose last digit agrees with the others. */
+function isGtin(v: string) {
+  if (!/^(\d{8}|\d{12,14})$/.test(v)) return false;
+  const digits = [...v].map(Number).reverse();
+  return digits.reduce((sum, d, i) => sum + d * (i % 2 ? 3 : 1), 0) % 10 === 0;
+}
+
 const productSchema = z.object({
   name: z.string().trim().min(2, "Въведи име на продукта.").max(160),
   // Empty = the shop numbers it (see nextSku); editing with it empty keeps the current number.
   sku: z.string().trim().max(40),
   unit: z.string().trim().max(60),
+  seoName: z.string().trim().max(120, "Най-много 120 знака."),
+  gtin: z
+    .string()
+    .transform((v) => v.replace(/[\s-]/g, ""))
+    .refine((v) => v === "" || isGtin(v), "Числото не е вярно. Провери го с опаковката."),
   description: z.string().trim().max(4000),
   // Either an existing category id, or empty when a new one is typed (see newCategory).
   categoryId: z.string().trim(),
@@ -222,6 +234,9 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
     name: d.name,
     sku: d.sku,
     unit: d.unit,
+    // A form opened before these two fields existed does not send them.
+    seoName: formData.has("seoName") ? d.seoName || null : (current?.seoName ?? null),
+    gtin: formData.has("gtin") ? d.gtin || null : (current?.gtin ?? null),
     description: d.description,
     searchText: searchTextOf(d.name, brandName, d.sku, d.unit),
     categoryId,

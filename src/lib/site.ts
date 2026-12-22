@@ -87,6 +87,7 @@ export const DELIVERY_METHODS = [
 const STORE_QUERY = "ул. Анастасия Димитрова 22, ж.к. Сторгозия, Плевен";
 export const STORE = {
   city: "Плевен",
+  street: "ж.к. Сторгозия, ул. „Анастасия Димитрова“ 22",
   address: "ж.к. Сторгозия, ул. „Анастасия Димитрова“ 22, Плевен",
   mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(STORE_QUERY)}`,
   embedUrl: `https://maps.google.com/maps?q=${encodeURIComponent(STORE_QUERY)}&z=16&output=embed`,

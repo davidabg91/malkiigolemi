@@ -114,7 +114,7 @@ export function ProductBuy({ product, delivery }: { product: ProductCardData; de
           </div>
           <div className="buy-delivery">{delivery}</div>
         </div>
-        <p className="mt-1 text-xs text-ink-soft">{from ? "Цена с ДДС — зависи от избора" : "Цена с ДДС"}</p>
+        <p className="mt-1 text-xs text-ink-soft">{from ? "Крайна цена — зависи от избора" : "Крайна цена"}</p>
 
         {bulk && (
           <p className="mt-3 flex items-center gap-2.5 border-t border-line pt-3 text-[0.95rem] font-medium">

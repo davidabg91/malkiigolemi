@@ -3,14 +3,14 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
 import { Listing, ListingHeader, ListingSkeleton } from "@/components/listing/Listing";
+import { listingMeta } from "@/lib/page-meta";
 import { getCategoryPath, getRenamedCategoryPath } from "@/lib/queries";
 import { breadcrumbJsonLd, jsonLdHtml } from "@/lib/seo";
-import { site } from "@/lib/site";
 
 type Props = PageProps<"/kategoria/[...slug]">;
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await params;
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const path = await getCategoryPath(slug);
   if (!path) {
     // A renamed category sends its visitors on (below). A noindex beside that would tell Google to drop the page
@@ -22,14 +22,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const current = path.sub ?? path.root;
   const canonical = path.sub ? `/kategoria/${path.root.slug}/${path.sub.slug}` : `/kategoria/${path.root.slug}`;
   const name = path.sub ? `${path.sub.name} — ${path.root.name}` : path.root.name;
+  const description =
+    current.description ??
+    `${current.name}${path.sub ? ` от категория ${path.root.name}` : ""}: разгледай всички продукти с цени в евро и поръчай онлайн с бърза доставка до офис, адрес или автомат в цяла България.`;
   return {
-    title: `${name} — купи онлайн`,
-    description:
-      current.description ??
-      `${current.name}${path.sub ? ` от категория ${path.root.name}` : ""}: разгледай всички продукти с цени в евро и поръчай онлайн с бърза доставка до офис, адрес или автомат в цяла България.`,
-    // Sorting and filters show the same products, so they all point at the plain category address.
-    alternates: { canonical },
-    openGraph: { type: "website", siteName: site.name, locale: "bg_BG", title: name, url: canonical },
+    ...listingMeta({ title: path.sub ? name : `${name} — купи онлайн`, description, path: canonical }, sp),
+    // An empty shelf is nothing to show in Google; it comes back by itself with the first product.
+    ...(current.count === 0 ? { robots: { index: false, follow: true } } : {}),
   };
 }
 

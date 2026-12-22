@@ -1,31 +1,44 @@
-import { absoluteUrl, cheapestShipping, feedAvailability, getSeoCatalog, productDescription, productImageUrl, productTitle } from "@/lib/seo";
+import { connection } from "next/server";
+import { deliveryDays } from "@/lib/search-text";
+import { absoluteUrl, cheapestShipping, cleanDescription, feedAvailability, getSeoCatalog, lowestPrice, productDescription, productImageUrl, productTitle, realColors } from "@/lib/seo";
 import { site } from "@/lib/site";
 
 type FeedProduct = Awaited<ReturnType<typeof getSeoCatalog>>[number];
 
 /**
  * The product feed in Google's RSS format, which Meta's catalogues read as well. `image` and `availability`
- * differ: Meta takes no WebP photos and calls a product sent on order "available for order".
+ * differ: Meta takes no WebP photos and calls a product sent on order "available for order". Meta also refuses a
+ * product without a brand, so there the shop's own name stands in (`brandless`); Google wants it left out.
  */
-export async function productFeed(opts: { image?: (p: FeedProduct) => string; availability?: (p: FeedProduct) => string } = {}) {
+export async function productFeed(opts: { image?: (p: FeedProduct) => string; availability?: (p: FeedProduct) => string; brandless?: string } = {}) {
+  // The dates below are counted from today, so the feed is made when it is asked for, not when the site is built.
+  await connection();
+  const today = Date.now();
   const catalog = await getSeoCatalog();
   const items = catalog.map((p) => {
-    const onSale = p.oldPrice && p.oldPrice > p.price;
+    const { price, oldPrice } = lowestPrice(p);
+    const onSale = oldPrice !== null && oldPrice > price;
+    const availability = feedAvailability(p);
+    // Google asks for a day on everything that is not sent at once; a text that names no days gives none.
+    const days = availability === "in_stock" ? null : deliveryDays(p.deliveryTime);
     const type = [p.parentCategory, p.category].filter(Boolean).join(" > ");
     const fields: [string, string | null | undefined][] = [
       ["g:id", p.sku || String(p.id)],
       ["g:title", productTitle(p).slice(0, 150)],
-      ["g:description", (p.description.trim() || productDescription(p, p.category)).slice(0, 5000)],
+      ["g:description", (cleanDescription(p.description) || productDescription(p, p.category)).slice(0, 5000)],
       ["g:link", absoluteUrl(`/produkt/${p.slug}`)],
       ["g:image_link", opts.image ? opts.image(p) : productImageUrl(p)],
-      ["g:availability", opts.availability ? opts.availability(p) : feedAvailability(p)],
-      ["g:price", money(onSale ? p.oldPrice! : p.price)],
-      ["g:sale_price", onSale ? money(p.price) : null],
-      ["g:brand", p.brand ?? site.name],
+      ["g:availability", opts.availability ? opts.availability(p) : availability],
+      ["g:availability_date", days ? new Date(today + days.max * 86_400_000).toISOString().slice(0, 16) + "Z" : null],
+      ["g:price", money(onSale ? oldPrice : price)],
+      ["g:sale_price", onSale ? money(price) : null],
+      ["g:brand", p.brand ?? opts.brandless],
       ["g:condition", "new"],
-      ["g:identifier_exists", "no"],
+      ["g:gtin", p.gtin],
+      // "No identifiers" is only true for goods without a brand; a branded one simply has no barcode typed yet.
+      ["g:identifier_exists", p.brand || p.gtin ? null : "no"],
       ["g:product_type", type],
-      ["g:color", p.colors.length ? p.colors.slice(0, 3).join("/") : null],
+      ["g:color", realColors(p.colors).slice(0, 3).join("/")],
     ];
     // The product's other photos. Not for Meta, which takes no WebP: `opts.image` is its converted main photo.
     if (!opts.image) for (const src of p.images) fields.push(["g:additional_image_link", absoluteUrl(src)]);

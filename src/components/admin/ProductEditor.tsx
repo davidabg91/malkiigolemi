@@ -63,7 +63,7 @@ export async function ProductEditor({ id, returnUrl }: { id?: number; returnUrl?
             {product[0].active && (
               <ShareButton
                 url={absoluteUrl(`/produkt/${product[0].slug}`)}
-                title={productTitle({ name: product[0].name, unit: product[0].unit, brand: allBrands.find((b) => b.id === product[0].brandId)?.name ?? null })}
+                title={productTitle({ name: product[0].name, seoName: product[0].seoName, unit: product[0].unit, brand: allBrands.find((b) => b.id === product[0].brandId)?.name ?? null })}
               />
             )}
           </div>

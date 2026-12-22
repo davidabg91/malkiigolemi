@@ -2,7 +2,7 @@
 
 import { Snowflake } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /** Where a person fills in a form or pays: nothing moves over those pages. */
 const QUIET = ["/kolichka", "/porachka", "/plati"];
@@ -407,12 +407,31 @@ function Fall() {
   return <canvas ref={ref} className="xmas-snow" aria-hidden />;
 }
 
+/** True a moment after the page has loaded: the snow must not take a slow phone's time from the page itself. */
+function useSettled() {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    let timer = 0;
+    const wait = () => {
+      timer = window.setTimeout(() => setSettled(true), 1500);
+    };
+    if (document.readyState === "complete") wait();
+    else window.addEventListener("load", wait, { once: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("load", wait);
+    };
+  }, []);
+  return settled;
+}
+
 /** Snow over the shop's pages. It takes no clicks and is hidden from screen readers. */
 export function Snow() {
   const pathname = usePathname();
   const off = useSnowOff();
   const lessMotion = useLessMotion();
-  if (off !== false || lessMotion !== false || QUIET.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
+  const settled = useSettled();
+  if (!settled || off !== false || lessMotion !== false || QUIET.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
   return <Fall />;
 }
 

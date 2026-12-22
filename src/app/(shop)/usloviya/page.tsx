@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CompanyDetails, InfoPage } from "@/components/InfoPage";
+import { pageMeta } from "@/lib/page-meta";
 import { AUTHORITIES, COMPANY, site, WITHDRAWAL_DAYS } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Общи условия" };
+export const metadata: Metadata = pageMeta({
+  title: "Общи условия",
+  description: "Условия за ползване на онлайн магазина malkiigolemi.com: поръчка, цени, плащане, доставка, право на отказ в 14-дневен срок и гаранция.",
+  path: "/usloviya",
+});
 
 const a = "font-medium text-ink underline underline-offset-2";
 

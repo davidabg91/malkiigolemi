@@ -54,6 +54,14 @@ export const products = sqliteTable(
     slug: text("slug").notNull().unique(),
     sku: text("sku").notNull().unique(),
     name: text("name").notNull(),
+    /**
+     * What search engines and Google Shopping call the product, when its name in the shop does not say what it is
+     * („Превърнете детската стая в магично звездно небе“). Null = made from the name (`productTitle` in lib/seo.ts).
+     * The name itself stays as in the Facebook group, because posts are matched to products by it.
+     */
+    seoName: text("seo_name"),
+    /** The barcode's number (GTIN/EAN), when the admin typed it. Google Shopping matches products by it. */
+    gtin: text("gtin"),
     description: text("description").notNull().default(""),
     /** Lower-cased name + brand + sku. SQLite LIKE is not case-insensitive for Cyrillic. */
     searchText: text("search_text").notNull().default(""),

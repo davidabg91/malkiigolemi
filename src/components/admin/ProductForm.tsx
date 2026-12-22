@@ -155,6 +155,14 @@ function ProductFields({ product, brands, categories, couriers, returnUrl, share
           </div>
           {input("unit", "Разфасовка", { defaultValue: product?.unit, placeholder: "напр. 500 г, 1 л, 10 бр" })}
           <div>
+            {input("seoName", "Име за Google", { defaultValue: product?.seoName ?? "", maxLength: 120, placeholder: "По желание" })}
+            <p className="mt-1.5 text-xs text-ink-soft">Кажи с прости думи какво е, напр. „Нощна лампа с луна и звезди“. Празно = взима се от името.</p>
+          </div>
+          <div>
+            {input("gtin", "Баркод", { defaultValue: product?.gtin ?? "", maxLength: 20, inputMode: "numeric", placeholder: "По желание" })}
+            {!errors.gtin && <p className="mt-1.5 text-xs text-ink-soft">Числото под чертичките на опаковката. Помага на Google да познае продукта.</p>}
+          </div>
+          <div>
             <label htmlFor={`${uid}-categoryId-search`} className="mb-1.5 block text-sm font-medium">
               Категория <span className="text-tomato" aria-hidden>*</span>
             </label>

@@ -1,9 +1,11 @@
 import type { MetadataRoute } from "next";
+import { connection } from "next/server";
 import { absoluteUrl, getSeoCatalog, getSeoListings, productImageUrl } from "@/lib/seo";
 
 // Built from the database on request (and cached with the catalogue), so a product the admin adds is in it
-// as soon as it is saved. Each product lists its photo, which is how pictures get into Google Images.
+// as soon as it is saved. Without `connection` the whole file is kept from the build, and hidden products stay in it. Each product lists its photo, which is how pictures get into Google Images.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  await connection();
   const [catalog, { categoryPaths, brandPaths }] = await Promise.all([getSeoCatalog(), getSeoListings()]);
   const newest = catalog.reduce<Date | undefined>((d, p) => (!d || p.createdAt > d ? p.createdAt : d), undefined);
 

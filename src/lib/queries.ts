@@ -75,7 +75,8 @@ export type ProductCardData = {
   reviewCount?: number;
 };
 
-export type CategoryNode = Category & { children: Category[]; count: number };
+/** `count` is the products on sale in it; a main category's includes its subcategories'. */
+export type CategoryNode = Category & { children: (Category & { count: number })[]; count: number };
 
 const cards = () => db.select(card).from(products).leftJoin(brands, eq(products.brandId, brands.id));
 const isPromo = or(isNotNull(products.oldPrice), isNotNull(products.bulkPrice), sql`${promoPercent} is not null`)!;
@@ -112,7 +113,7 @@ export async function getCategoryTree(): Promise<CategoryNode[]> {
   return all
     .filter((c) => c.parentId === null)
     .map((root) => {
-      const children = all.filter((c) => c.parentId === root.id);
+      const children = all.filter((c) => c.parentId === root.id).map((c) => ({ ...c, count: countOf.get(c.id) ?? 0 }));
       const count = [root, ...children].reduce((sum, c) => sum + (countOf.get(c.id) ?? 0), 0);
       return { ...root, children, count };
     });
@@ -227,7 +228,8 @@ export async function getBrand(slug: string) {
   cacheTag(CATALOG_TAG);
 
   const [brand] = await db.select().from(brands).where(eq(brands.slug, slug)).limit(1);
-  return brand ?? null;
+  if (!brand) return null;
+  return { ...brand, count: await db.$count(products, and(sellable, eq(products.brandId, brand.id))) };
 }
 
 export type ListingScope = {
@@ -389,7 +391,7 @@ export async function getProduct(slug: string) {
   cacheTag(CATALOG_TAG);
 
   const [row] = await db
-    .select({ ...card, brandSlug: brands.slug, images: products.images, description: products.description, categoryId: products.categoryId, active: products.active })
+    .select({ ...card, brandSlug: brands.slug, images: products.images, seoName: products.seoName, gtin: products.gtin, description: products.description, categoryId: products.categoryId, active: products.active })
     .from(products)
     .leftJoin(brands, eq(products.brandId, brands.id))
     .where(eq(products.slug, slug))

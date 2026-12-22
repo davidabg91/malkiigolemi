@@ -662,7 +662,7 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
                       href={site.facebookUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center justify-center gap-2.5 rounded-2xl bg-[#1877F2] px-4 py-3 text-center text-sm font-semibold text-white shadow-sm transition hover:bg-[#166fe5]"
+                      className="flex items-center justify-center gap-2.5 rounded-2xl bg-[#1467d6] px-4 py-3 text-center text-sm font-semibold text-white shadow-sm transition hover:bg-[#1259bd]"
                     >
                       <FacebookIcon className="h-4 w-4" />
                       <span>Facebook общност ({site.facebookGroupName})</span>

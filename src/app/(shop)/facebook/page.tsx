@@ -3,13 +3,14 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { ShareButton } from "@/components/ShareButton";
 import { Breadcrumbs, FacebookIcon } from "@/components/ui";
+import { pageMeta } from "@/lib/page-meta";
 import { site } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: "Facebook страница и група — Поръчки за малки и големи",
-  description:
-    "Официалната Facebook група на „Поръчки за малки и големи“. Присъединете се към хилядите доволни клиенти за ежедневни промоции, съвместни поръчки и реални отзиви.",
-};
+export const metadata: Metadata = pageMeta({
+  title: "Facebook група",
+  description: "Официалната Facebook група на „Поръчки за малки и големи“: над 30 000 членове, нови предложения всеки ден и съвместни поръчки.",
+  path: "/facebook",
+});
 
 export default function FacebookPage() {
   return (
@@ -43,7 +44,7 @@ export default function FacebookPage() {
                 />
               </div>
               <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1877F2] px-2.5 py-0.5 text-xs font-semibold">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1467d6] px-2.5 py-0.5 text-xs font-semibold">
                   <FacebookIcon className="h-3 w-3" />
                   Официална общност
                 </span>
@@ -60,7 +61,7 @@ export default function FacebookPage() {
               href={site.facebookUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#1877F2] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#166fe5]"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#1467d6] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#1259bd]"
             >
               <FacebookIcon className="h-4 w-4" />
               <span>Отвори във Facebook</span>
@@ -80,7 +81,7 @@ export default function FacebookPage() {
 
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
             <div className="rounded-2xl border border-line bg-sand/40 p-5">
-              <div className="flex items-center gap-3 text-[#1877F2]">
+              <div className="flex items-center gap-3 text-[#1467d6]">
                 <Users className="h-6 w-6" />
                 <h3 className="font-semibold text-ink">Реална общност и отзиви</h3>
               </div>
@@ -132,7 +133,7 @@ export default function FacebookPage() {
                 href={site.facebookUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-12 items-center gap-2.5 rounded-full bg-[#1877F2] px-8 text-base font-semibold text-white shadow-md transition hover:bg-[#166fe5]"
+                className="inline-flex h-12 items-center gap-2.5 rounded-full bg-[#1467d6] px-8 text-base font-semibold text-white shadow-md transition hover:bg-[#1259bd]"
               >
                 <FacebookIcon className="h-5 w-5" />
                 <span>Към Facebook групата: {site.facebookGroupName}</span>

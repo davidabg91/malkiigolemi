@@ -32,7 +32,8 @@ export function ShopMark({ className = "" }: { className?: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src="/logo-emblem.png"
+      src="/logo-emblem-256.webp"
+      loading="lazy"
       alt="Поръчки за малки и големи"
       className={`inline-block select-none object-contain ${className}`}
       aria-hidden
@@ -96,13 +97,14 @@ export function Logo({ className = "", light = false, festive = false, header = 
 const LOGO_XMAS_H = 289;
 
 /**
- * The official store logo.
+ * The official store logo. The files are small copies of logo.png and logo-xmas.webp (scripts/small-logos.mjs);
+ * `width` and `height` are the originals', which only give the browser the shape.
  */
 export function LogoArt({ className = "", festive = false }: { className?: string; festive?: boolean }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a small fixed logo, sized by the caller
     <img
-      src={festive ? "/logo-xmas.webp" : "/logo.png"}
+      src={festive ? "/logo-xmas-640.webp" : "/logo-640.webp"}
       alt="Поръчки за малки и големи"
       width={festive ? 900 : 1036}
       height={festive ? LOGO_XMAS_H : 291}

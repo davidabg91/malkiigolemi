@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 import { CompanyDetails, InfoPage } from "@/components/InfoPage";
+import { pageMeta } from "@/lib/page-meta";
 import { AUTHORITIES, COMPANY, site } from "@/lib/site";
 import { META_PIXEL_ID } from "@/lib/consent";
 
-export const metadata: Metadata = { title: "Политика за поверителност" };
+export const metadata: Metadata = pageMeta({
+  title: "Политика за поверителност",
+  description: "Какви лични данни събира malkiigolemi.com, защо, колко време ги пази и какви са правата ти според GDPR.",
+  path: "/poveritelnost",
+});
 
 const a = "font-medium text-ink underline underline-offset-2";
 
