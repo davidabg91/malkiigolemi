@@ -95,6 +95,7 @@ export async function Listing({
   preserve,
   nav,
   emptyHint,
+  orderLabel,
 }: {
   scope: ListingScope;
   searchParams: SearchParams;
@@ -102,6 +103,8 @@ export async function Listing({
   preserve?: Record<string, string>;
   nav?: ReactNode;
   emptyHint?: string;
+  /** What the page's own order is called, when it is not the shop's. */
+  orderLabel?: string;
 }) {
   const f = parseFilters(searchParams);
   const result = await listProducts(scope, {
@@ -151,6 +154,7 @@ export async function Listing({
         priceMax: Math.ceil(result.facets.priceMax / 100),
       }}
       nav={nav}
+      orderLabel={orderLabel}
     >
       {result.items.length === 0 ? (
         <div className="flex flex-col items-center rounded-tile bg-paper px-6 py-16 text-center shadow-soft">

@@ -98,6 +98,7 @@ export function ListingShell({
   current,
   total,
   nav,
+  orderLabel,
   children,
 }: {
   basePath: string;
@@ -107,6 +108,7 @@ export function ListingShell({
   current: Current;
   total: number;
   nav?: ReactNode;
+  orderLabel?: string;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -265,7 +267,7 @@ export function ListingShell({
             >
               {Object.entries(SORTS).map(([k, label]) => (
                 <option key={k} value={k}>
-                  {label}
+                  {(k === "popular" && orderLabel) || label}
                 </option>
               ))}
             </select>

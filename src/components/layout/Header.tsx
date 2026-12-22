@@ -6,6 +6,7 @@ import { getAdminAlerts } from "@/lib/admin-alerts";
 import { getSession } from "@/lib/auth";
 import { OrderByLine } from "@/components/season/OrderByLine";
 import { getCategoryTree } from "@/lib/queries";
+import { getEmptyQuickLinks } from "@/lib/quick-links";
 import { getSeason } from "@/lib/season-settings";
 import { FREE_SHIPPING_FROM, site } from "@/lib/site";
 import { HeaderClient, type MenuCategory } from "./HeaderClient";
@@ -14,16 +15,16 @@ import { HeaderClient, type MenuCategory } from "./HeaderClient";
  * Reads the session on the server, so the admin-only menu tools need no extra request from every
  * visitor's browser. Until it streams in, the plain header (no admin tools) is shown.
  */
-async function SessionHeader({ tree, hat }: { tree: MenuCategory[]; hat: boolean }) {
+async function SessionHeader({ tree, emptyLinks, hat }: { tree: MenuCategory[]; emptyLinks: string[]; hat: boolean }) {
   // Checking the session compares its expiry with the current time, so it must wait for the real request.
   await connection();
   const session = await getSession();
   const isAdmin = session?.role === "admin";
-  return <HeaderClient tree={tree} isAdmin={isAdmin} hat={hat} adminAlerts={isAdmin ? await getAdminAlerts() : null} />;
+  return <HeaderClient tree={tree} emptyLinks={emptyLinks} isAdmin={isAdmin} hat={hat} adminAlerts={isAdmin ? await getAdminAlerts() : null} />;
 }
 
 export async function Header() {
-  const [tree, season] = await Promise.all([getCategoryTree(), getSeason()]);
+  const [tree, emptyLinks, season] = await Promise.all([getCategoryTree(), getEmptyQuickLinks(), getSeason()]);
   const menu: MenuCategory[] = tree.map((c) => ({
     id: c.id,
     slug: c.slug,
@@ -65,8 +66,8 @@ export async function Header() {
           </a>
         </div>
       </div>
-      <Suspense fallback={<HeaderClient tree={menu} isAdmin={false} hat={season.hat} />}>
-        <SessionHeader tree={menu} hat={season.hat} />
+      <Suspense fallback={<HeaderClient tree={menu} emptyLinks={emptyLinks} isAdmin={false} hat={season.hat} />}>
+        <SessionHeader tree={menu} emptyLinks={emptyLinks} hat={season.hat} />
       </Suspense>
     </>
   );
