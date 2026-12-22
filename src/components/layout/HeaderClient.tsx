@@ -15,8 +15,8 @@ import { cartTotals, useCart, useHydrated, useWishlist } from "@/lib/store";
 import { AccountButton } from "./AccountButton";
 import { AdminViewsLoader } from "@/components/admin/ProductViews";
 import { ShareButton } from "@/components/ShareButton";
+import { CategoryMenu } from "./CategoryMenu";
 import { arrayMove, CategoryNav } from "./CategoryNav";
-import { MegaMenuGrid } from "./MegaMenuGrid";
 import { SearchBox } from "./SearchBox";
 
 export type MenuCategory = {
@@ -52,7 +52,7 @@ function CountBadge({ n, className = "-right-0.5 -top-0.5" }: { n: number; class
 /** `hat`: the logo wears its Christmas hat (Админ → Коледа); passed on to the phone menu, which is drawn outside the page. */
 export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }: { tree: MenuCategory[]; isAdmin: boolean; adminAlerts?: AdminAlerts | null; hat?: boolean }) {
   const [catItems, setCatItems] = useState<MenuCategory[]>(tree);
-  // The row of buttons has only categories with something on sale; the same list as long as the menu is the same.
+  // The menus have only categories with something on sale; an admin sees the empty ones while reordering.
   const stocked = useMemo(() => tree.filter((c) => c.count > 0), [tree]);
   const [megaReordering, setMegaReordering] = useState(false);
   const [mobileReordering, setMobileReordering] = useState(false);
@@ -71,6 +71,7 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
   const [drawer, setDrawer] = useState(false);
   const [expanded, setExpanded] = useState<number | null>(null);
   const megaRef = useRef<HTMLDivElement>(null);
+  const catMenuRef = useRef<HTMLDivElement>(null);
   const hydrated = useHydrated();
   const items = useCart((s) => s.items);
   const openCart = useCart((s) => s.setOpen);
@@ -236,7 +237,8 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
     else setMega(false);
   });
   const onMegaPointerDown = useEffectEvent((e: PointerEvent) => {
-    if (megaRef.current?.contains(e.target as Node)) return;
+    // While reordering, the whole header counts as inside; the small menu closes on a click anywhere else.
+    if ((megaReordering ? megaRef : catMenuRef).current?.contains(e.target as Node)) return;
     if (megaReordering) handleSaveMegaReorder();
     setMega(false);
   });
@@ -268,32 +270,49 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
             <Logo header festive={hat} />
           </span>
 
-          <button
-            type="button"
-            onClick={handleCatClick}
-            onPointerDown={handleCatPointerDown}
-            onPointerMove={handleCatPointerMove}
-            onPointerUp={handleCatPointerUp}
-            onPointerCancel={handleCatPointerUp}
-            aria-expanded={mega}
-            aria-controls="mega-menu"
-            className={`ml-2 hidden h-12 items-center gap-2 rounded-full px-5 font-semibold transition lg:inline-flex ${
-              megaReordering
-                ? "bg-forest-deep ring-2 ring-lime text-lime shadow-lift"
-                : mega
-                ? "bg-ink text-cream"
-                : "bg-forest text-white hover:bg-forest-deep"
-            }`}
-          >
-            {megaReordering ? (
-              <LayoutGrid className="h-[18px] w-[18px] text-lime animate-pulse" />
-            ) : mega ? (
-              <X className="h-[18px] w-[18px]" />
-            ) : (
-              <LayoutGrid className="h-[18px] w-[18px]" />
-            )}
-            Категории
-          </button>
+          <div ref={catMenuRef} className="relative ml-2 hidden lg:block">
+            <button
+              type="button"
+              onClick={handleCatClick}
+              onPointerDown={handleCatPointerDown}
+              onPointerMove={handleCatPointerMove}
+              onPointerUp={handleCatPointerUp}
+              onPointerCancel={handleCatPointerUp}
+              aria-expanded={mega}
+              aria-controls="mega-menu"
+              className={`inline-flex h-12 items-center gap-2 rounded-full px-5 font-semibold transition ${
+                megaReordering
+                  ? "bg-forest-deep ring-2 ring-lime text-lime shadow-lift"
+                  : mega
+                  ? "bg-ink text-cream"
+                  : "bg-forest text-white hover:bg-forest-deep"
+              }`}
+            >
+              {megaReordering ? (
+                <LayoutGrid className="h-[18px] w-[18px] text-lime animate-pulse" />
+              ) : mega ? (
+                <X className="h-[18px] w-[18px]" />
+              ) : (
+                <LayoutGrid className="h-[18px] w-[18px]" />
+              )}
+              Категории
+            </button>
+            <AnimatePresence>
+              {mega && !megaReordering && (
+                <CategoryMenu
+                  categories={catItems.filter((c) => c.count > 0)}
+                  onNavigate={() => setMega(false)}
+                  saved={savedToast}
+                  press={{
+                    onPointerDown: handleMegaCardPointerDown,
+                    onPointerMove: handleMegaCardPointerMove,
+                    onPointerUp: handleMegaCardPointerUp,
+                    onPointerCancel: handleMegaCardPointerUp,
+                  }}
+                />
+              )}
+            </AnimatePresence>
+          </div>
 
           <SearchBox className="hidden flex-1 md:block" />
 
@@ -329,9 +348,9 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
         {isAdmin && <AdminViewsLoader />}
       </div>
 
-      {/* Desktop mega menu */}
+      {/* Computer: the admin reorders all categories, the empty ones too */}
       <AnimatePresence>
-        {mega && (
+        {mega && megaReordering && (
           <motion.div
             id="mega-menu"
             initial={{ opacity: 0, y: -8 }}
@@ -341,126 +360,102 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
             className="absolute inset-x-0 top-full hidden max-h-[calc(100dvh-100%)] overflow-y-auto overscroll-contain border-b border-line bg-cream shadow-lift lg:block"
           >
             <div className="container-shop py-5">
-              {/* Admin reordering banner inside Mega Menu */}
-              {megaReordering && (
-                <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-forest-deep px-5 py-3.5 text-cream shadow-lift animate-rise">
-                  <div className="flex items-center gap-2 text-sm">
-                    <div>
-                      <span className="font-bold text-lime">Режим на подреждане:</span>
-                      <span className="ml-2 text-xs text-cream/80 sm:text-sm">
-                        Хвани и премести с мишката или използвай стрелките ‹ ›.
-                      </span>
-                    </div>
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-forest-deep px-5 py-3.5 text-cream shadow-lift animate-rise">
+                <div className="flex items-center gap-2 text-sm">
+                  <div>
+                    <span className="font-bold text-lime">Режим на подреждане:</span>
+                    <span className="ml-2 text-xs text-cream/80 sm:text-sm">
+                      Хвани и премести с мишката или използвай стрелките ‹ ›.
+                    </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleSaveMegaReorder}
-                    disabled={isPending}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-lime px-5 py-2 text-xs font-bold text-ink shadow transition hover:bg-lime-deep hover:scale-105 active:scale-95 disabled:opacity-50"
-                  >
-                    {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                    <span>{isPending ? "Запазване..." : "Готово"}</span>
-                  </button>
                 </div>
-              )}
+                <button
+                  type="button"
+                  onClick={handleSaveMegaReorder}
+                  disabled={isPending}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-lime px-5 py-2 text-xs font-bold text-ink shadow transition hover:bg-lime-deep hover:scale-105 active:scale-95 disabled:opacity-50"
+                >
+                  {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                  <span>{isPending ? "Запазване..." : "Готово"}</span>
+                </button>
+              </div>
 
-              {/* Saved toast */}
-              {savedToast && (
-                <div className="mb-4 flex items-center gap-2 rounded-xl bg-forest px-4 py-2 text-xs font-semibold text-white shadow-soft animate-rise">
-                  <Check className="h-4 w-4 text-lime" />
-                  <span>Новата подредба на категориите е запазена успешно и се показва на всички!</span>
-                </div>
-              )}
+              <div className="grid grid-cols-4 gap-4">
+                {catItems.map((c, index) => {
+                  const isOdd = index % 2 !== 0;
+                  const isCurrentDragging = draggingId === c.id;
+                  const isOver = dragOverId === c.id && draggingId !== c.id;
+                  const wiggleClass = isOdd
+                    ? "animate-[ios-jiggle_0.28s_ease-in-out_infinite_alternate]"
+                    : "animate-[ios-jiggle-alt_0.31s_ease-in-out_infinite_alternate]";
 
-              {!megaReordering ? (
-                <MegaMenuGrid
-                  categories={catItems}
-                  onNavigate={() => setMega(false)}
-                  press={{
-                    onPointerDown: handleMegaCardPointerDown,
-                    onPointerMove: handleMegaCardPointerMove,
-                    onPointerUp: handleMegaCardPointerUp,
-                    onPointerCancel: handleMegaCardPointerUp,
-                  }}
-                />
-              ) : (
-                <div className="grid grid-cols-4 gap-4">
-                  {catItems.map((c, index) => {
-                    const isOdd = index % 2 !== 0;
-                    const isCurrentDragging = draggingId === c.id;
-                    const isOver = dragOverId === c.id && draggingId !== c.id;
-                    const wiggleClass = isOdd
-                      ? "animate-[ios-jiggle_0.28s_ease-in-out_infinite_alternate]"
-                      : "animate-[ios-jiggle-alt_0.31s_ease-in-out_infinite_alternate]";
-
-                    return (
-                      <div
-                        key={c.id}
-                        draggable
-                        onDragStart={(e) => {
-                          setDraggingId(c.id);
-                          e.dataTransfer.effectAllowed = "move";
-                          e.dataTransfer.setData("text/plain", String(c.id));
-                        }}
-                        onDragOver={(e) => {
-                          if (draggingId === null) return;
-                          e.preventDefault();
-                          e.dataTransfer.dropEffect = "move";
-                          if (dragOverId !== c.id) setDragOverId(c.id);
-                        }}
-                        onDrop={(e) => {
-                          if (draggingId === null) return;
-                          e.preventDefault();
-                          const fromIndex = catItems.findIndex((x) => x.id === draggingId);
-                          const toIndex = catItems.findIndex((x) => x.id === c.id);
-                          if (fromIndex !== -1 && toIndex !== -1 && fromIndex !== toIndex) {
-                            setCatItems((prev) => arrayMove(prev, fromIndex, toIndex));
-                          }
-                          setDraggingId(null);
-                          setDragOverId(null);
-                        }}
-                        onDragEnd={() => {
-                          setDraggingId(null);
-                          setDragOverId(null);
-                        }}
-                        className={`relative rounded-2xl transition-all ${wiggleClass} ${
-                          isCurrentDragging ? "opacity-30 scale-95" : ""
-                        } ${isOver ? "ring-2 ring-lime ring-offset-4 bg-sand/40 p-2" : ""}`}
-                      >
-                        <div className="rounded-2xl border border-forest/20 bg-cream/70 p-3 shadow-soft">
-                          <div className="flex items-center justify-between gap-1 mb-2">
-                            <button
-                              type="button"
-                              onClick={() => setCatItems((prev) => arrayMove(prev, index, index - 1))}
-                              disabled={index === 0}
-                              className="grid h-6 w-6 place-items-center rounded-full bg-sand text-ink hover:bg-forest hover:text-white disabled:opacity-20"
-                              title="Премести наляво"
-                            >
-                              <ChevronLeft className="h-4 w-4" />
-                            </button>
-                            <span className="text-xs font-mono font-bold text-ink-soft">#{index + 1}</span>
-                            <button
-                              type="button"
-                              onClick={() => setCatItems((prev) => arrayMove(prev, index, index + 1))}
-                              disabled={index === catItems.length - 1}
-                              className="grid h-6 w-6 place-items-center rounded-full bg-sand text-ink hover:bg-forest hover:text-white disabled:opacity-20"
-                              title="Премести надясно"
-                            >
-                              <ChevronRight className="h-4 w-4" />
-                            </button>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-ink raised">
-                              <CategoryIcon name={c.icon} className="h-5 w-5" />
-                            </span>
-                            <span className="font-semibold text-ink">{c.name}</span>
-                          </div>
+                  return (
+                    <div
+                      key={c.id}
+                      draggable
+                      onDragStart={(e) => {
+                        setDraggingId(c.id);
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", String(c.id));
+                      }}
+                      onDragOver={(e) => {
+                        if (draggingId === null) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = "move";
+                        if (dragOverId !== c.id) setDragOverId(c.id);
+                      }}
+                      onDrop={(e) => {
+                        if (draggingId === null) return;
+                        e.preventDefault();
+                        const fromIndex = catItems.findIndex((x) => x.id === draggingId);
+                        const toIndex = catItems.findIndex((x) => x.id === c.id);
+                        if (fromIndex !== -1 && toIndex !== -1 && fromIndex !== toIndex) {
+                          setCatItems((prev) => arrayMove(prev, fromIndex, toIndex));
+                        }
+                        setDraggingId(null);
+                        setDragOverId(null);
+                      }}
+                      onDragEnd={() => {
+                        setDraggingId(null);
+                        setDragOverId(null);
+                      }}
+                      className={`relative rounded-2xl transition-all ${wiggleClass} ${
+                        isCurrentDragging ? "opacity-30 scale-95" : ""
+                      } ${isOver ? "ring-2 ring-lime ring-offset-4 bg-sand/40 p-2" : ""}`}
+                    >
+                      <div className="rounded-2xl border border-forest/20 bg-cream/70 p-3 shadow-soft">
+                        <div className="flex items-center justify-between gap-1 mb-2">
+                          <button
+                            type="button"
+                            onClick={() => setCatItems((prev) => arrayMove(prev, index, index - 1))}
+                            disabled={index === 0}
+                            className="grid h-6 w-6 place-items-center rounded-full bg-sand text-ink hover:bg-forest hover:text-white disabled:opacity-20"
+                            title="Премести наляво"
+                          >
+                            <ChevronLeft className="h-4 w-4" />
+                          </button>
+                          <span className="text-xs font-mono font-bold text-ink-soft">#{index + 1}</span>
+                          <button
+                            type="button"
+                            onClick={() => setCatItems((prev) => arrayMove(prev, index, index + 1))}
+                            disabled={index === catItems.length - 1}
+                            className="grid h-6 w-6 place-items-center rounded-full bg-sand text-ink hover:bg-forest hover:text-white disabled:opacity-20"
+                            title="Премести надясно"
+                          >
+                            <ChevronRight className="h-4 w-4" />
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-ink raised">
+                            <CategoryIcon name={c.icon} className="h-5 w-5" />
+                          </span>
+                          <span className="font-semibold text-ink">{c.name}</span>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </motion.div>
         )}
@@ -538,7 +533,7 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
                       </Link>
                     </div>
                     <ul>
-                      {catItems.map((c, index) => {
+                      {(mobileReordering ? catItems : catItems.filter((c) => c.count > 0)).map((c, index) => {
                         const isOpen = expanded === c.id;
                         const isOdd = index % 2 !== 0;
                         const wiggleClass = mobileReordering
@@ -607,15 +602,17 @@ export function HeaderClient({ tree, isAdmin, adminAlerts = null, hat = false }:
                                   </span>
                                   {c.name}
                                 </Link>
-                                <button
-                                  type="button"
-                                  className={plainBtn}
-                                  aria-expanded={isOpen}
-                                  aria-label={`Подкатегории на ${c.name}`}
-                                  onClick={() => setExpanded(isOpen ? null : c.id)}
-                                >
-                                  <ChevronDown className={`h-5 w-5 transition-transform ${isOpen ? "rotate-180" : ""}`} />
-                                </button>
+                                {c.children.length > 0 && (
+                                  <button
+                                    type="button"
+                                    className={plainBtn}
+                                    aria-expanded={isOpen}
+                                    aria-label={`Подкатегории на ${c.name}`}
+                                    onClick={() => setExpanded(isOpen ? null : c.id)}
+                                  >
+                                    <ChevronDown className={`h-5 w-5 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                                  </button>
+                                )}
                               </div>
                             )}
                             {!mobileReordering && isOpen && (
