@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SectionHeading } from "@/components/ui";
+import { askLiveCards } from "@/lib/live-cards";
 import type { ProductCardData } from "@/lib/queries";
 import { useRecent } from "@/lib/store";
 import { Carousel } from "./Carousel";
@@ -23,10 +24,9 @@ export function RecentlyViewed({ current }: { current: ProductCardData }) {
     const ids = useRecent.getState().items.flatMap((p) => (p.id === current.id ? [] : [p.id]));
     if (ids.length === 0) return;
     const stop = new AbortController();
-    fetch(`/api/cards?ids=${ids.join(",")}`, { signal: stop.signal })
-      .then(async (res) => {
-        if (!res.ok) return;
-        refresh(ids, await res.json());
+    askLiveCards(ids, stop.signal)
+      .then((fresh) => {
+        refresh(ids, fresh);
         setChecked(true);
       })
       // Without an answer the row stays out: a product that is gone must not be offered.
