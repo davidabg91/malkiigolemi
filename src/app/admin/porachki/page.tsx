@@ -8,6 +8,7 @@ import { Suspense } from "react";
 import { AdminSkeleton, PageTitle, Panel, td, th } from "@/components/admin/bits";
 import { BULK_FORM, BulkStatusBar, SelectAllOrders } from "@/components/admin/BulkStatus";
 import { FlagBadge } from "@/components/admin/Flag";
+import { LoadMore } from "@/components/admin/LoadMore";
 import { CourierMark, OrderCarrier, OrderThumb, PaymentBadge, type ThumbProduct } from "@/components/admin/OrderBits";
 import { StatusPill } from "@/components/StatusPill";
 import { btn } from "@/components/ui";
@@ -126,6 +127,9 @@ const waited = (ms: number) => {
   return days === 1 ? "1 ден" : `${days} дни`;
 };
 
+/** How many orders the list shows at first, and how many more each "Зареди още" adds. */
+const PAGE = 20;
+
 type ListLine = { productId: number | null; name: string; color: string | null; qty: number; arrivedAt: Date | null };
 const DOT = { arrived: "bg-[#2f8a4c]", waiting: "bg-[#b9b2a3]" } as const;
 const DOT_TITLE = { arrived: "в магазина", waiting: "очаква се" } as const;
@@ -220,6 +224,8 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
   const carrier = CARRIERS.find((k) => k === sp.kurier);
   const filters = [fb, stoka, payment, carrier].filter(Boolean).length;
   const chosen = and(searchText, withGoods, payment && PAYMENT_FILTERS[payment].where, carrier && carrierWhere(carrier));
+  // How many orders to show. Only the list is cut: the search, the filters and the counts go through all the orders.
+  const shown = Math.max(1, Math.min(500, Math.ceil(Number(sp.broi) / PAGE) || 1)) * PAGE;
   const search = and(chosen, fb ? and(openFbOrder, SUPPLY_FILTERS[fb].where) : undefined);
 
   const [list, counts, flags, supplyCounts, goodsChoices, [readyRow]] = await Promise.all([
@@ -227,8 +233,8 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
       .select()
       .from(orders)
       .where(and(search, gotovi ? READY_FOR_PICKUP : statusWhere))
-      .orderBy(gotovi ? asc(READY_SINCE) : desc(orders.createdAt))
-      .limit(200),
+      .orderBy(gotovi ? asc(READY_SINCE) : desc(orders.createdAt), desc(orders.id))
+      .limit(shown),
     // The counts in the menu follow the search and the filters, so they say how many matches each status has.
     db
       .select({ status: orders.status, n: sql<number>`count(*)`, awaiting: sql<number>`coalesce(sum(${awaiting}), 0)` })
@@ -351,13 +357,19 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
     { key: "", label: "Всички", n: all, tone: "", title: "Всички поръчки" },
   ];
 
+  // How many there are in the open part of the menu, and so how many the list does not show yet.
+  const total = menu.find((m) => m.key === (gotovi ? "gotovi" : (status ?? "")))!.n;
+  const left = Math.max(0, total - list.length);
+  const selectAll = left > 0 ? `Избери показаните ${list.length}` : "Избери всички";
+  const base = href({});
+
   return (
     <>
       <PageTitle title="Поръчки" />
+      {/* A search goes through all the orders, whatever is open below; the menu and the filters then narrow what it found. */}
       <form action="/admin/porachki" role="search" className="mb-3 flex max-w-2xl gap-2">
-        {keep("q")}
         <label htmlFor="orders-q" className="sr-only">
-          Търсене в поръчките
+          Търсене във всички поръчки по име, телефон, номер, имейл или град
         </label>
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink-soft" aria-hidden />
@@ -366,7 +378,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
             name="q"
             type="search"
             defaultValue={q}
-            placeholder="Име, телефон, номер, град…"
+            placeholder="Търси във всички поръчки"
             autoComplete="off"
             className="field h-12 bg-paper pl-11"
           />
@@ -521,7 +533,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
             {/* On a phone: one card per order, everything readable without scrolling sideways. */}
             <label className="flex cursor-pointer items-center gap-3 border-b border-line px-4 py-3 text-sm text-ink-soft md:hidden">
               <SelectAllOrders />
-              Избери всички
+              {selectAll}
             </label>
             <ul className="divide-y divide-line md:hidden">
               {list.map((o) => {
@@ -650,6 +662,14 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
               </tbody>
             </table>
             </div>
+
+            {left > 0 && (
+              <LoadMore
+                href={`${base}${base.includes("?") ? "&" : "?"}broi=${shown + PAGE}`}
+                text={`Зареди още ${Math.min(PAGE, left)}`}
+                note={`Показани са ${list.length} от ${total}`}
+              />
+            )}
           </>
         )}
       </Panel>
