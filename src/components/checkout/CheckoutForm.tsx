@@ -210,13 +210,14 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
   const [quote, setQuote] = useState<{ key: string; shipping: number } | null>(null);
   const toOfficeNow = delivery === "office" || delivery === "box";
   const quoteTarget = courier !== "econt" || pickup || freeNow || freeByTotal ? "" : toOfficeNow ? (selectedOffice?.courier === "econt" ? selectedOffice.code : "") : city.trim().length >= 2 ? city.trim() : "";
-  const quoteKey = quoteTarget ? [delivery, quoteTarget, effectivePayment, subtotal].join("|") : "";
+  const basket = items.map((i) => ({ id: i.id, qty: i.qty, color: i.chosenColor ?? null }));
+  const quoteKey = quoteTarget ? [delivery, quoteTarget, effectivePayment, subtotal, JSON.stringify(basket)].join("|") : "";
   useEffect(() => {
     if (!quoteKey || !hydrated || subtotal === 0) return;
     let stale = false;
     // A moment's wait, so typing a settlement does not ask for every letter.
     const timer = setTimeout(() => {
-      quoteDelivery({ delivery, courier, officeCode: toOfficeNow ? quoteTarget : undefined, city: toOfficeNow ? undefined : quoteTarget, payment: effectivePayment, subtotal })
+      quoteDelivery({ delivery, courier, officeCode: toOfficeNow ? quoteTarget : undefined, city: toOfficeNow ? undefined : quoteTarget, payment: effectivePayment, subtotal, items: basket })
         .then((r) => {
           if (!stale && r?.exact) setQuote({ key: quoteKey, shipping: r.shipping });
         })
@@ -273,7 +274,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
         usePoints: Boolean(defaults.loyalty) && usePoints,
         payment: effectivePayment,
         shippingShown: shipping,
-        items: items.map((i) => ({ id: i.id, qty: i.qty, color: i.chosenColor ?? null })),
+        items: basket,
       });
       if (result.ok) {
         // The order page sends the purchase to the pixel once it sees this (see PixelPurchase).

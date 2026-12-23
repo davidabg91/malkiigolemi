@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { db } from "@/db";
 import { orders } from "@/db/schema";
 import { switchToCash } from "@/lib/card-orders";
-import { quoteShipping } from "@/lib/delivery-quote";
+import { quoteOnDelivery } from "@/lib/delivery-quote";
 import { sendPurchase } from "@/lib/meta-capi";
 import { sendOrderPlaced } from "@/lib/order-mail";
 import { awaitsCardPayment, createCheckout, isAwaitingPayment, syncPayment } from "@/lib/stripe";
@@ -37,7 +37,7 @@ export async function payOnDelivery(number: string, shippingShown: number) {
   // A locker takes prepaid parcels only.
   if (!order || !isAwaitingPayment(order) || order.delivery === "box") redirect(page);
   if (await syncPayment(order)) redirect(page);
-  const { shipping } = await quoteShipping({ ...order, payment: "cod" });
+  const { shipping } = await quoteOnDelivery(order);
   if (shipping !== shippingShown) redirect(`${page}?plashtane=cena`);
   if (!(await switchToCash(order, shipping))) redirect(`${page}?plashtane=opitai`);
   after(() => sendOrderPlaced(order.id));

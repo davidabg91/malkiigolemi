@@ -337,8 +337,8 @@ export function EcontSettingsForm({ initial, live }: { initial: EcontSettings; l
           <span>
             <span className="block font-medium">Точна цена на доставката от Еконт в касата</span>
             <span className="text-sm text-ink-soft">
-              Клиентът вижда и плаща цената, която Еконт изчислява за неговия офис или населено място (по твоя договор, за тегло {String(initial.defaultWeight).replace(".", ",")} кг, с таксата за
-              наложен платеж). Изключено — важат твърдите цени на магазина.
+              Клиентът вижда и плаща цената, която Еконт изчислява за неговия офис или населено място (по твоя договор, за теглото, което пише в
+              продуктите, но поне {String(initial.defaultWeight).replace(".", ",")} кг, с таксата за наложен платеж). Изключено — важат твърдите цени на магазина.
             </span>
           </span>
         </label>

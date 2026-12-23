@@ -1,9 +1,13 @@
 import "server-only";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { type Order, orderItems } from "@/db/schema";
 import { findOffice } from "./courier-offices";
 import { econtLabel } from "./econt";
 import { getEcontSettings, missingSenderFields } from "./econt-settings";
 import { econtSender } from "./shipments";
 import { shipsFree, type FreeDelivery } from "./free-delivery";
+import { orderWeight, parcelWeight, type WeighedLine } from "./product-weight";
 import { shippingFor, shipsFreeByTotal } from "./site";
 
 /** Where and how an order is delivered, as far as the price depends on it. */
@@ -15,6 +19,8 @@ export type QuoteInput = {
   payment: "cod" | "card";
   /** Goods in euro cents. */
   subtotal: number;
+  /** What travels: Econt charges by the weight written on the products (lib/product-weight.ts). */
+  items: WeighedLine[];
   /** The free delivery the order's products bring with them (lib/free-delivery.ts). */
   free?: FreeDelivery[] | null;
 };
@@ -31,9 +37,10 @@ const cache = new Map<string, { price: number; until: number }>();
 const TTL = 15 * 60_000;
 
 /**
- * What Econt charges for this delivery, in cents: its own calculation for the shop's contract, sender and
- * usual parcel weight, with the cash-on-delivery fee when the customer pays on delivery. Null when Econt is not
- * set up, the switch in Куриери → Еконт is off, or Econt does not answer (the flat price applies then).
+ * What Econt charges for this delivery, in cents: its own calculation for the shop's contract, sender and the
+ * weight a new waybill of these goods starts with, with the cash-on-delivery fee when the customer pays on
+ * delivery. Null when Econt is not set up, the switch in Куриери → Еконт is off, or Econt does not answer (the
+ * flat price applies then).
  */
 async function econtPrice(q: QuoteInput, flat: number): Promise<number | null> {
   const toOffice = q.delivery === "office" || q.delivery === "box";
@@ -45,7 +52,8 @@ async function econtPrice(q: QuoteInput, flat: number): Promise<number | null> {
   if (!s.exactPrice || missingSenderFields(s).length) return null;
   // Cash on delivery covers goods and delivery; the fee is a small share of it, so the flat price stands in for the delivery part.
   const cod = q.payment === "cod" ? Math.round((q.subtotal + flat) / 100) : 0;
-  const key = JSON.stringify([toOffice ? office!.code : city.toLowerCase(), cod, s.defaultWeight, s.senderMode, s.senderOfficeCode, s.senderCity, s.senderClientId, s.payer, s.sms]);
+  const weight = parcelWeight(orderWeight(q.items), s.defaultWeight);
+  const key = JSON.stringify([toOffice ? office!.code : city.toLowerCase(), cod, weight, s.senderMode, s.senderOfficeCode, s.senderCity, s.senderClientId, s.payer, s.sms]);
   const hit = cache.get(key);
   if (hit && hit.until > Date.now()) return hit.price;
 
@@ -57,7 +65,7 @@ async function econtPrice(q: QuoteInput, flat: number): Promise<number | null> {
         receiver: { name: "Клиент", phone: s.senderPhone, officeCode: office?.code ?? null, city, address: "" },
         orderNumber: "",
         description: "Стоки",
-        weight: s.defaultWeight,
+        weight,
         packCount: 1,
         cod,
         payer: s.payer,
@@ -71,8 +79,8 @@ async function econtPrice(q: QuoteInput, flat: number): Promise<number | null> {
       6_000,
     );
     const price = Math.round(label.price * 100);
-    // Anything odd (another currency, zero, a huge sum) is not shown to a customer.
-    if (label.currency !== "EUR" || price <= 0 || price > 5000) return null;
+    // Anything odd (another currency, zero, a huge sum) is not shown to a customer. Heavy parcels do cost more: up to 1 € a kilogram is believable.
+    if (label.currency !== "EUR" || price <= 0 || price > Math.max(5000, weight * 100)) return null;
     if (cache.size > 2000) cache.clear();
     cache.set(key, { price, until: Date.now() + TTL });
     return price;
@@ -93,4 +101,10 @@ export async function quoteShipping(q: QuoteInput): Promise<ShippingQuote> {
     if (exact != null) return { shipping: exact, exact: true };
   }
   return { shipping: flat, exact: false };
+}
+
+/** What the delivery of an order already placed costs when it is paid on delivery instead of by card. */
+export async function quoteOnDelivery(order: Order): Promise<ShippingQuote> {
+  const items = await db.query.orderItems.findMany({ where: eq(orderItems.orderId, order.id), with: { product: { columns: { name: true, description: true } } } });
+  return quoteShipping({ ...order, payment: "cod", items });
 }

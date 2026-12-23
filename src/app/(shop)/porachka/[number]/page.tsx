@@ -15,7 +15,7 @@ import { btn } from "@/components/ui";
 import { db } from "@/db";
 import { type Order, orders } from "@/db/schema";
 import { OrderDeliveryChoice, type DeliveryNow } from "@/components/OrderDeliveryChoice";
-import { quoteShipping } from "@/lib/delivery-quote";
+import { quoteOnDelivery } from "@/lib/delivery-quote";
 import { boxnowTrackingUrl } from "@/lib/boxnow";
 import { savedOffice } from "@/lib/courier-offices";
 import { courierName, isCourierId } from "@/lib/couriers";
@@ -38,7 +38,7 @@ type Props = PageProps<"/porachka/[number]">;
 
 /** The other way to finish an unpaid card order: pay on delivery. Its delivery price is asked anew, as free delivery needs a card. */
 async function CashOption({ order }: { order: Order }) {
-  const { shipping } = await quoteShipping({ ...order, payment: "cod" });
+  const { shipping } = await quoteOnDelivery(order);
   const total = order.subtotal + shipping - order.discount;
   return (
     <form action={payOnDelivery.bind(null, order.number, shipping)}>

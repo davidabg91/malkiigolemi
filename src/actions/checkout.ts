@@ -24,6 +24,12 @@ import { DELIVERY_METHODS, STORE } from "@/lib/site";
 import { createCheckout, stripeConfigured } from "@/lib/stripe";
 import { adSignals, sendPurchase } from "@/lib/meta-capi";
 
+/** The basket as the browser knows it: ids and quantities. Names, prices and weights are read from the database. */
+const basket = z
+  .array(z.object({ id: z.number().int().positive(), qty: z.number().int().min(1).max(99), color: z.string().trim().max(MAX_COLOR_LENGTH).nullish() }))
+  .min(1, "Количката е празна.")
+  .max(100);
+
 const input = z.object({
   name: z.string().trim().min(3, "Въведи име и фамилия.").max(80),
   phone: z
@@ -44,10 +50,7 @@ const input = z.object({
   usePoints: z.boolean().optional(),
   /** The delivery price the customer was looking at, in cents: the order is not taken at another price unseen. */
   shippingShown: z.number().int().min(0).max(100000).optional(),
-  items: z
-    .array(z.object({ id: z.number().int().positive(), qty: z.number().int().min(1).max(99), color: z.string().trim().max(MAX_COLOR_LENGTH).nullish() }))
-    .min(1, "Количката е празна.")
-    .max(100),
+  items: basket,
 }).superRefine((d, ctx) => {
   // Store pickup needs no address; every courier option does.
   if (d.delivery === "store") return;
@@ -76,6 +79,7 @@ const quoteInput = z.object({
   city: z.string().trim().max(80).optional(),
   payment: z.enum(["cod", "card"]),
   subtotal: z.number().int().min(0).max(10_000_000),
+  items: basket,
 });
 
 /**
@@ -88,7 +92,15 @@ export async function quoteDelivery(raw: z.input<typeof quoteInput>): Promise<{ 
   const q = parsed.data;
   // A settlement we do not know is not sent on to the courier.
   if (q.delivery === "address" && !(q.city && getAvailableCities().some((c) => c.toLowerCase() === q.city!.toLowerCase()))) return null;
-  return quoteShipping(q);
+  const rows = await db
+    .select({ id: products.id, name: products.name, unit: products.unit, description: products.description })
+    .from(products)
+    .where(inArray(products.id, [...new Set(q.items.map((i) => i.id))]));
+  const items = q.items.flatMap((i) => {
+    const p = rows.find((r) => r.id === i.id);
+    return p ? [{ name: `${p.name} ${p.unit}`.trim(), qty: i.qty, color: i.color, product: p }] : [];
+  });
+  return quoteShipping({ ...q, items });
 }
 
 export type CheckoutInput = z.input<typeof input>;
@@ -162,8 +174,9 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
     }
   }
   const subtotal = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
+  const goods = lines.map((l) => ({ ...l, product: rows.find((p) => p.id === l.productId) }));
   // A product that ships free makes the whole parcel free with its courier; read from the database, like the prices.
-  const { shipping } = await quoteShipping({ delivery: data.delivery, courier: data.courier, officeCode: office?.code, city, payment: data.payment, subtotal, free: freeOffers(rows) });
+  const { shipping } = await quoteShipping({ delivery: data.delivery, courier: data.courier, officeCode: office?.code, city, payment: data.payment, subtotal, items: goods, free: freeOffers(rows) });
   if (data.shippingShown != null && data.shippingShown !== shipping) {
     return { ok: false, error: `Цената на доставката е ${shipping === 0 ? "безплатна" : formatPrice(shipping)}. Провери общата сума и потвърди отново.`, shipping };
   }
