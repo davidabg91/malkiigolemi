@@ -4,8 +4,8 @@ import { db } from "@/db";
 import { orderEvents, stripePayments, type Order } from "@/db/schema";
 import { VISIT_KEEP_DAYS } from "./order-events";
 import { PAY_DEADLINE_HOURS, PAY_WITHIN_MINUTES, stripe, stripeConfigured } from "./stripe";
-import { failureText, parseDetails } from "./stripe-labels";
-import { syncStripeIfStale } from "./stripe-ledger";
+import { failureText, NOT_FINISHED, parseDetails } from "./stripe-labels";
+import { syncStripeIfStale, triesKnown } from "./stripe-ledger";
 
 /**
  * What has happened with an order that waits for its card payment, for the admin: did the e-mail asking the customer to
@@ -30,6 +30,10 @@ export type StoryFacts = {
   pages: { at: Date; last: boolean }[] | null;
   /** Payments that did not go through, with the reason. */
   tries: { at: Date; why: string }[];
+  /** The customer has pressed "Pay" and the bank waits for their confirmation, right now. */
+  confirming?: boolean;
+  /** Stripe was asked, and there was no attempt to pay besides `tries`. */
+  noMoreTries?: boolean;
   now: Date;
 };
 
@@ -40,7 +44,7 @@ const VISITS = {
   visit_stripe: "Клиентът се върна от плащането, без да плати",
 };
 
-export function buildStory({ order, events, pages, tries, now }: StoryFacts): StoryStep[] {
+export function buildStory({ order, events, pages, tries, confirming, noMoreTries, now }: StoryFacts): StoryStep[] {
   const placed = order.createdAt.getTime();
   const sorted = [...(pages ?? [])].sort((a, b) => a.at.getTime() - b.at.getTime());
   // The first page marked as last is opened by the site itself, right before the e-mail goes out (checkoutExpired).
@@ -72,6 +76,9 @@ export function buildStory({ order, events, pages, tries, now }: StoryFacts): St
     else steps.push({ ...step });
   }
 
+  if (confirming) steps.push({ at: null, kind: "next", text: "Сега плащането чака клиента да го потвърди в банковото си приложение", times: 1 });
+  else if (noMoreTries && !tries.length) steps.push({ at: null, kind: "unknown", text: "Няма опит за плащане в Stripe: картата не е стигала до банката", times: 1 });
+
   const waiting = order.status === "new";
   if (!mailAt && waiting) {
     // It goes when the payment page opened last runs out.
@@ -101,33 +108,50 @@ export function buildStory({ order, events, pages, tries, now }: StoryFacts): St
 export const wasNeverPaid = (o: Pick<Order, "status" | "payment" | "paidAt" | "source" | "createdAt">) =>
   stripeConfigured() && o.status === "cancelled" && o.payment === "card" && !o.paidAt && o.source === "site" && Date.now() - o.createdAt.getTime() < VISIT_KEEP_DAYS * 86_400_000;
 
-/** The payment pages Stripe has for the order, or null when it does not answer. */
-async function paymentPages(order: Order): Promise<StoryFacts["pages"]> {
+/**
+ * The payment pages Stripe has for the order, or null when it does not answer. `intent` is Stripe's payment: a page gets
+ * one when the customer presses "Pay".
+ */
+async function paymentPages(order: Order) {
   const from = Math.floor(order.createdAt.getTime() / 1000);
   try {
     const all = await stripe()
       .checkout.sessions.list({ created: { gte: from - 60, lte: from + (PAY_DEADLINE_HOURS + 2) * 3600 }, limit: 100 }, { timeout: 6000, maxNetworkRetries: 1 })
       .autoPagingToArray({ limit: 1000 });
-    return all.filter((s) => s.metadata?.orderId === String(order.id)).map((s) => ({ at: new Date(s.created * 1000), last: s.metadata?.last === "1" }));
+    return all.filter((s) => s.metadata?.orderId === String(order.id)).map((s) => ({
+        at: new Date(s.created * 1000),
+        last: s.metadata?.last === "1",
+        status: s.status,
+        intent: typeof s.payment_intent === "string" ? s.payment_intent : (s.payment_intent?.id ?? null),
+      }));
   } catch (e) {
     console.error("Payment pages not read", order.number, e);
     return null;
   }
 }
 
-async function failedTries(order: Order): Promise<StoryFacts["tries"]> {
+/** Whether the bank is waiting for the customer to confirm the payment they began. */
+const waitsForBank = (intent: string) =>
+  stripe()
+    .paymentIntents.retrieve(intent, {}, { timeout: 4000, maxNetworkRetries: 0 })
+    .then((p) => p.status === "requires_action")
+    .catch(() => false);
+
+async function failedTries(order: Order) {
   // Failed payments reach our copy only when it is brought up to date; a slow Stripe must not hold the page.
   await Promise.race([syncStripeIfStale(60).catch(() => {}), new Promise((done) => setTimeout(done, 5000))]);
   const rows = await db
-    .select({ at: stripePayments.created, data: stripePayments.data })
+    .select({ at: stripePayments.created, intent: stripePayments.paymentIntent, data: stripePayments.data })
     .from(stripePayments)
     .where(and(eq(stripePayments.status, "failed"), gte(stripePayments.created, order.createdAt), sql`json_extract(${stripePayments.data}, '$.orderNumber') = ${order.number}`))
     .orderBy(asc(stripePayments.created));
   return rows.map((r) => {
     const { failure } = parseDetails(r.data);
-    return { at: r.at, why: failure ? failureText(failure) : "неизвестна причина" };
+    return { at: r.at, intent: r.intent, why: failure ? failureText(failure) : "неизвестна причина" };
   });
 }
+
+const NOT_FINISHED_TEXT = failureText({ code: NOT_FINISHED, reason: null, message: null, bank: null });
 
 export async function unpaidStory(order: Order) {
   const [events, pages, tries] = await Promise.all([
@@ -135,5 +159,10 @@ export async function unpaidStory(order: Order) {
     paymentPages(order),
     failedTries(order),
   ]);
-  return buildStory({ order, events, pages, tries, now: new Date() });
+  const begun = (pages ?? []).filter((p) => p.intent);
+  const confirming = (await Promise.all(begun.filter((p) => p.status === "open").map((p) => waitsForBank(p.intent!)))).some(Boolean);
+  // Begun on a page that has run out since, and our copy does not have it yet.
+  const left = begun.filter((p) => p.status === "expired" && !tries.some((t) => t.intent === p.intent)).map((p) => ({ at: p.at, why: NOT_FINISHED_TEXT }));
+  const noMoreTries = pages !== null && pages.length > 0 && begun.length === 0 && (await triesKnown());
+  return buildStory({ order, events, pages, tries: [...tries, ...left], confirming, noMoreTries, now: new Date() });
 }

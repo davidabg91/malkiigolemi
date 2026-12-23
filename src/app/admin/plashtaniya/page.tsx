@@ -24,6 +24,7 @@ import {
   fundingLabel,
   methodLabel,
   methodSummary,
+  NOT_FINISHED,
   parseDetails,
   refundReason,
   refundStatus,
@@ -192,7 +193,7 @@ function PaymentCard({ row }: { row: LedgerRow }) {
         </summary>
         <div className="mt-4 grid gap-x-10 gap-y-6 md:grid-cols-2 2xl:grid-cols-3">
           <Group title="Пари">
-            <Row k="Платена сума">{formatPrice(p.amount)}</Row>
+            <Row k={ok ? "Платена сума" : "Сума"}>{formatPrice(p.amount)}</Row>
             {fees.length > 1 ? (
               fees.map((f, i) => (
                 <Row key={i} k={feeLabel(f.type)}>
@@ -209,7 +210,7 @@ function PaymentCard({ row }: { row: LedgerRow }) {
           </Group>
 
           <Group title="Начин на плащане">
-            <Row k="Платено с">{d.card ? [walletLabel(d.card.wallet), "карта"].filter(Boolean).join(", ") : methodLabel(d.method)}</Row>
+            <Row k={ok ? "Платено с" : "Опит с"}>{d.card ? [walletLabel(d.card.wallet), "карта"].filter(Boolean).join(", ") : (ok || d.method) && methodLabel(d.method)}</Row>
             {d.card && (
               <>
                 <Row k="Карта">{[cardBrand(d.card.brand), fundingLabel(d.card.funding).toLowerCase()].filter(Boolean).join(", ")}</Row>
@@ -239,7 +240,7 @@ function PaymentCard({ row }: { row: LedgerRow }) {
             <Group title="Защо не мина">
               <Row k="Причина">{failureText(d.failure)}</Row>
               <Row k="Съобщение от Stripe">{d.failure.message}</Row>
-              <Row k="Код">{[d.failure.code, d.failure.reason].filter(Boolean).join(" / ")}</Row>
+              <Row k="Код">{d.failure.code !== NOT_FINISHED && [d.failure.code, d.failure.reason].filter(Boolean).join(" / ")}</Row>
               <Row k="Код от банката">{d.failure.bank}</Row>
             </Group>
           )}
@@ -269,9 +270,8 @@ function PaymentCard({ row }: { row: LedgerRow }) {
             <Row k="Описание">{d.description}</Row>
             <Row k="В извлечението">{d.statement}</Row>
             <Row k="Плащане">{p.paymentIntent && <span className="break-all font-mono text-xs">{p.paymentIntent}</span>}</Row>
-            <Row k="Транзакция">
-              <span className="break-all font-mono text-xs">{p.id}</span>
-            </Row>
+            {/* An attempt that was not confirmed with the bank has no transaction. */}
+            <Row k="Транзакция">{/^(ch|py)_/.test(p.id) && <span className="break-all font-mono text-xs">{p.id}</span>}</Row>
           </Group>
         </div>
         <div className="mt-4 flex flex-wrap gap-1">
@@ -444,7 +444,7 @@ async function StorePayments({ searchParams }: Pick<PageProps<"/admin/plashtaniy
             name="q"
             type="search"
             defaultValue={filter.q}
-            placeholder="Сума, име, имейл, последните 4 цифри на картата, бележка…"
+            placeholder="Поръчка, сума, име, имейл, последните 4 цифри на картата…"
             autoComplete="off"
             className="field h-11 bg-paper pl-11"
           />

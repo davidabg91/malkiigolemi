@@ -156,7 +156,11 @@ export const disputeReason = (code: string | null | undefined) => pick(DISPUTE_R
 const FEES: Record<string, string> = { stripe_fee: "Такса на Stripe", tax: "Данък върху таксата", application_fee: "Такса на приложение", payment_method_passthrough_fee: "Такса на картовата мрежа" };
 export const feeLabel = (code: string | null | undefined) => pick(FEES, code, "Такса");
 
+/** Our own code, next to Stripe's: the customer began to pay, and it neither went through nor was refused. */
+export const NOT_FINISHED = "not_finished";
+
 const DECLINES: Record<string, string> = {
+  [NOT_FINISHED]: "Недовършено, без потвърждение в банковото приложение",
   card_declined: "Банката отказа картата",
   generic_decline: "Банката отказа плащането, без да каже защо",
   do_not_honor: "Банката отказа плащането, без да каже защо",
@@ -180,7 +184,7 @@ const DECLINES: Record<string, string> = {
   processing_error: "Грешка при обработката, клиентът може да опита отново",
   try_again_later: "Временен отказ, клиентът може да опита отново",
   authentication_required: "Нужно е потвърждение в банковото приложение",
-  payment_intent_authentication_failure: "Клиентът не потвърди плащането в банковото приложение",
+  payment_intent_authentication_failure: "Плащането не беше потвърдено в банковото приложение",
   fraudulent: "Спряно като съмнително",
   highest_risk_level: "Спряно от Stripe като много рисково",
   elevated_risk_level: "Спряно от Stripe като рисково",
