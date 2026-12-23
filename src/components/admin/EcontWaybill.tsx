@@ -6,8 +6,10 @@ import { useId, useState, useTransition } from "react";
 import { createWaybillAction, deleteWaybillAction, quoteWaybillAction, refreshTrackingAction } from "@/actions/econt";
 import { TrackingTimeline } from "@/components/TrackingTimeline";
 import { btn } from "@/components/ui";
+import { WeightNote } from "./WeightNote";
 import type { EcontLabelResult, TrackingEvent } from "@/lib/econt";
 import { formatPrice } from "@/lib/format";
+import type { OrderWeight } from "@/lib/product-weight";
 import type { WaybillOptions } from "@/lib/shipments";
 
 export type ExistingWaybill = {
@@ -31,6 +33,8 @@ export function EcontWaybill({
   blocker,
   missingSettings,
   defaults,
+  goods,
+  usualWeight,
   payer,
   wrongPayer,
   pickupPossible,
@@ -46,6 +50,9 @@ export function EcontWaybill({
   /** Econt settings still to fill in before the first waybill. */
   missingSettings: string[];
   defaults: WaybillOptions;
+  /** What the products weigh by their own titles and descriptions, and the parcel weight from the settings. */
+  goods: OrderWeight;
+  usualWeight: number;
   /** Who pays Econt for the delivery of this order. */
   payer: "sender" | "receiver";
   /** The waybill it has makes the customer pay a delivery that is not theirs to pay. */
@@ -200,6 +207,7 @@ export function EcontWaybill({
         {input("packCount", "Пакети", "numeric")}
         {input("cod", "Наложен платеж (€)", "decimal")}
       </div>
+      <WeightNote weight={goods} usual={usualWeight} />
       <label htmlFor={`${uid}-desc`} className="mb-1 mt-3 block text-xs font-medium text-ink-soft">
         Съдържание
       </label>

@@ -6,8 +6,10 @@ import { useId, useState, useTransition } from "react";
 import { cancelBoxNowParcelAction, createBoxNowParcelAction, refreshBoxNowAction } from "@/actions/boxnow";
 import { TrackingTimeline } from "@/components/TrackingTimeline";
 import { btn } from "@/components/ui";
+import { WeightNote } from "./WeightNote";
 import type { BoxNowParcelOptions } from "@/lib/boxnow-shipments";
 import type { TrackingEvent } from "@/lib/econt";
+import type { OrderWeight } from "@/lib/product-weight";
 
 export type ExistingParcel = {
   parcelId: string;
@@ -36,6 +38,8 @@ export function BoxNowParcel({
   blocker,
   missingSettings,
   defaults,
+  goods,
+  usualWeight,
   paidByCard,
   dropOff,
   dropOffLocker,
@@ -46,6 +50,9 @@ export function BoxNowParcel({
   blocker: string | null;
   missingSettings: string[];
   defaults: Omit<BoxNowParcelOptions, "size">;
+  /** What the products weigh by their own titles and descriptions, and the parcel weight from the settings. */
+  goods: OrderWeight;
+  usualWeight: number;
   paidByCard: boolean;
   /** The shop drops parcels in a BOX NOW locker itself (origin "any-apm"); otherwise a courier collects them. */
   dropOff: boolean;
@@ -192,6 +199,7 @@ export function BoxNowParcel({
           />
         </div>
       </div>
+      <WeightNote weight={goods} usual={usualWeight} />
       <label htmlFor={`${uid}-desc`} className="mb-1 mt-3 block text-xs font-medium text-ink-soft">
         Съдържание
       </label>

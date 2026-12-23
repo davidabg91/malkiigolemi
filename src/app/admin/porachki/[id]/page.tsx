@@ -36,6 +36,7 @@ import { chargesCustomerByMistake, defaultWaybill, deliveryPayer, waybillBlocker
 import { isAwaitingPayment, PAY_DEADLINE_HOURS, shownStatus, stripePaymentUrl } from "@/lib/stripe";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice, formatTimestamp } from "@/lib/format";
+import { orderWeight } from "@/lib/product-weight";
 import { DELIVERY_METHODS, orderStatusLabel, site } from "@/lib/site";
 import { ChoiceMark } from "@/components/product/ColorTag";
 import { choiceTitle, lineName } from "@/lib/product-colors";
@@ -52,7 +53,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
   await requireAdmin();
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const order = await db.query.orders.findFirst({ where: eq(orders.id, id), with: { items: { orderBy: asc(orderItems.id) } } });
+  const order = await db.query.orders.findFirst({ where: eq(orders.id, id), with: { items: { orderBy: asc(orderItems.id), with: { product: { columns: { name: true, description: true } } } } } });
   if (!order) notFound();
   // Put into another order: everything about it is there.
   if (order.mergedIntoId != null) redirect(`/admin/porachki/${order.mergedIntoId}`);
@@ -641,6 +642,8 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                   blocker={waybillBlocker(order)}
                   missingSettings={missingSenderFields(econtSettings)}
                   defaults={defaultWaybill(order, econtSettings)}
+                  goods={orderWeight(order.items)}
+                  usualWeight={econtSettings.defaultWeight}
                   payer={deliveryPayer(order, econtSettings)}
                   wrongPayer={(order.status === "new" || order.status === "confirmed") && chargesCustomerByMistake(order, econtSettings)}
                   pickupPossible={econtSettings.senderMode === "address"}
@@ -656,6 +659,8 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                   blocker={boxnowBlocker(order)}
                   missingSettings={missingBoxNowFields(boxnowSettings)}
                   defaults={defaultParcel(order, boxnowSettings)}
+                  goods={orderWeight(order.items)}
+                  usualWeight={boxnowSettings.defaultWeight}
                   paidByCard={order.payment === "card"}
                   dropOff={boxnowSettings.originType !== "warehouse"}
                   dropOffLocker={boxnowSettings.dropOffLocker}

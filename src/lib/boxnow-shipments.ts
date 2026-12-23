@@ -17,6 +17,7 @@ import { getBoxNowSettings, missingBoxNowFields, saveBoxNowSettings, type BoxNow
 import { parseEvents, type TrackingEvent } from "./econt";
 import { changeOrderStatus } from "./order-status";
 import { lineName } from "./product-colors";
+import { orderWeight, parcelWeight, type WeighedLine } from "./product-weight";
 import { awaitsCardPayment } from "./stripe";
 
 /** Per-parcel choices the admin makes before creating it. */
@@ -32,7 +33,7 @@ export type BoxNowParcelOptions = {
   description: string;
 };
 
-type OrderWithItems = Order & { items: { name: string; qty: number; color?: string | null }[] };
+type OrderWithItems = Order & { items: WeighedLine[] };
 
 /** Why an order cannot get a BOX NOW parcel, or null when it can. */
 export function boxnowBlocker(order: Order): string | null {
@@ -48,7 +49,7 @@ export function boxnowBlocker(order: Order): string | null {
 export function defaultParcel(order: OrderWithItems, s: BoxNowSettings): Omit<BoxNowParcelOptions, "size"> {
   const goods = order.items.map((i) => `${lineName(i.name, i.color)}${i.qty > 1 ? ` ×${i.qty}` : ""}`).join(", ");
   return {
-    weight: s.defaultWeight,
+    weight: parcelWeight(orderWeight(order.items), s.defaultWeight),
     cod: order.payment === "cod" ? order.total / 100 : 0,
     description: `Поръчка ${order.number}: ${goods}`.slice(0, 200),
   };

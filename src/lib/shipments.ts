@@ -17,6 +17,7 @@ import { getEcontSettings, missingSenderFields, saveEcontSettings, type EcontSet
 import { changeOrderStatus } from "./order-status";
 import { awaitsCardPayment } from "./stripe";
 import { lineName } from "./product-colors";
+import { orderWeight, parcelWeight, type WeighedLine } from "./product-weight";
 
 /** Per-waybill choices the admin can change before creating it. */
 export type WaybillOptions = {
@@ -32,7 +33,7 @@ export type WaybillOptions = {
   pickup?: { from: string; to: string } | null;
 };
 
-type OrderWithItems = Order & { items: { name: string; qty: number; price: number; color?: string | null }[] };
+type OrderWithItems = Order & { items: (WeighedLine & { price: number })[] };
 
 /** Why an order cannot get an Econt waybill, or null when it can. */
 export function waybillBlocker(order: Order): string | null {
@@ -58,12 +59,12 @@ export const deliveryPayer = (order: Order, s: EcontSettings) => (order.payment 
 export const chargesCustomerByMistake = (order: Order, s: EcontSettings) =>
   Boolean(order.trackingNumber) && order.shippingCost === 0 && s.payer === "receiver" && deliveryPayer(order, s) === "sender";
 
-/** The suggested waybill for an order: cash on delivery for the amount the customer still owes. */
+/** The suggested waybill for an order: cash on delivery for the amount the customer still owes, the weight written on the goods. */
 export function defaultWaybill(order: OrderWithItems, s: EcontSettings): WaybillOptions {
   const owed = order.payment === "cod" ? order.total - (deliveryPayer(order, s) === "receiver" ? order.shipping : 0) : order.dueOnDelivery;
   const goods = order.items.map((i) => `${lineName(i.name, i.color)}${i.qty > 1 ? ` ×${i.qty}` : ""}`).join(", ");
   return {
-    weight: s.defaultWeight,
+    weight: parcelWeight(orderWeight(order.items), s.defaultWeight),
     packCount: 1,
     cod: Math.max(0, owed) / 100,
     description: `Поръчка ${order.number}: ${goods}`.slice(0, 200),
