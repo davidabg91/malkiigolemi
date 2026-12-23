@@ -74,7 +74,7 @@ export async function saveEcontSettingsAction(_prev: EcontSettingsState, formDat
 }
 
 const optionsSchema = z.object({
-  weight: z.number().min(0.01, "Теглото трябва да е над 0.").max(50, "Най-много 50 кг."),
+  weight: z.number().min(0.01, "Теглото трябва да е над 0.").max(50, "Оттук се пращат до 50 кг. За по-тежка пратка направи товарителницата направо в e-Econt."),
   packCount: z.number().int().min(1).max(20),
   cod: z.number().min(0).max(10000),
   description: z.string().trim().min(1, "Опиши съдържанието.").max(200),
