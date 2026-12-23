@@ -781,7 +781,10 @@ export const storePayments = sqliteTable(
 export const stripePayments = sqliteTable(
   "stripe_payments",
   {
-    /** Stripe's charge id (ch_… or py_…). */
+    /**
+     * Stripe's charge id (ch_… or py_…). An attempt that never became a charge, as it was not confirmed with the bank,
+     * has the id of the event that says so (evt_…), or of the payment itself (pi_…) when it was left halfway.
+     */
     id: text("id").primaryKey(),
     /** Joins the row to store_payments or orders. */
     paymentIntent: text("payment_intent"),

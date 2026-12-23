@@ -1,22 +1,25 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, like, lt, notExists, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, like, lt, ne, notExists, or, sql, type SQL } from "drizzle-orm";
 import type Stripe from "stripe";
 import { db } from "@/db";
 import { orders, settings, storePayments, stripePayments, type StorePayment, type StripePayment } from "@/db/schema";
 import { parseEuro } from "./format";
 import { stripe, stripeConfigured } from "./stripe";
-import type { PaymentDetails } from "./stripe-labels";
+import { NOT_FINISHED, type PaymentDetails } from "./stripe-labels";
 
 /**
  * The whole history of card payments for the admin (Админ → Плащания). Stripe is asked for its payments
  * ("charges") and they are copied into `stripe_payments`, so the list is quick, can be searched and does
  * not need Stripe to be reachable. A sync runs after every payment the site records and, while the admin
  * page is open, about once a minute; it also picks up refunds and disputes made in Stripe itself.
+ * Attempts that never became a charge (not confirmed in the bank's app) are read from Stripe's event log.
  */
 
 type PaymentRow = typeof stripePayments.$inferInsert;
 
 const idOf = (v: string | { id: string } | null | undefined) => (typeof v === "string" ? v : (v?.id ?? null));
+const kindOf = (metadata: Stripe.Metadata | null, known?: "store" | "order") => (metadata?.kind === "store" ? "store" : metadata?.orderId ? "order" : (known ?? "other"));
+const addressLine = (a: Stripe.Address | null | undefined) => (a ? [a.line1, a.line2, [a.postal_code, a.city].filter(Boolean).join(" "), a.state].filter(Boolean).join(", ") || null : null);
 
 /** One Stripe charge as a row of `stripe_payments`. `knownKind` is what our own tables say it paid for. */
 export function chargeRow(c: Stripe.Charge, dispute: Stripe.Dispute | null, knownKind?: "store" | "order"): PaymentRow {
@@ -47,7 +50,7 @@ export function chargeRow(c: Stripe.Charge, dispute: Stripe.Dispute | null, know
       postal: card.checks?.address_postal_code_check ?? null,
     },
     phone: c.billing_details?.phone ?? null,
-    address: a ? [a.line1, a.line2, [a.postal_code, a.city].filter(Boolean).join(" "), a.state].filter(Boolean).join(", ") || null : null,
+    address: addressLine(a),
     country: a?.country ?? null,
     risk: c.outcome && (c.outcome.risk_level || c.outcome.risk_score != null) ? { level: c.outcome.risk_level ?? null, score: c.outcome.risk_score ?? null } : null,
     failure: failed
@@ -76,13 +79,86 @@ export function chargeRow(c: Stripe.Charge, dispute: Stripe.Dispute | null, know
     currency: c.currency,
     status: c.status,
     disputed: c.disputed,
-    kind: c.metadata?.kind === "store" ? "store" : c.metadata?.orderId ? "order" : (knownKind ?? "other"),
+    kind: kindOf(c.metadata, knownKind),
     name: c.billing_details?.name ?? null,
     email: c.billing_details?.email ?? c.receipt_email ?? null,
     last4: card?.last4 ?? null,
     data: JSON.stringify(details),
     syncedAt: new Date(),
   };
+}
+
+/** What Stripe says about an attempt that did not become a charge. */
+const TRY_EVENTS = ["payment_intent.payment_failed", "payment_intent.canceled"];
+
+/**
+ * An attempt to pay without a charge as a row of `stripe_payments`: the customer did not confirm it with the bank, or
+ * began to pay and left (Stripe cancels the payment when its page runs out). Null when there is nothing to add: a card
+ * the bank refused has a charge of its own, and a cancelled payment that had failed before is already told.
+ */
+export function tryRow(e: Stripe.Event): PaymentRow | null {
+  if (e.type !== "payment_intent.payment_failed" && e.type !== "payment_intent.canceled") return null;
+  const pi = e.data.object;
+  const error = pi.last_payment_error;
+  const left = e.type === "payment_intent.canceled";
+  if (left ? error : !error || error.charge) return null;
+  const method = error?.payment_method;
+  const card = method?.card;
+  const who = method?.billing_details;
+
+  const details: PaymentDetails = {
+    description: pi.description,
+    method: method?.type ?? null,
+    card: card && {
+      brand: card.brand,
+      expMonth: card.exp_month,
+      expYear: card.exp_year,
+      funding: card.funding,
+      country: card.country,
+      network: null,
+      issuer: null,
+      wallet: card.wallet?.type ?? null,
+      walletLast4: card.wallet?.dynamic_last4 ?? null,
+      threeDS: error?.code === "payment_intent_authentication_failure" ? "failed" : null,
+      cvc: card.checks?.cvc_check ?? null,
+      postal: card.checks?.address_postal_code_check ?? null,
+    },
+    phone: who?.phone ?? null,
+    address: addressLine(who?.address),
+    country: who?.address?.country ?? null,
+    failure: { code: error?.code ?? NOT_FINISHED, reason: error?.decline_code ?? null, message: error?.message ?? null, bank: error?.network_decline_code ?? null },
+    orderNumber: pi.metadata?.number || null,
+    note: pi.metadata?.note || null,
+  };
+
+  return {
+    id: left ? pi.id : e.id,
+    paymentIntent: pi.id,
+    // Stripe makes the payment when the customer presses "Pay"; it is cancelled only when the page runs out.
+    created: new Date((left ? pi.created : e.created) * 1000),
+    amount: pi.amount,
+    currency: pi.currency,
+    status: "failed",
+    kind: kindOf(pi.metadata),
+    name: who?.name ?? null,
+    email: who?.email ?? pi.receipt_email ?? null,
+    last4: card?.last4 ?? null,
+    data: JSON.stringify(details),
+    syncedAt: new Date(),
+  };
+}
+
+async function saveRow({ id, ...row }: PaymentRow) {
+  await db.insert(stripePayments).values({ id, ...row }).onConflictDoUpdate({ target: stripePayments.id, set: row });
+}
+
+/** Copies the attempts without a charge made since then (Stripe time, seconds). */
+async function saveTries(from: number) {
+  const events = await stripe().events.list({ limit: 100, created: { gte: from }, types: TRY_EVENTS }).autoPagingToArray({ limit: 5000 });
+  for (const e of events) {
+    const row = tryRow(e);
+    if (row) await saveRow(row);
+  }
 }
 
 async function saveCharges(charges: Stripe.Charge[]) {
@@ -102,21 +178,21 @@ async function saveCharges(charges: Stripe.Charge[]) {
 
   for (const c of charges) {
     const dispute = c.disputed ? ((await stripe().disputes.list({ charge: c.id, limit: 1 })).data[0] ?? null) : null;
-    const { id, ...row } = chargeRow(c, dispute, known.get(idOf(c.payment_intent) ?? ""));
-    await db.insert(stripePayments).values({ id, ...row }).onConflictDoUpdate({ target: stripePayments.id, set: row });
+    await saveRow(chargeRow(c, dispute, known.get(idOf(c.payment_intent) ?? "")));
   }
 }
 
 const STATE = "stripe_ledger_sync";
-/** `at`: when a sync last started (ms). `since`: Stripe time (s) up to which changes are known. */
-type SyncState = { at: number; since: number | null; error: string | null };
+/** `at`: when a sync last started (ms). `since`: Stripe time (s) up to which changes are known; `tries`: the same for attempts without a charge. */
+type SyncState = { at: number; since: number | null; tries: number | null; error: string | null };
+const NO_STATE: SyncState = { at: 0, since: null, tries: null, error: null };
 
 async function readState(): Promise<SyncState> {
   const [row] = await db.select().from(settings).where(eq(settings.key, STATE)).limit(1);
   try {
-    return { at: 0, since: null, error: null, ...(row ? JSON.parse(row.value) : {}) };
+    return { ...NO_STATE, ...(row ? JSON.parse(row.value) : {}) };
   } catch {
-    return { at: 0, since: null, error: null };
+    return NO_STATE;
   }
 }
 
@@ -125,7 +201,10 @@ async function writeState(state: SyncState) {
   await db.insert(settings).values({ key: STATE, value }).onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } });
 }
 
-/** Everything that changes a payment after it is made; Stripe keeps these events for 30 days. */
+/** Stripe keeps its events this long. */
+const EVENTS_KEPT = 30 * 86_400;
+
+/** Everything that changes a payment after it is made. */
 const CHANGE_EVENTS = [
   "charge.succeeded",
   "charge.failed",
@@ -189,7 +268,15 @@ export async function syncStripePayments(full = false) {
         error = `Връщанията и споровете не можаха да се проверят: ${message(e)}`;
       }
     }
-    await writeState({ at: Date.now(), since: startedAt, error });
+    let tries = state.tries;
+    try {
+      await saveTries(full || !tries ? startedAt - EVENTS_KEPT : tries - 300);
+      tries = startedAt;
+    } catch (e) {
+      console.error("Stripe ledger: reading the unfinished payments failed", e);
+      error ??= `Недовършените плащания не можаха да се проверят: ${message(e)}`;
+    }
+    await writeState({ at: Date.now(), since: startedAt, tries, error });
   } catch (e) {
     console.error("Stripe ledger sync failed", e);
     await writeState({ ...state, at: Date.now(), error: message(e) });
@@ -202,6 +289,12 @@ export async function syncStripeIfStale(seconds: number) {
   const state = await readState();
   if (Date.now() - state.at < seconds * 1000) return;
   await syncStripePayments();
+}
+
+/** Whether an attempt to pay that is not in our copy was not made at all: it was brought up to date just now. */
+export async function triesKnown() {
+  const { tries } = await readState();
+  return tries !== null && Date.now() / 1000 - tries < 120;
 }
 
 export const LEDGER_KINDS = ["store", "order", "all"] as const;
@@ -223,6 +316,13 @@ export type LedgerRow = {
   orderId: number | null;
   orderNumber: string | null;
 };
+
+/** The order a payment was for: known by the payment once it is paid, and for one that failed by the number sent with it. */
+const orderOfPayment = () =>
+  or(
+    eq(orders.stripePaymentIntent, stripePayments.paymentIntent),
+    and(eq(stripePayments.status, "failed"), eq(orders.number, sql`json_extract(${stripePayments.data}, '$.orderNumber')`)),
+  );
 
 function ledgerWhere(f: LedgerFilter) {
   const conds: (SQL | undefined)[] = [];
@@ -262,7 +362,7 @@ export async function getLedger(f: LedgerFilter) {
       .select({ p: stripePayments, store: storePayments, orderId: orders.id, orderNumber: orders.number })
       .from(stripePayments)
       .leftJoin(storePayments, eq(storePayments.stripePaymentIntent, stripePayments.paymentIntent))
-      .leftJoin(orders, eq(orders.stripePaymentIntent, stripePayments.paymentIntent))
+      .leftJoin(orders, orderOfPayment())
       .where(where)
       .orderBy(desc(stripePayments.created), desc(stripePayments.id))
       .limit(f.limit + 1),
@@ -276,7 +376,7 @@ export async function getLedger(f: LedgerFilter) {
       })
       .from(stripePayments)
       .leftJoin(storePayments, eq(storePayments.stripePaymentIntent, stripePayments.paymentIntent))
-      .leftJoin(orders, eq(orders.stripePaymentIntent, stripePayments.paymentIntent))
+      .leftJoin(orders, orderOfPayment())
       .where(where),
     readState(),
   ]);
@@ -292,7 +392,13 @@ export async function getLedger(f: LedgerFilter) {
 export async function getUnsyncedStorePayments(f: LedgerFilter) {
   if (f.kind === "order" || f.status === "refunded" || f.status === "failed") return [];
   const conds: (SQL | undefined)[] = [
-    notExists(db.select({ one: sql`1` }).from(stripePayments).where(eq(stripePayments.paymentIntent, storePayments.stripePaymentIntent))),
+    // A first attempt that failed says nothing about the payment that went through after it.
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(stripePayments)
+        .where(and(eq(stripePayments.paymentIntent, storePayments.stripePaymentIntent), ne(stripePayments.status, "failed"))),
+    ),
   ];
   if (f.from) conds.push(gte(storePayments.createdAt, f.from));
   if (f.to) conds.push(lt(storePayments.createdAt, f.to));
