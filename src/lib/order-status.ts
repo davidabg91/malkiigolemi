@@ -5,12 +5,14 @@ import { orderItems, orders, type OrderStatus } from "@/db/schema";
 import { syncOrderPoints } from "./loyalty";
 import { sendOrderStatus } from "./order-mail";
 import { notifyOrderStatus } from "./push";
+import { releaseOrder, retakeOrder, stockMoved } from "./stock";
 import { closeCheckout, refundOrder } from "./stripe";
 
 /**
  * The one place an order's status changes, for the admin (one or many orders) and for a customer cancelling.
  * In a single transaction it:
  * - changes the status only if it is still `from` (or any of `allowedFrom`), so two clicks cannot both apply;
+ * - gives the goods of a cancelled order back to the site's count, and takes them again when it is reopened;
  * - keeps loyalty points in step (earned on delivery, used points returned on cancel).
  * Afterwards the customer hears about the new status by e-mail and by a notification on the phone.
  */
@@ -19,6 +21,7 @@ export async function changeOrderStatus(
   to: OrderStatus,
   opts: { allowedFrom?: OrderStatus[]; note?: string } = {},
 ): Promise<"changed" | "unchanged" | "blocked"> {
+  let counted = false;
   const result = await db.transaction(async (tx) => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).limit(1);
     // An order put into another one goes where that one goes; it has no status of its own to change.
@@ -43,9 +46,13 @@ export async function changeOrderStatus(
         .where(and(eq(orderItems.orderId, order.id), isNull(orderItems.arrivedAt)));
     }
 
+    // Only the one change that got through comes here, so the pieces go back once.
+    if (to === "cancelled") counted = await releaseOrder(tx, order.id);
+    else if (order.status === "cancelled") counted = await retakeOrder(tx, order.id);
     await syncOrderPoints(tx, order.id);
     return "changed" as const;
   });
+  if (counted) stockMoved();
   // The customer's phone hears about every step, when notifications are on there.
   if (result === "changed") await notifyOrderStatus(orderId);
   if (result === "changed" && to === "cancelled") await closeCheckout(orderId);

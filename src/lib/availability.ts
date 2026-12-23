@@ -1,11 +1,15 @@
+import { isSoldOut, type Counted } from "./on-hand";
+
 /**
  * What the shop tells the customer about getting a product: nothing on the cards when it is sent at once,
  * "Доставка 7 дни" (ordered in for the customer, pale orange) or "Очаква се" (on its way to the shop, blue).
- * The admin picks it in the product form. It is information only: the shop does not count its goods, and every
- * product on sale can be ordered. One that should not be ordered is hidden (`products.active`).
+ * The admin picks it in the product form. It is information only: whether something is left to order is the site's
+ * count (lib/on-hand.ts), and a product whose count ran out says "Изчерпано" instead.
  */
 export const AVAILABILITY = ["available", "delivery", "expected"] as const;
 export type Availability = (typeof AVAILABILITY)[number];
+/** What the customer reads: the admin's choice, or that nothing is left. */
+export type DeliveryKind = Availability | "soldout";
 
 type Source = { availability?: string | null; deliveryTime?: string | null };
 
@@ -25,8 +29,12 @@ export function availabilityOf(p: Source): Availability {
   return p.deliveryTime ? "delivery" : "available";
 }
 
-/** The status as the customer reads it on a product. */
-export function deliveryState(p: Source): { kind: Availability; label: string } {
+/**
+ * The status as the customer reads it on a product. "Изчерпано" only for a product passed with its count: a post for
+ * the Facebook group has none, because the group sells whatever the site's count says.
+ */
+export function deliveryState(p: Source & Counted): { kind: DeliveryKind; label: string } {
+  if (isSoldOut(p)) return { kind: "soldout", label: "Изчерпано" };
   const kind = availabilityOf(p);
   if (kind === "expected") return { kind, label: p.deliveryTime ? `Очаква се ${p.deliveryTime}` : "Очаква се" };
   if (kind === "delivery") return { kind, label: `Доставка ${p.deliveryTime}` };

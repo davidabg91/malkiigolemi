@@ -21,4 +21,5 @@ const META_AVAILABILITY: Record<string, string> = {
   in_stock: "in stock",
   backorder: "available for order",
   preorder: "preorder",
+  out_of_stock: "out of stock",
 };

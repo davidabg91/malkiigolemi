@@ -337,6 +337,13 @@
       "when": 1798027621029,
       "tag": "0047_order_events",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1798028603926,
+      "tag": "0048_site_stock",
+      "breakpoints": true
     }
   ]
 }

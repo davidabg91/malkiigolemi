@@ -83,7 +83,7 @@ export const products = sqliteTable(
     color: text("color").notNull().default("#1F5C3F"),
     /** Colours the product is sold in, by name; when there are any the customer picks one. Empty = no choice. */
     colorOptions: text("color_options", { mode: "json" }).$type<string[]>().notNull().default([]),
-    /** Not used: the shop stopped counting its goods on 2026-12-14. The numbers from then stay in the database. */
+    /** Not used: the count the shop kept until 2026-12-14, with stale numbers. The count now is `onHand` and `colorOnHand`. */
     colorStock: text("color_stock", { mode: "json" }).$type<number[]>().notNull().default([]),
     /**
      * A colour's (or size's) own regular price in cents, in the order of `colorOptions`; null, or no entry,
@@ -94,7 +94,8 @@ export const products = sqliteTable(
     deliveryTime: text("delivery_time"),
     /**
      * What the customer is told about getting it (see lib/availability.ts): sent at once, ordered in
-     * with the delivery time above, or on its way to the shop. Information only: every product on sale can be ordered.
+     * with the delivery time above, or on its way to the shop. Information only: whether it can be ordered is said by
+     * `active` and the count in `onHand`.
      */
     availability: text("availability", { enum: ["available", "delivery", "expected"] }).notNull().default("available"),
     /**
@@ -109,6 +110,13 @@ export const products = sqliteTable(
     origin: text("origin"),
     /** Not used, like `colorStock`. */
     stock: integer("stock").notNull().default(100),
+    /**
+     * Pieces the site may still sell (lib/on-hand.ts); null = not counted, sold without a limit; 0 = "Изчерпано".
+     * Orders from the site take from it (lib/stock.ts). The Facebook group and its bot neither read it nor change it.
+     */
+    onHand: integer("on_hand"),
+    /** The same for each of `colorOptions`, in their order; null, or no entry, = not counted. `onHand` stays null then. */
+    colorOnHand: text("color_on_hand", { mode: "json" }).$type<(number | null)[]>().notNull().default([]),
     isNew: integer("is_new", { mode: "boolean" }).notNull().default(false),
     isFeatured: integer("is_featured", { mode: "boolean" }).notNull().default(false),
     active: integer("active", { mode: "boolean" }).notNull().default(true),
@@ -328,6 +336,12 @@ export const orderItems = sqliteTable(
     notifiedAt: integer("notified_at", { mode: "timestamp" }),
     /** The order the line came with, when that order was put into this one (see orders.mergedIntoId). */
     mergedFromId: integer("merged_from_id"),
+    /**
+     * How many of the line's pieces were taken from the site's count (products.onHand) and go back to it when the
+     * order is cancelled. 0 = a line from the site whose product was not counted, or given back already; null = a line
+     * from the Facebook group, which never touches the count. It travels with the line when orders are combined or split.
+     */
+    stockTaken: integer("stock_taken"),
   },
   (t) => [index("order_items_order_idx").on(t.orderId), index("order_items_supplier_idx").on(t.supplierOrderId)],
 );
@@ -336,8 +350,10 @@ export const orderItems = sqliteTable(
  * What happened with an order that waits for its card payment, for the admin (lib/unpaid-story.ts): whether the e-mail
  * asking the customer to finish it went out, and when the customer opened the order's page ("visit": by itself, from
  * the link in that e-mail, or back from the payment page). Visits are deleted after 90 days.
+ * "stock_short" is about any order from the site: it was cancelled and opened again, and not all of its goods were
+ * still on the site's count (lib/stock.ts).
  */
-export const ORDER_EVENT_TYPES = ["mail_sent", "mail_failed", "visit", "visit_mail", "visit_stripe"] as const;
+export const ORDER_EVENT_TYPES = ["mail_sent", "mail_failed", "visit", "visit_mail", "visit_stripe", "stock_short"] as const;
 export const orderEvents = sqliteTable(
   "order_events",
   {

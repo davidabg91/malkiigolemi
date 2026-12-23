@@ -17,7 +17,8 @@ import { formatPrice, unitPriceFor } from "@/lib/format";
 import { DELIVERY_METHODS, shippingFor, shipsFreeByTotal, STORE, type DeliveryId } from "@/lib/site";
 import { FreeShippingProgress } from "@/components/checkout/FreeShippingProgress";
 import { liveCartData } from "@/actions/cart";
-import { cartTotals, lineKey, productQty, useCart, useFreshCartPrices, useHydrated } from "@/lib/store";
+import { cartTotals, isShort, lineKey, productQty, refreshCart, useCart, useFreshCartPrices, useHydrated } from "@/lib/store";
+import { CartShortage } from "./CartShortage";
 import { getCouriersForDelivery, type CourierId, type CourierOffice } from "@/lib/couriers";
 import { FREE_DELIVERY_CARD, freeCourierFor, freeDeliveryCourier, freeDeliveryMethod, freeDeliveryWhere, freeDeliveryWith, freeOffers, shipsFree, startingOffer, type FreeDelivery } from "@/lib/free-delivery";
 import { pointsForGoods, redeemable, type LoyaltySettings } from "@/lib/loyalty-math";
@@ -290,8 +291,10 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
       }
       // The price moved between looking and ordering: show the new one, and let the customer confirm again.
       if (result.shipping != null && quoteKey) setQuote({ key: quoteKey, shipping: result.shipping });
+      // Something ran out meanwhile: the cart learns what is left, says so itself and offers to put it right.
+      if (result.short) await refreshCart(liveCartData).catch(() => {});
       setErrors(result.fieldErrors ?? {});
-      setFormError(result.error);
+      setFormError(result.short && useCart.getState().items.some(isShort) ? "" : result.error);
       const first = Object.keys(result.fieldErrors ?? {})[0];
       // By name within this form: ids carry a per-copy prefix.
       const field = first ? form.elements.namedItem(first) : null;
@@ -518,7 +521,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
                 <span className="line-clamp-2 font-medium">{i.name}</span>
                 <span className="text-ink-soft">{[i.unit, i.chosenColor].filter(Boolean).join(" · ")}</span>
                 <span className="mt-0.5 flex">
-                  <DeliveryPill product={i} />
+                  <DeliveryPill product={{ availability: i.availability, deliveryTime: i.deliveryTime }} />
                 </span>
               </span>
               <span className="text-sm font-semibold tabular-nums">{formatPrice(unitPriceFor(i, perProduct.get(i.id) ?? i.qty, i.chosenColor) * i.qty)}</span>
@@ -588,6 +591,7 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
           <span className="font-semibold">Общо</span>
           <span className="text-3xl font-bold tabular-nums">{formatPrice(subtotal + shipping - discount)}</span>
         </div>
+        <CartShortage onFixed={() => setFormError("")} className="mt-4" />
         {formError && (
           <p role="alert" className="mt-4 rounded-2xl bg-tomato/10 px-4 py-3 text-sm font-medium text-tomato">
             {formError}

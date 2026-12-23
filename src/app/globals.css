@@ -329,6 +329,14 @@
     width: 1.45em;
   }
 }
+/* "Изчерпано" in the delivery's place: one word, so it may be larger. */
+.card-soldout {
+  justify-content: center;
+  background: #ece6e2;
+  color: #4a403b;
+  font-size: clamp(0.7rem, 7.4cqi, 1rem);
+  font-weight: 700;
+}
 .card-price {
   position: relative;
   display: flex;
@@ -349,6 +357,12 @@
 .card-price-from {
   font-size: 0.68em;
   font-weight: 600;
+}
+/* The price of a product that ran out: nothing to press. */
+.card-price-out {
+  background: none;
+  box-shadow: none;
+  color: var(--color-ink-soft);
 }
 .card-price-button {
   padding-right: calc(var(--h) + 0.15em);
@@ -409,6 +423,9 @@
       content: "";
       position: absolute;
       inset: -0.45rem 0;
+    }
+    &:disabled {
+      opacity: 0.35;
     }
   }
   svg {
@@ -489,6 +506,15 @@
   }
   &:active {
     scale: 0.98;
+  }
+  /* Nothing left to add. */
+  &:disabled {
+    padding-inline: 1.1rem;
+    background: #d9d1cc;
+    box-shadow: none;
+    color: #4a403b;
+    filter: none;
+    scale: none;
   }
 }
 .buy-plus {

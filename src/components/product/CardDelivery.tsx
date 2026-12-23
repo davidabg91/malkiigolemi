@@ -1,4 +1,5 @@
-import { deliveryState, type Availability } from "@/lib/availability";
+import { deliveryState, type DeliveryKind } from "@/lib/availability";
+import type { Counted } from "@/lib/on-hand";
 
 /** A lorry at speed, as on the signs of couriers. Filled, so it still reads when it is drawn very small. */
 export function FastTruck({ className }: { className?: string }) {
@@ -15,7 +16,7 @@ export function FastTruck({ className }: { className?: string }) {
   );
 }
 
-const STYLES: Record<Availability, { box: string; icon: string }> = {
+const STYLES: Record<Exclude<DeliveryKind, "soldout">, { box: string; icon: string }> = {
   available: { box: "bg-[#e6f5e9] text-[#14532d]", icon: "text-[#15803d]" },
   delivery: { box: "bg-[#fdf0d8] text-[#4a2813]", icon: "text-tomato" },
   expected: { box: "bg-[#e5eeff] text-[#1c3f94]", icon: "text-[#2f62d9]" },
@@ -24,10 +25,11 @@ const STYLES: Record<Availability, { box: string; icon: string }> = {
 /**
  * When the product reaches the customer, in the bottom-left corner of its card: "Доставка 5–7 работни дни" on cream,
  * goods on their way on blue, goods sent at once on green. The text wraps and the box grows with it: the admin types
- * the time by hand and it must not be cut off.
+ * the time by hand and it must not be cut off. A product that ran out says „Изчерпано“ there, in larger letters.
  */
-export function CardDelivery({ product }: { product: { availability?: string | null; deliveryTime?: string | null } }) {
+export function CardDelivery({ product }: { product: { availability?: string | null; deliveryTime?: string | null } & Counted }) {
   const { kind, label } = deliveryState(product);
+  if (kind === "soldout") return <p className="card-delivery card-soldout">{label}</p>;
   const style = STYLES[kind];
   return (
     <p className={`card-delivery ${style.box}`}>

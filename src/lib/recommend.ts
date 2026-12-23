@@ -13,7 +13,7 @@ import { CATALOG_TAG, getLiveCards, sellable, type ProductCardData } from "./que
  * a product is opened. Nothing is kept about the customer.
  */
 
-type Entry = { id: number; price: number; views: number; choice: boolean; categoryId: number; rootId: number };
+type Entry = { id: number; price: number; views: number; choice: boolean; out: boolean; categoryId: number; rootId: number };
 
 /** Every product on sale, the most opened first, with just what choosing needs. */
 async function getPool(): Promise<{ entries: Entry[]; near: Record<number, number[]> }> {
@@ -23,7 +23,7 @@ async function getPool(): Promise<{ entries: Entry[]; near: Record<number, numbe
 
   const [rows, tree] = await Promise.all([
     db
-      .select({ id: products.id, price: products.price, views: products.views, colors: products.colorOptions, categoryId: products.categoryId, rootId: sql<number>`coalesce(${categories.parentId}, ${categories.id})` })
+      .select({ id: products.id, price: products.price, views: products.views, colors: products.colorOptions, onHand: products.onHand, categoryId: products.categoryId, rootId: sql<number>`coalesce(${categories.parentId}, ${categories.id})` })
       .from(products)
       .innerJoin(categories, eq(products.categoryId, categories.id))
       .where(sellable)
@@ -31,7 +31,7 @@ async function getPool(): Promise<{ entries: Entry[]; near: Record<number, numbe
     db.select({ id: categories.id, name: categories.name, parentId: categories.parentId }).from(categories).orderBy(asc(categories.id)),
   ]);
   return {
-    entries: rows.map(({ colors, ...r }) => ({ ...r, choice: colors.length > 0 })),
+    entries: rows.map(({ colors, onHand, ...r }) => ({ ...r, choice: colors.length > 0, out: colors.length === 0 && onHand === 0 })),
     near: Object.fromEntries(tree.map((c) => [c.id, nearCategories(c, tree)])),
   };
 }
@@ -114,7 +114,8 @@ const LEAST = 500;
 
 /**
  * Small things to add to a cart. `missing` is what the sum lacks for free delivery (0 = nothing): then nothing
- * much dearer than that is offered. Products with a choice of colour are left out, as one tap cannot add them.
+ * much dearer than that is offered. Products with a choice of colour are left out, as one tap cannot add them, and so
+ * are the ones that ran out.
  */
 export async function suggestForCart(cart: number[], missing: number, count = 8): Promise<ProductCardData[]> {
   const { entries, near } = await getPool();
@@ -122,7 +123,7 @@ export async function suggestForCart(cart: number[], missing: number, count = 8)
   const own = new Set(entries.filter((e) => inCart.has(e.id)).map((e) => e.categoryId));
   const close = new Set([...own].flatMap((c) => near[c] ?? []));
   const limit = missing > 0 ? Math.max(LEAST, Math.round(missing * 1.3)) : SMALL;
-  const fits = entries.filter((e) => !inCart.has(e.id) && !e.choice && e.price <= limit);
+  const fits = entries.filter((e) => !inCart.has(e.id) && !e.choice && !e.out && e.price <= limit);
   const tier = (e: Entry) => (own.has(e.categoryId) ? 0 : close.has(e.categoryId) ? 1 : 2);
   const picked: number[] = [];
   const perCategory = new Map<number, number>();

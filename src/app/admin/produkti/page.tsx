@@ -6,11 +6,12 @@ import { Suspense } from "react";
 import { AdminSkeleton, PageTitle, Panel, td, th } from "@/components/admin/bits";
 import { BULK_PRODUCTS_FORM, BulkProductsBar, SelectAllProducts } from "@/components/admin/BulkProducts";
 import { DeleteButton, ToggleActive } from "@/components/admin/RowActions";
+import { StockButton } from "@/components/admin/StockButton";
 import { ProductVisual } from "@/components/product/PackShot";
 import { DeliveryPill } from "@/components/product/DeliveryPill";
 import { btn, FacebookIcon } from "@/components/ui";
 import { db } from "@/db";
-import { brands, categories, products } from "@/db/schema";
+import { brands, categories, products, type Product } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { availabilityOf } from "@/lib/availability";
 import { formatPrice } from "@/lib/format";
@@ -19,12 +20,19 @@ export const metadata: Metadata = { title: "Продукти" };
 
 const PER_PAGE = 30;
 
+/** Sold out on the site: the product, or at least one of its colours (lib/on-hand.ts). */
+const anySoldOut = sql`(case when json_array_length(${products.colorOptions}) = 0 then ${products.onHand} = 0 else exists (select 1 from json_each(${products.colorOnHand}) where value = 0) end)`;
+
+/** Only what the button needs goes to the browser. */
+const stockOf = ({ id, name, onHand, colorOnHand, colorOptions }: Product) => ({ id, name, onHand, colorOnHand, colorOptions });
+
 async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">, "searchParams">) {
   await requireAdmin();
   const sp = await searchParams;
   const q = (typeof sp.q === "string" ? sp.q : "").trim().slice(0, 60);
   const cat = Number(sp.cat) || 0;
   const page = Math.max(1, Number(sp.page) || 1);
+  const onlyOut = sp.izcherpani === "1";
 
   const allCategories = await db.select().from(categories).orderBy(asc(categories.sort), asc(categories.id));
   const roots = allCategories.filter((c) => c.parentId === null);
@@ -37,6 +45,9 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
     const ids = [cat, ...allCategories.filter((c) => c.parentId === cat).map((c) => c.id)];
     where.push(inArray(products.categoryId, ids));
   }
+
+  const soldOut = await db.$count(products, and(...where, anySoldOut));
+  if (onlyOut) where.push(anySoldOut);
 
   const [rows, [{ total }]] = await Promise.all([
     db
@@ -52,10 +63,11 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
   ]);
   const pages = Math.max(1, Math.ceil(total / PER_PAGE));
 
-  const hrefFor = (p: number) => {
+  const hrefFor = (p: number, out = onlyOut) => {
     const qs = new URLSearchParams();
     if (q) qs.set("q", q);
     if (cat) qs.set("cat", String(cat));
+    if (out) qs.set("izcherpani", "1");
     if (p > 1) qs.set("page", String(p));
     const s = qs.toString();
     return s ? `/admin/produkti?${s}` : "/admin/produkti";
@@ -93,10 +105,20 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
             </option>
           ))}
         </select>
+        {onlyOut && <input type="hidden" name="izcherpani" value="1" />}
         <button type="submit" className={btn.dark}>
           Филтрирай
         </button>
-        {(q || cat) && (
+        {(soldOut > 0 || onlyOut) && (
+          <Link
+            href={hrefFor(1, !onlyOut)}
+            aria-current={onlyOut ? "true" : undefined}
+            className={`inline-flex h-12 items-center rounded-full px-5 font-semibold transition ${onlyOut ? "bg-tomato text-white" : "bg-tomato/10 text-tomato hover:bg-tomato/20"}`}
+          >
+            Изчерпани ({soldOut})
+          </Link>
+        )}
+        {(q || cat || onlyOut) && (
           <Link href="/admin/produkti" className={btn.ghost}>
             Изчисти
           </Link>
@@ -117,6 +139,7 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
                     <SelectAllProducts />
                   </th>
                   <th className={th}>Продукт</th>
+                  <th className={`${th} hidden 2xl:table-cell`}>Наличност</th>
                   <th className={th}>Категория</th>
                   <th className={`${th} text-right`}>Цена</th>
                   <th className={`${th} min-w-36 text-right`}>Доставка</th>
@@ -143,8 +166,15 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
                             {brand ?? "без марка"} · {p.unit} · № {p.sku}
                             {!p.active && " · скрит"}
                           </p>
+                          {/* A column of its own only where it does not push the buttons at the end off the screen. */}
+                          <div className="mt-1.5 2xl:hidden">
+                            <StockButton product={stockOf(p)} />
+                          </div>
                         </div>
                       </div>
+                    </td>
+                    <td className={`${td} hidden 2xl:table-cell`}>
+                      <StockButton product={stockOf(p)} />
                     </td>
                     <td className={`${td} text-ink-soft`}>{category}</td>
                     <td className={`${td} text-right tabular-nums`}>
@@ -153,7 +183,7 @@ async function AdminProducts({ searchParams }: Pick<PageProps<"/admin/produkti">
                     </td>
                     <td className={`${td} text-right text-sm text-ink-soft`}>
                       <span className="flex justify-end">
-                        {availabilityOf(p) === "available" ? "веднага" : <DeliveryPill product={p} />}
+                        {availabilityOf(p) === "available" ? "веднага" : <DeliveryPill product={{ availability: p.availability, deliveryTime: p.deliveryTime }} />}
                       </span>
                     </td>
                     <td className={`${td} text-right text-ink-soft tabular-nums`}>

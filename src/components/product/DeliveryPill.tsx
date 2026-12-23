@@ -1,10 +1,12 @@
-import { deliveryState, type Availability } from "@/lib/availability";
+import { deliveryState, type DeliveryKind } from "@/lib/availability";
+import type { Counted } from "@/lib/on-hand";
 
 /** Pill and dot colours: green for sent at once, pale orange for a delivery time, blue for goods on their way. */
-const STYLES: Record<Availability, { pill: string; dot: string }> = {
+const STYLES: Record<DeliveryKind, { pill: string; dot: string }> = {
   available: { pill: "bg-[#e4f6ea] text-[#14693a]", dot: "glow-dot text-[#22c55e]" },
   delivery: { pill: "bg-[#ffedd5] text-[#9a4a06]", dot: "text-[#f59e0b]" },
   expected: { pill: "bg-[#e3eeff] text-[#1e4fbf]", dot: "glow-dot text-[#3b82f6]" },
+  soldout: { pill: "bg-ink/10 text-ink", dot: "text-ink-soft" },
 };
 
 /**
@@ -19,7 +21,7 @@ export function DeliveryPill({
   className = "",
   children,
 }: {
-  product: { availability?: string | null; deliveryTime?: string | null };
+  product: { availability?: string | null; deliveryTime?: string | null } & Counted;
   always?: boolean;
   large?: boolean;
   className?: string;

@@ -32,6 +32,8 @@ const card = {
   colorPrices: products.colorPrices,
   deliveryTime: products.deliveryTime,
   availability: products.availability,
+  onHand: products.onHand,
+  colorOnHand: products.colorOnHand,
   // Whether it ships free and with whom, as the shop may promise it right now.
   ...freeDeliveryColumns,
   origin: products.origin,
@@ -64,6 +66,9 @@ export type ProductCardData = {
   deliveryTime?: string | null;
   /** "available", "delivery" or "expected" (see lib/availability.ts); missing on cart lines saved earlier. */
   availability?: string | null;
+  /** Pieces the site may still sell, and the same for each of `colors` (see lib/on-hand.ts); null or missing = not counted. */
+  onHand?: number | null;
+  colorOnHand?: (number | null)[];
   /** The courier the product ships free with, when it does (see lib/free-delivery.ts); missing on cart lines saved earlier. */
   freeDelivery?: string | null;
   /** Whether that free delivery covers a street address too. */
@@ -265,8 +270,12 @@ export type ListingFilters = {
   page?: number;
 };
 
-/** Sent at once, with nothing to wait for (the same rule as availabilityOf in lib/availability.ts). */
-const isAtOnce = sql`(${products.availability} = 'available' or (${products.availability} = 'delivery' and coalesce(${products.deliveryTime}, '') = ''))`;
+/** Nothing of it is left to order on the site (the same rule as isSoldOut in lib/on-hand.ts). */
+const soldOut = sql`(case when json_array_length(${products.colorOptions}) = 0 then coalesce(${products.onHand}, 1) = 0
+  else not exists (select 1 from json_each(${products.colorOptions}) o where coalesce(json_extract(${products.colorOnHand}, '$[' || o.key || ']'), 1) > 0) end)`;
+
+/** Sent at once, with nothing to wait for (the same rule as availabilityOf in lib/availability.ts). What ran out is not. */
+const isAtOnce = sql`((${products.availability} = 'available' or (${products.availability} = 'delivery' and coalesce(${products.deliveryTime}, '') = '')) and not ${soldOut})`;
 
 function scopeWhere(scope: ListingScope) {
   const where: SQL[] = [sellable];

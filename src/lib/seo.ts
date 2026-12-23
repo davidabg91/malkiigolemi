@@ -4,7 +4,8 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { cacheTag } from "next/cache";
 import { db } from "@/db";
 import { brands, categories, products } from "@/db/schema";
-import { deliveryState } from "./availability";
+import { availabilityOf, deliveryState } from "./availability";
+import type { Counted } from "./on-hand";
 import { freeDeliveriesOf, type FreeDeliverySource } from "./free-delivery";
 import { catalogCacheLife, freeDeliveryColumns, pricedColumns } from "./pricing";
 import { choiceWord, ownColorPrice, priceRange } from "./product-colors";
@@ -67,7 +68,7 @@ export const realColors = (colors: readonly string[]) => (colors.length > 0 && c
  * The lowest price the product is sold at, and the crossed-out one that belongs to it. It is what the product's
  * page shows before anything is chosen, so the page, its structured data and the feeds all state the same price.
  */
-export function lowestPrice(p: { price: number; oldPrice: number | null; colors: string[]; colorPrices: (number | null)[]; promoPercent: number | null }) {
+export function lowestPrice(p: { price: number; oldPrice: number | null; colors: string[]; colorPrices: (number | null)[]; colorOnHand?: (number | null)[]; promoPercent: number | null }) {
   const { min, max } = priceRange(p);
   if (min === p.price) return { price: min, oldPrice: p.oldPrice, from: max > min };
   const own = p.colors.map((c) => ownColorPrice(p, c)).find((o) => o?.price === min);
@@ -103,8 +104,10 @@ function clip(text: string, max: number) {
 const euro = (cents: number) => `${(cents / 100).toFixed(2).replace(".", ",")} €`;
 
 /** schema.org availability for the status shown on the product. */
-export function schemaAvailability(p: { availability?: string | null; deliveryTime?: string | null }) {
+export function schemaAvailability(p: { availability?: string | null; deliveryTime?: string | null } & Counted) {
   switch (deliveryState(p).kind) {
+    case "soldout":
+      return "https://schema.org/OutOfStock";
     case "expected":
       return "https://schema.org/PreOrder";
     case "delivery":
@@ -115,8 +118,10 @@ export function schemaAvailability(p: { availability?: string | null; deliveryTi
 }
 
 /** The same status in the words of a Google Merchant Center feed. */
-export function feedAvailability(p: { availability?: string | null; deliveryTime?: string | null }) {
+export function feedAvailability(p: { availability?: string | null; deliveryTime?: string | null } & Counted) {
   switch (deliveryState(p).kind) {
+    case "soldout":
+      return "out_of_stock";
     case "expected":
       return "preorder";
     case "delivery":
@@ -226,7 +231,7 @@ const TRANSIT = { min: 1, max: 3 };
  * reaches the customer). Null when goods are on their way to the shop and nobody has said for when.
  */
 function handlingDays(p: { availability?: string | null; deliveryTime?: string | null }) {
-  if (deliveryState(p).kind === "available") return { min: 0, max: 1 };
+  if (availabilityOf(p) === "available") return { min: 0, max: 1 };
   const days = deliveryDays(p.deliveryTime);
   if (!days) return null;
   const max = Math.max(1, days.max - TRANSIT.max);
@@ -292,6 +297,8 @@ export async function getSeoCatalog() {
       ...freeDeliveryColumns,
       colors: products.colorOptions,
       colorPrices: products.colorPrices,
+      onHand: products.onHand,
+      colorOnHand: products.colorOnHand,
       createdAt: products.createdAt,
       ...pricedColumns,
       brand: brands.name,

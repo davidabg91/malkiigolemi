@@ -19,8 +19,9 @@ export async function productFeed(opts: { image?: (p: FeedProduct) => string; av
     const { price, oldPrice } = lowestPrice(p);
     const onSale = oldPrice !== null && oldPrice > price;
     const availability = feedAvailability(p);
-    // Google asks for a day on everything that is not sent at once; a text that names no days gives none.
-    const days = availability === "in_stock" ? null : deliveryDays(p.deliveryTime);
+    // Google asks for a day on everything that is not sent at once; a text that names no days gives none. What ran out
+    // stays in the feed as such, with no day: nobody knows when it comes.
+    const days = availability === "in_stock" || availability === "out_of_stock" ? null : deliveryDays(p.deliveryTime);
     const type = [p.parentCategory, p.category].filter(Boolean).join(" > ");
     const fields: [string, string | null | undefined][] = [
       ["g:id", p.sku || String(p.id)],

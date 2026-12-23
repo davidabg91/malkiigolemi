@@ -1,5 +1,5 @@
 import { asc, desc, eq, inArray } from "drizzle-orm";
-import { AlertCircle, ArrowLeft, ArrowLeftRight, Check, Combine, CreditCard, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, PackageCheck, Phone, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowLeftRight, Check, Combine, CreditCard, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, PackageCheck, PackageX, Phone, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -33,6 +33,7 @@ import { courierName } from "@/lib/couriers";
 import { deliveryChangeBlocker, fullPlaceOf, isPaid, mergeCandidates, ordersMergedInto, paidShipping, separateBlocker } from "@/lib/order-changes";
 import { econtMode, econtTrackingUrl, parseEvents } from "@/lib/econt";
 import { getEcontSettings, missingSenderFields } from "@/lib/econt-settings";
+import { shortLines } from "@/lib/stock";
 import { chargesCustomerByMistake, defaultWaybill, deliveryPayer, waybillBlocker } from "@/lib/shipments";
 import { isAwaitingPayment, shownStatus, stripePaymentUrl } from "@/lib/stripe";
 import { findFlag, getFlagIndex } from "@/lib/flags";
@@ -68,11 +69,13 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
   const pickup = order.delivery === "store" && order.status !== "cancelled";
   const collected = order.status === "delivered";
   const waitingInShop = !collected && (order.readyAt != null || order.status === "shipped");
-  const [[message], waiting, pickupSettings, goStamp] = await Promise.all([
+  const [[message], waiting, pickupSettings, goStamp, notThere] = await Promise.all([
     db.select().from(fbMessages).where(eq(fbMessages.orderId, order.id)).orderBy(desc(fbMessages.id)).limit(1),
     pendingFbMessages(1),
     pickup ? getFbOrderSettings() : null,
     fbGoStamp(),
+    // Opened again after it was cancelled, when some of its goods had been sold on the site meanwhile.
+    order.status === "new" || order.status === "confirmed" ? shortLines(order.id) : [],
   ]);
 
   // The products' pictures. Hand-typed Facebook items have no product, and a product may have been deleted since.
@@ -156,6 +159,23 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                 Към отказите
               </Link>
             </p>
+          </div>
+        </div>
+      )}
+
+      {notThere.length > 0 && (
+        <div className="mb-6 flex items-start gap-3 rounded-2xl border border-line bg-sun/25 p-4 text-sm">
+          <PackageX className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="text-base font-semibold">Няма достатъчно наличност за тази поръчка</p>
+            <p className="mt-1">Докато беше отказана, част от продуктите се продадоха в сайта. Провери дали ги имаш, преди да я изпратиш:</p>
+            <ul className="mt-1.5 space-y-0.5">
+              {notThere.map((l, i) => (
+                <li key={i}>
+                  {lineName(l.name, l.color)}: <strong>не стигат {l.missing} бр.</strong>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       )}

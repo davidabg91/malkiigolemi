@@ -238,6 +238,7 @@ async function Content({ params }: Pick<Props, "params">) {
               <p className="mt-3 flex items-center gap-3 text-[0.95rem]">
                 <FastTruck className="w-7 shrink-0 text-tomato" />
                 <span>
+                  {state.kind === "soldout" && "В момента е изчерпан и не може да се поръча"}
                   {state.kind === "available" && "Изпращаме до 24 часа"}
                   {state.kind === "delivery" && (
                     <>

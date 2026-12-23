@@ -15,8 +15,10 @@ import { orderNumber } from "@/lib/orders";
 import { getLoyaltySettings, pointsBalance, redeemable, syncOrderPoints } from "@/lib/loyalty";
 import { freeDeliveryColumns, pricedColumns } from "@/lib/pricing";
 import { freeOffers } from "@/lib/free-delivery";
-import { choiceWord, matchColor, MAX_COLOR_LENGTH } from "@/lib/product-colors";
+import { choiceWord, lineName, matchColor, MAX_COLOR_LENGTH } from "@/lib/product-colors";
 import { deliveryNote } from "@/lib/availability";
+import { leftOf } from "@/lib/on-hand";
+import { NotEnough, stockMoved, takeStock, whenFree } from "@/lib/stock";
 import { getAvailableCities, savedOffice } from "@/lib/courier-offices";
 import { sellable } from "@/lib/queries";
 import { quoteShipping } from "@/lib/delivery-quote";
@@ -106,7 +108,19 @@ export async function quoteDelivery(raw: z.input<typeof quoteInput>): Promise<{ 
 export type CheckoutInput = z.input<typeof input>;
 export type CheckoutResult =
   | { ok: true; number: string; /** Stripe's payment page, for card orders. */ payUrl?: string }
-  | { ok: false; error: string; fieldErrors?: Record<string, string>; /** The delivery price now, when it differs from the one shown. */ shipping?: number };
+  | { ok: false; error: string; fieldErrors?: Record<string, string>; /** The delivery price now, when it differs from the one shown. */ shipping?: number; /** There is less of something than ordered: the cart is to be read again. */ short?: boolean };
+
+/** What the customer is told when the site has less than the cart asks for, or null when everything is there. */
+function shortages(lines: { productId: number; name: string; color: string | null; qty: number }[], rows: { id: number; onHand: number | null; colorOnHand: (number | null)[]; colorOptions: string[] }[]) {
+  const said = lines.flatMap((l) => {
+    const p = rows.find((r) => r.id === l.productId);
+    const left = p ? leftOf(p, l.color) : 0;
+    if (left === null || left >= l.qty) return [];
+    const name = `„${lineName(l.name, l.color)}“`;
+    return [left === 0 ? `От ${name} вече няма наличност.` : `От ${name} ${left === 1 ? "е останал само 1 брой" : `са останали само ${left} броя`}.`];
+  });
+  return said.length === 0 ? null : `${said.join(" ")} Поправи количката и опитай отново.`;
+}
 
 export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
   const parsed = input.safeParse(raw);
@@ -173,6 +187,9 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
       lines.push({ productId: p.id, name, sku: p.sku, qty, price: unitPriceFor(p, qtyById.get(p.id)!, color), color, deliveryTime });
     }
   }
+  // Said before anything is asked of the courier; it is checked again while the order is being saved.
+  const short = shortages(lines, rows);
+  if (short) return { ok: false, error: short, short: true };
   const subtotal = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
   const goods = lines.map((l) => ({ ...l, product: rows.find((p) => p.id === l.productId) }));
   // A product that ships free makes the whole parcel free with its courier; read from the database, like the prices.
@@ -188,8 +205,13 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
   const number = orderNumber();
 
   let orderId = 0;
-  try {
-    await db.transaction(async (tx) => {
+  let counted = false;
+  const save = () =>
+    db.transaction(async (tx) => {
+      // The goods first: of two orders at once for the last piece, the second finds none and nothing of it is saved.
+      const taken: number[] = [];
+      for (const l of lines) taken.push(await takeStock(tx, l));
+      counted = taken.some((n) => n > 0);
       // Points are counted inside the transaction, so two orders at once cannot spend the same points.
       let discount = 0;
       let pointsUsed = 0;
@@ -223,15 +245,22 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
         })
         .returning({ id: orders.id });
       orderId = order.id;
-      await tx.insert(orderItems).values(lines.map((l) => ({ ...l, orderId: order.id })));
+      await tx.insert(orderItems).values(lines.map((l, i) => ({ ...l, orderId: order.id, stockTaken: taken[i] })));
       // Writes the "used points" line in the customer's history.
       if (pointsUsed > 0) await syncOrderPoints(tx, order.id);
     });
+  try {
+    await whenFree(save);
   } catch (e) {
+    if (e instanceof NotEnough) {
+      const now = await db.select({ id: products.id, onHand: products.onHand, colorOnHand: products.colorOnHand, colorOptions: products.colorOptions }).from(products).where(inArray(products.id, [...qtyById.keys()]));
+      return { ok: false, error: shortages(lines, now) ?? "Наличността току-що се промени. Опитай отново.", short: true };
+    }
     console.error("placeOrder failed", e);
     return { ok: false, error: "Възникна грешка при записване на поръчката. Опитай отново." };
   }
 
+  if (counted) stockMoved();
   if (session && data.saveAsDefault) {
     // Only when asked: silently overwriting a saved address with a one-off gift delivery would be annoying.
     await db
