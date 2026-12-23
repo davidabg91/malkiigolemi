@@ -294,10 +294,15 @@ export async function syncShipments(orderIds?: number[]): Promise<number> {
 
 const LAST_SYNC = "econt_last_sync";
 
+/** Whether Econt was last asked more than `minutes` ago. */
+export async function shipmentsStale(minutes = 20) {
+  const [row] = await db.select().from(settings).where(eq(settings.key, LAST_SYNC)).limit(1);
+  return !row || Date.now() - Number(row.value) >= minutes * 60_000;
+}
+
 /** syncShipments, at most every `minutes`; for page views, so tracking stays fresh without a frequent cron. */
 export async function syncShipmentsIfStale(minutes = 20) {
-  const [row] = await db.select().from(settings).where(eq(settings.key, LAST_SYNC)).limit(1);
-  if (row && Date.now() - Number(row.value) < minutes * 60_000) return;
+  if (!(await shipmentsStale(minutes))) return;
   const now = String(Date.now());
   await db.insert(settings).values({ key: LAST_SYNC, value: now }).onConflictDoUpdate({ target: settings.key, set: { value: now } });
   try {

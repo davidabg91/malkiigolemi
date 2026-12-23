@@ -72,7 +72,7 @@ export async function recordStorePayment(session: Stripe.Checkout.Session): Prom
           ["Получено на", `${formatTimestamp(added.createdAt)} ч.`],
           ["Бележка от клиента", added.note && escapeHtml(added.note)],
         ], true),
-        { icon: "card", cta: { href: `${site.url}/admin/plashtaniya`, label: "Виж плащанията" } },
+        { stage: "delivered", icon: "card", cta: { href: `${site.url}/admin/plashtaniya`, label: "Виж плащанията" } },
       ),
     ),
   );

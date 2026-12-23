@@ -1,13 +1,13 @@
 import { and, desc, eq, ne } from "drizzle-orm";
-import { Package, Star, Truck, Undo2, XCircle } from "lucide-react";
+import { Package, Star, Undo2, XCircle } from "lucide-react";
 import type { Metadata } from "next";
 import { after } from "next/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { CancelOrderButton } from "@/components/account/CancelOrderButton";
-import { TrackingTimeline } from "@/components/TrackingTimeline";
 import { OrderProgress } from "@/components/account/OrderProgress";
+import { ShipmentCard } from "@/components/order/ShipmentCard";
 import { ReorderButton } from "@/components/account/Reorder";
 import { ProductVisual } from "@/components/product/PackShot";
 import { PushToggle } from "@/components/PushToggle";
@@ -17,8 +17,6 @@ import { btn } from "@/components/ui";
 import { db } from "@/db";
 import { orders } from "@/db/schema";
 import { getSession } from "@/lib/auth";
-import { boxnowTrackingUrl } from "@/lib/boxnow";
-import { econtTrackingUrl, parseEvents } from "@/lib/econt";
 import { formatDate, formatPrice } from "@/lib/format";
 import { pushConfigured, vapidPublicKey } from "@/lib/push";
 import { syncShipmentsIfStale } from "@/lib/shipments";
@@ -117,28 +115,7 @@ async function Orders() {
               )}
 
               {/* The courier's own tracking, once the shop has made the waybill */}
-              {o.trackingNumber && o.status !== "cancelled" && (
-                <div className="mt-4 rounded-xl border border-line/60 bg-sand/30 p-3.5 text-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="flex items-center gap-2 font-semibold">
-                      <Truck className="h-4 w-4 text-forest" aria-hidden />
-                      {o.shipmentStatus ?? "Пратката е подготвена"}
-                    </p>
-                    {o.courier === "econt" ? (
-                      <a href={econtTrackingUrl(o.trackingNumber)} target="_blank" rel="noopener noreferrer" className="font-mono text-xs font-semibold text-forest hover:underline">
-                        Еконт № {o.trackingNumber} ↗
-                      </a>
-                    ) : o.courier === "boxnow" ? (
-                      <a href={boxnowTrackingUrl(o.trackingNumber)} target="_blank" rel="noopener noreferrer" className="font-mono text-xs font-semibold text-forest hover:underline">
-                        BOX NOW № {o.trackingNumber} ↗
-                      </a>
-                    ) : (
-                      <span className="font-mono text-xs text-ink-soft">№ {o.trackingNumber}</span>
-                    )}
-                  </div>
-                  <TrackingTimeline events={parseEvents(o.trackingEvents).slice(-4)} />
-                </div>
-              )}
+              {o.status !== "cancelled" && <ShipmentCard order={o} className="mt-5" />}
 
               {/* Order Items with visual thumbnails */}
               <div className="mt-5 border-t border-line pt-4">

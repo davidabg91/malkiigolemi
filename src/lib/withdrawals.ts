@@ -43,7 +43,7 @@ export function confirmationHtml(w: WithdrawalStatement) {
   ])}<div style="height:20px;line-height:20px;font-size:0">&nbsp;</div>${mailText(
     `Моля, върнете стоките до ${WITHDRAWAL_DAYS} дни на адрес: ${escapeHtml(STORE.address)}, или се свържете с нас на ${escapeHtml(site.phone)} за друг начин на връщане.`,
   )}${mailText(`Ще възстановим платената сума до ${WITHDRAWAL_DAYS} дни от получаване на изявлението, след като получим стоките или доказателство, че са изпратени.`)}`;
-  return mailLayout("Получихме отказа Ви от договора", body, { icon: "undo", under: `Поръчка ${w.orderNumber}`, preheader: received, footer: mailContacts(false) + mailCompany() });
+  return mailLayout("Получихме отказа Ви от договора", body, { stage: "cancelled", icon: "undo", under: `Поръчка ${w.orderNumber}`, preheader: received, footer: mailContacts(false) + mailCompany() });
 }
 
 /** The note to the shop about a new withdrawal; says so when the customer still needs a confirmation by hand. */
@@ -57,7 +57,7 @@ export function shopWithdrawalMail(w: WithdrawalStatement, emailed: boolean) {
         ["Имейл", mailLink(`mailto:${w.email}`, w.email)],
         ["Внимание", !emailed && "<strong>Потвърждението до клиента не е изпратено автоматично. Изпрати го от Админ → Откази днес.</strong>"],
       ])}`,
-      { icon: "undo", under: `Поръчка ${w.orderNumber}`, cta: { href: `${site.url}/admin/otkazi`, label: "Към отказите" } },
+      { stage: "cancelled", icon: "undo", under: `Поръчка ${w.orderNumber}`, cta: { href: `${site.url}/admin/otkazi`, label: "Към отказите" } },
     ),
   };
 }

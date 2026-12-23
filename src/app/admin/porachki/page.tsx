@@ -9,7 +9,8 @@ import { AdminSkeleton, PageTitle, Panel, td, th } from "@/components/admin/bits
 import { BULK_FORM, BulkStatusBar, SelectAllOrders } from "@/components/admin/BulkStatus";
 import { FlagBadge } from "@/components/admin/Flag";
 import { LoadMore } from "@/components/admin/LoadMore";
-import { CourierMark, DueOnDelivery, OrderCarrier, OrderThumb, PaymentBadge, type ThumbProduct } from "@/components/admin/OrderBits";
+import { CourierMark, DueOnDelivery, OrderCarrier, OrderThumb, PaymentBadge, ShipmentSign, type ThumbProduct } from "@/components/admin/OrderBits";
+import { RefreshOnce } from "@/components/admin/RefreshOnce";
 import { StatusPill } from "@/components/StatusPill";
 import { btn } from "@/components/ui";
 import { db } from "@/db";
@@ -20,7 +21,7 @@ import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice } from "@/lib/format";
 import { type CourierId, COURIERS } from "@/lib/couriers";
 import { DELIVERY_METHODS } from "@/lib/site";
-import { syncShipmentsIfStale } from "@/lib/shipments";
+import { shipmentsStale, syncShipmentsIfStale } from "@/lib/shipments";
 import { awaitingPaymentSql, shownStatus } from "@/lib/stripe";
 import { nameQueryParts } from "@/lib/name-key";
 import { searchVariants } from "@/lib/translit";
@@ -176,6 +177,7 @@ function OrderStatusBits({ order: o, supply: n }: { order: Order; supply: Return
   return (
     <div>
       <StatusPill status={shownStatus(o)} delivery={o.delivery} />
+      <ShipmentSign order={o} />
       {o.readyAt && open && <p className="mt-1 text-[11px] font-semibold text-[#0f3d26]">готова за взимане</p>}
       {supplyText && <p className={`mt-1 text-[11px] font-semibold ${tone}`}>{supplyText}</p>}
       {o.status === "cancelled" && o.note?.includes("Отказана от клиента") && <p className="mt-1 text-[11px] font-semibold text-red-700">от клиента</p>}
@@ -207,8 +209,9 @@ function WaitingPill({ since, now, level }: { since: number; now: number; level:
 
 async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, "searchParams">) {
   await requireAdmin();
-  // Bring Econt shipments up to date for the next look, without slowing this one down.
-  after(() => syncShipmentsIfStale());
+  // Ask Econt where its parcels are without slowing the page down; the list then draws itself once more with the answer.
+  const stale = await shipmentsStale(10);
+  if (stale) after(() => syncShipmentsIfStale(10));
   const sp = await searchParams;
   // "awaiting" is not a status of its own: new card orders that are not paid yet. They are left out of "Нови".
   // "Готови за взимане" (the ones waiting longest first) is a button of its own in the menu, next to the statuses.
@@ -379,6 +382,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
   return (
     <>
       <PageTitle title="Поръчки" />
+      {stale && <RefreshOnce seconds={6} />}
       {/* A search goes through all the orders, whatever is open below; the menu and the filters then narrow what it found. */}
       <form action="/admin/porachki" role="search" className="mb-3 flex max-w-2xl gap-2">
         <label htmlFor="orders-q" className="sr-only">
