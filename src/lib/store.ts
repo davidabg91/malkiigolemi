@@ -7,6 +7,7 @@ import { pixelEvent } from "./pixel";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { unitPriceFor } from "./format";
+import { leftOf } from "./on-hand";
 import { ownColorPrice } from "./product-colors";
 import type { ProductCardData } from "./queries";
 
@@ -20,49 +21,64 @@ type CartState = {
   items: CartItem[];
   open: boolean;
   setOpen: (open: boolean) => void;
-  add: (p: ProductCardData, qty?: number, color?: string | null) => void;
+  /** Says how many were added: fewer than asked for (even 0) when there are not so many left. */
+  add: (p: ProductCardData, qty?: number, color?: string | null) => number;
   /** `key` is the line's `lineKey`. */
   setQty: (key: string, qty: number) => void;
   remove: (key: string) => void;
   clear: () => void;
+  /** Takes out what ran out and leaves of the rest as much as there is. */
+  fit: () => void;
   /** Replaces the remembered price and delivery time of items with fresh data; quantities stay. */
   refresh: (fresh: ProductCardData[]) => void;
 };
 
 const MAX_QTY = 99;
 
+/** The most a line may hold: what the site has left of it, as far as this browser knows. The order asks the shop itself. */
+const most = (p: ProductCardData, color: string | null | undefined) => Math.min(MAX_QTY, leftOf(p, color) ?? MAX_QTY);
+
 export const useCart = create<CartState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       items: [],
       open: false,
       setOpen: (open) => set({ open }),
       add: (p, qty = 1, color = null) => {
+        const key = lineKey({ id: p.id, chosenColor: color });
+        const had = get().items.find((i) => lineKey(i) === key)?.qty ?? 0;
+        const now = Math.max(had, Math.min(most(p, color), had + qty));
+        const added = now - had;
+        if (added === 0) {
+          // The line still learns what is left, so the cart can say so.
+          set((s) => ({ items: s.items.map((i) => (lineKey(i) === key ? { ...i, ...p } : i)) }));
+          return 0;
+        }
         track({ t: "cart_add", id: p.id });
         const unit = ownColorPrice(p, color)?.price ?? p.price;
-        pixelEvent("AddToCart", { content_ids: [adContentId(p)], content_type: "product", content_name: p.name, value: (unit * qty) / 100, currency: "EUR" });
-        set((s) => {
-          const key = lineKey({ id: p.id, chosenColor: color });
-          const existing = s.items.find((i) => lineKey(i) === key);
-          if (existing) {
-            return {
-              items: s.items.map((i) =>
-                lineKey(i) === key ? { ...i, ...p, qty: Math.min(MAX_QTY, i.qty + qty) } : i,
-              ),
-            };
-          }
-          return { items: [...s.items, { ...p, chosenColor: color, qty: Math.min(MAX_QTY, qty) }] };
-        });
+        pixelEvent("AddToCart", { content_ids: [adContentId(p)], content_type: "product", content_name: p.name, value: (unit * added) / 100, currency: "EUR" });
+        set((s) => ({
+          items: had > 0 ? s.items.map((i) => (lineKey(i) === key ? { ...i, ...p, qty: now } : i)) : [...s.items, { ...p, chosenColor: color, qty: now }],
+        }));
+        return added;
       },
       setQty: (key, qty) =>
         set((s) => ({
           items:
             qty <= 0
               ? s.items.filter((i) => lineKey(i) !== key)
-              : s.items.map((i) => (lineKey(i) === key ? { ...i, qty: Math.min(MAX_QTY, qty) } : i)),
+              : // Never up past what is left; down is always possible.
+                s.items.map((i) => (lineKey(i) === key ? { ...i, qty: Math.min(qty, Math.max(i.qty, most(i, i.chosenColor))) } : i)),
         })),
       remove: (key) => set((s) => ({ items: s.items.filter((i) => lineKey(i) !== key) })),
       clear: () => set({ items: [] }),
+      fit: () =>
+        set((s) => ({
+          items: s.items.flatMap((i) => {
+            const qty = Math.min(i.qty, most(i, i.chosenColor));
+            return qty > 0 ? [{ ...i, qty }] : [];
+          }),
+        })),
       refresh: (fresh) =>
         set((s) => ({
           items: s.items.map((i) => {
@@ -148,6 +164,18 @@ if (typeof window !== "undefined") {
     if (e.key === "limona-cart") void useCart.persist.rehydrate();
     if (e.key === "limona-wishlist") void useWishlist.persist.rehydrate();
   });
+}
+
+/** A line that asks for more than there is, as far as the cart knows. */
+export const isShort = (i: CartItem) => {
+  const left = leftOf(i, i.chosenColor);
+  return left !== null && i.qty > left;
+};
+
+/** Asks the shop about everything in the cart again: prices, delivery times and what is left. */
+export async function refreshCart(load: (ids: number[]) => Promise<ProductCardData[]>) {
+  const ids = useCart.getState().items.map((i) => i.id);
+  if (ids.length > 0) useCart.getState().refresh(await load(ids));
 }
 
 /**

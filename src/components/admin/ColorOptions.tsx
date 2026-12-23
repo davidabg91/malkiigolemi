@@ -1,11 +1,13 @@
 "use client";
 
 import { Pencil, Plus, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ChoiceMark, ColorDot } from "@/components/product/ColorTag";
 import { FLAVOUR_GROUPS } from "@/lib/flavours";
 import { parseEuro } from "@/lib/format";
+import { parseCount } from "@/lib/on-hand";
 import { cleanColorChoices, COLOR_PRESETS, isSizeName, MAX_COLOR_LENGTH, MAX_COLORS, SIZE_PRESETS, swatchOf, type ColorChoice } from "@/lib/product-colors";
+import { CountField } from "./CountField";
 
 /** One line of the list as it is being written; it is tidied only in what is sent. */
 type Row = {
@@ -13,6 +15,11 @@ type Row = {
   name: string;
   /** As typed: "12,5" stays "12,5" while it is being written. */
   price: string;
+  /** Pieces for the site, as typed; empty = not counted. */
+  count: string;
+  /** The name and the count the form was opened with; both null for one added in it. */
+  from: string | null;
+  was: number | null;
   /** A ready-made colour or size: its name says how it is painted, so it is not written over. */
   fixed: boolean;
 };
@@ -24,12 +31,16 @@ const same = (a: string, b: string) => a.trim().toLocaleLowerCase("bg") === b.tr
  * The colours, sizes or flavours a product is sold in, in the admin's product form, each with its own price when it
  * costs something else than the product: tap ready-made ones or type any other name. A flavour's name can be added to
  * ("Телешко" → "Телешко със сьомга") and its picture follows. Left empty, the product has no choice.
- * Submitted as JSON (`[{ name, price }]`, the price in cents or null) in the hidden `colors` field.
+ * Each one also has its own count for the site (lib/on-hand.ts).
+ * Submitted as JSON (`[{ name, price, count, from, was }]`, the price in cents or null) in the hidden `colors` field.
+ * `onChoice` hears whether there is anything to choose from.
  */
-export function ColorOptions({ initial }: { initial: ColorChoice[] }) {
+export function ColorOptions({ initial, onChoice }: { initial: ColorChoice[]; onChoice: (any: boolean) => void }) {
   const uid = useId();
   const [{ rows }, setList] = useState(() => {
-    const rows = cleanColorChoices(initial).map((c, id): Row => ({ id, name: c.name, price: c.price ? (c.price / 100).toFixed(2) : "", fixed: isFixed(c.name) }));
+    const rows = cleanColorChoices(initial).map(
+      (c, id): Row => ({ id, name: c.name, price: c.price ? (c.price / 100).toFixed(2) : "", count: c.count == null ? "" : String(c.count), from: c.name, was: c.count ?? null, fixed: isFixed(c.name) }),
+    );
     return { rows, next: rows.length };
   });
   const [typed, setTyped] = useState("");
@@ -38,12 +49,15 @@ export function ColorOptions({ initial }: { initial: ColorChoice[] }) {
   const has = (name: string) => rows.some((r) => same(r.name, name));
   const names = rows.map((r) => r.name);
 
+  const any = rows.length > 0;
+  useEffect(() => onChoice(any), [any, onChoice]);
+
   const add = (wanted: string[]) =>
     setList((list) => {
       const rows = [...list.rows];
       let next = list.next;
       for (const { name } of cleanColorChoices(wanted.map((name) => ({ name })))) {
-        if (rows.length < MAX_COLORS && !rows.some((r) => same(r.name, name))) rows.push({ id: next++, name, price: "", fixed: isFixed(name) });
+        if (rows.length < MAX_COLORS && !rows.some((r) => same(r.name, name))) rows.push({ id: next++, name, price: "", count: "", from: null, was: null, fixed: isFixed(name) });
       }
       return { rows, next };
     });
@@ -60,11 +74,11 @@ export function ColorOptions({ initial }: { initial: ColorChoice[] }) {
 
   return (
     <div className="sm:col-span-2">
-      <input type="hidden" name="colors" value={JSON.stringify(cleanColorChoices(rows.map((r) => ({ name: r.name, price: parseEuro(r.price) }))))} />
+      <input type="hidden" name="colors" value={JSON.stringify(cleanColorChoices(rows.map((r) => ({ name: r.name, price: parseEuro(r.price), count: parseCount(r.count), from: r.from, was: r.was }))))} />
       <p className="text-sm text-ink-soft">
         По желание. Ако продуктът се предлага в няколко цвята, размера или вкуса, отбележи ги и клиентът ще избира при поръчка. Каквото вече не
-        предлагаш, махни от списъка. Ако нещо е с различна цена, напиши я срещу него — празно означава цената на продукта. Остави списъка празен за
-        продукт без избор.
+        предлагаш, махни от списъка. Ако нещо е с различна цена, напиши я срещу него — празно означава цената на продукта. В „бр.“ е наличността му за
+        сайта. Остави списъка празен за продукт без избор.
       </p>
 
       {rows.length > 0 && (
@@ -73,8 +87,8 @@ export function ColorOptions({ initial }: { initial: ColorChoice[] }) {
             const twice = rows.some((x) => x.id < r.id && same(x.name, r.name));
             return (
               <li key={r.id} className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 px-3 py-2 sm:px-4">
-                {/* A name that is written gets a line of its own on a phone. */}
-                <div className={`flex min-w-0 items-center gap-3 ${r.fixed ? "flex-1" : "w-full sm:w-auto sm:flex-1"}`}>
+                {/* On a phone the name has a line of its own with the "x" at its end; price and count come under it. */}
+                <div className="flex w-[calc(100%-3.25rem)] min-w-0 items-center gap-3 sm:w-auto sm:flex-1">
                   <ChoiceMark name={r.name} of={names} className="h-5 w-5" plate="h-11 w-11" />
                   {r.fixed ? (
                     <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
@@ -96,7 +110,7 @@ export function ColorOptions({ initial }: { initial: ColorChoice[] }) {
                     </label>
                   )}
                 </div>
-                <label className="flex items-center gap-2 text-sm text-ink-soft">
+                <label className="flex items-center gap-2 text-sm text-ink-soft max-sm:order-2">
                   <span className="sr-only">Цена за {r.name}, ако е различна от цената на продукта</span>
                   <input
                     inputMode="decimal"
@@ -111,16 +125,19 @@ export function ColorOptions({ initial }: { initial: ColorChoice[] }) {
                   />
                   €
                 </label>
+                <span className="max-sm:order-2">
+                  <CountField value={r.count} onChange={(count) => change(r.id, { count })} of={r.name || "варианта"} />
+                </span>
                 <button
                   type="button"
                   onClick={() => remove(r.id)}
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-soft transition hover:bg-sand hover:text-tomato"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-soft transition hover:bg-sand hover:text-tomato max-sm:order-1"
                   aria-label={`Махни ${r.name}`}
                 >
                   <X className="h-4 w-4" aria-hidden />
                 </button>
                 {twice && (
-                  <p role="alert" className="w-full text-sm font-medium text-tomato">
+                  <p role="alert" className="w-full text-sm font-medium text-tomato max-sm:order-3">
                     Това име вече е в списъка и ще се запише само веднъж. Допълни го, за да се различава.
                   </p>
                 )}

@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { absoluteUrl, getSeoCatalog, lowestPrice, productTitle } from "@/lib/seo";
+import { isSoldOut } from "@/lib/on-hand";
 import { site, STORE } from "@/lib/site";
 
 // A plain-text map of the shop for AI assistants (ChatGPT, Perplexity, Gemini), see llmstxt.org.
@@ -11,7 +12,7 @@ export async function GET() {
   for (const p of catalog) {
     const key = [p.parentCategory, p.category].filter(Boolean).join(" › ");
     const { price, from } = lowestPrice(p);
-    const line = `- [${productTitle(p)}](${absoluteUrl(`/produkt/${p.slug}`)}): ${from ? "от " : ""}${(price / 100).toFixed(2)} €`;
+    const line = `- [${productTitle(p)}](${absoluteUrl(`/produkt/${p.slug}`)}): ${from ? "от " : ""}${(price / 100).toFixed(2)} €${isSoldOut(p) ? " (изчерпано)" : ""}`;
     byCategory.set(key, [...(byCategory.get(key) ?? []), line]);
   }
   const body = [

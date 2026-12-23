@@ -4,6 +4,7 @@ import { ViewCount } from "@/components/admin/ProductViews";
 import { LogoArt } from "@/components/ui";
 import { discountPercent, formatPrice } from "@/lib/format";
 import type { FreeDeliverySource } from "@/lib/free-delivery";
+import { isSoldOut } from "@/lib/on-hand";
 import { CARD_SIZES } from "@/lib/optimized-image";
 import { priceRange } from "@/lib/product-colors";
 import type { ProductCardData } from "@/lib/queries";
@@ -91,7 +92,8 @@ export function ProductCard({ product }: { product: ProductCardData }) {
   // The size or weight, when it says something: "1 бр" is every product.
   const unit = /^1\s*бр\.?$/i.test(product.unit.trim()) ? "" : product.unit;
   const range = priceRange(product);
-  const oldPrice = range.min === range.max && product.oldPrice && product.oldPrice > product.price ? product.oldPrice : null;
+  const out = isSoldOut(product);
+  const oldPrice = range.min === product.price && range.min === range.max && product.oldPrice && product.oldPrice > product.price ? product.oldPrice : null;
   return (
     <article className="product-card group relative flex h-full min-w-0 flex-col rounded-card bg-paper p-[0.45rem] shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-2.5">
       <SnowCap />
@@ -106,7 +108,8 @@ export function ProductCard({ product }: { product: ProductCardData }) {
           <ProductVisual
             product={product}
             sizes={CARD_SIZES}
-            className={`absolute inset-0 m-auto ${
+            // What ran out is paler, so it is told apart at a glance.
+            className={`absolute inset-0 m-auto ${out ? "opacity-50 grayscale-[35%]" : ""} ${
               isFull
                 ? "h-full w-full transition-transform duration-500 ease-out-soft group-hover:scale-105"
                 : "h-[92%] w-[92%] transition-transform duration-500 ease-out-soft group-hover:-rotate-3 group-hover:scale-[1.07]"

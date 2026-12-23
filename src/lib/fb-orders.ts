@@ -15,6 +15,7 @@ import { orderNumber } from "./orders";
 import { choiceWord } from "./product-colors";
 import { freeOffersOfProducts, pricedColumns } from "./pricing";
 import { notifyAdmins } from "./push";
+import { giveBack, stockMoved } from "./stock";
 import { shippingFor, site, STORE } from "./site";
 
 /**
@@ -558,6 +559,9 @@ function validPicks(lines: OrderItem[], picks: ItemPick[]) {
 
 export type OrderEditResult = { ok: true; orderId: number } | { ok: false; error: string };
 
+/** Of the pieces a line took from the site's count, those that stay on it when `leaving` of its pieces go elsewhere. */
+const stockLeftOn = (line: Pick<OrderItem, "qty" | "stockTaken">, leaving: number) => (line.stockTaken === null ? null : Math.min(line.stockTaken, line.qty - leaving));
+
 /**
  * Moves the picked pieces into a new order for the same customer (same contact and delivery), e.g. the part of
  * the goods that has arrived. Both orders are added up again. Something must stay in the original.
@@ -606,7 +610,7 @@ export async function splitOrder(orderId: number, picks: ItemPick[]): Promise<Or
       } else {
         await tx
           .update(orderItems)
-          .set({ qty: line.qty - qty })
+          .set({ qty: line.qty - qty, stockTaken: stockLeftOn(line, qty) })
           .where(eq(orderItems.id, line.id));
         await tx
           .insert(orderItems)
@@ -623,6 +627,8 @@ export async function splitOrder(orderId: number, picks: ItemPick[]): Promise<Or
             supplierOrderId: line.supplierOrderId,
             arrivedAt: line.arrivedAt,
             notifiedAt: line.notifiedAt,
+            // What the pieces took from the site's count goes with them.
+            stockTaken: line.stockTaken === null ? null : line.stockTaken - stockLeftOn(line, qty)!,
           });
       }
     }
@@ -637,6 +643,7 @@ export async function splitOrder(orderId: number, picks: ItemPick[]): Promise<Or
  * An order left with nothing is cancelled.
  */
 export async function removeOrderItems(orderId: number, picks: ItemPick[]): Promise<OrderEditResult> {
+  let counted = false;
   const result = await db.transaction(async (tx) => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).limit(1);
     if (!order) return { ok: false, error: "Поръчката не е намерена." } as const;
@@ -645,17 +652,21 @@ export async function removeOrderItems(orderId: number, picks: ItemPick[]): Prom
     const removing = validPicks(lines, picks);
     if (removing.length === 0) return { ok: false, error: "Отбележи кои продукти да се махнат." } as const;
     for (const { line, qty } of removing) {
+      const stays = qty === line.qty ? 0 : (stockLeftOn(line, qty) ?? 0);
       if (qty === line.qty) await tx.delete(orderItems).where(eq(orderItems.id, line.id));
       else
         await tx
           .update(orderItems)
-          .set({ qty: line.qty - qty })
+          .set({ qty: line.qty - qty, stockTaken: stockLeftOn(line, qty) })
           .where(eq(orderItems.id, line.id));
+      // A line ordered on the site gives its pieces back to the site's count.
+      if (line.stockTaken && (await giveBack(tx, line, line.stockTaken - stays)) > 0) counted = true;
     }
     await recalc(tx, orderId);
     const [{ left }] = await tx.select({ left: sql<number>`count(*)` }).from(orderItems).where(eq(orderItems.orderId, orderId));
     return { ok: true, orderId, empty: Number(left) === 0 } as const;
   });
+  if (counted) stockMoved();
   // Nothing left in it.
   if (result.ok && result.empty) await changeOrderStatus(orderId, "cancelled", { note: "Всички продукти са махнати от поръчката." });
   return result;

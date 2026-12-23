@@ -74,7 +74,10 @@ export function supplyCount(lines: Pick<OrderItem, "arrivedAt" | "qty">[]) {
 
 export type LineBase = Pick<OrderItem, "productId" | "name" | "sku" | "price" | "color" | "deliveryTime" | "fbPostId">;
 
-/** Adds pieces to an order: onto its line of the same goods and price that is not in the shop yet, or a new line. */
+/**
+ * Adds pieces to an order: onto its line of the same goods and price that is not in the shop yet, or a new line.
+ * Never onto a line ordered on the site: that one keeps what it took from the site's count, which these do not touch.
+ */
 export async function putPieces(tx: Tx, orderId: number, base: LineBase, qty: number) {
   if (qty <= 0) return;
   const [line] = await tx
@@ -88,6 +91,7 @@ export async function putPieces(tx: Tx, orderId: number, base: LineBase, qty: nu
           : and(isNull(orderItems.productId), base.fbPostId != null ? eq(orderItems.fbPostId, base.fbPostId) : and(isNull(orderItems.fbPostId), eq(orderItems.name, base.name))),
         base.color ? eq(orderItems.color, base.color) : isNull(orderItems.color),
         isNull(orderItems.arrivedAt),
+        isNull(orderItems.stockTaken),
       ),
     )
     .limit(1);

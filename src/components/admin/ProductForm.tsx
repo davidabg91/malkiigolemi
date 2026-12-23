@@ -9,6 +9,7 @@ import { btn } from "@/components/ui";
 import { DeliveryPill } from "@/components/product/DeliveryPill";
 import { CategoryPicker } from "./CategoryPicker";
 import { ColorOptions } from "./ColorOptions";
+import { CountField } from "./CountField";
 import { ProductPhotos, type FormPhoto } from "./ProductPhotos";
 import { SuggestField } from "./SuggestField";
 import type { Brand, Product } from "@/db/schema";
@@ -106,7 +107,11 @@ function ProductFields({ product, brands, categories, origins, couriers, returnU
     const first = [...new Set([...origins, ...USUAL_ORIGINS])].map((o) => COUNTRY_ITEMS.find((c) => c.code === o) ?? { code: o, label: o, also: [] });
     return [[...first, ...COUNTRY_ITEMS.filter((c) => !first.includes(c))], first];
   }, [origins]);
-  const [initialColors] = useState(() => colorChoices({ colors: product?.colorOptions, colorPrices: product?.colorPrices }));
+  const [initialColors] = useState(() => colorChoices({ colors: product?.colorOptions, colorPrices: product?.colorPrices }).map((c, i) => ({ ...c, count: product?.colorOnHand[i] ?? null })));
+  const [hasChoice, setHasChoice] = useState(initialColors.length > 0);
+  // Pieces for the site; sent together with what stood here at first, so orders placed meanwhile are not lost.
+  const [countWas] = useState(() => (product?.onHand == null ? "" : String(product.onHand)));
+  const [count, setCount] = useState(countWas);
   const [availability, setAvailability] = useState<Availability>(() => (product ? availabilityOf(product) : "available"));
   const [deliveryTime, setDeliveryTime] = useState(product?.deliveryTime ?? "");
   // Free delivery of its own: the couriers it ships free with (none = usual prices) and whether a street address is covered too.
@@ -290,13 +295,35 @@ function ProductFields({ product, brands, categories, origins, couriers, returnU
               </div>
             )}
             <p id={`${uid}-deliveryTime-hint`} className="mt-2 text-xs text-ink-soft">
-              Клиентът вижда срока при продукта, а той се записва и в поръчката. Всеки показан продукт може да се поръча. Ако в момента не го предлагаш, скрий го от клиентите.
+              Клиентът вижда срока при продукта, а той се записва и в поръчката.
             </p>
           </fieldset>
         </Group>
 
+        <Group title="Наличност за сайта">
+          <div className="sm:col-span-2">
+            {hasChoice ? (
+              <p>Продуктът има избор, затова всеки цвят, размер или вкус си има своя бройка. Напиши я срещу него в „Цветове и размери“.</p>
+            ) : (
+              <>
+                <label htmlFor={`${uid}-onHand`} className="mb-1.5 block text-sm font-medium">
+                  Колко бройки има
+                </label>
+                <CountField id={`${uid}-onHand`} value={count} onChange={setCount} of={product?.name ?? "новия продукт"} describedBy={`${uid}-onHand-hint`} />
+              </>
+            )}
+            {/* With a choice the counts go with it, in `colors`. */}
+            <input type="hidden" name="onHand" value={hasChoice ? "" : count} />
+            <input type="hidden" name="onHandWas" value={countWas} />
+            <p id={`${uid}-onHand-hint`} className="mt-2 text-sm text-ink-soft">
+              Всяка поръчка от сайта намалява бройката. На 0 продуктът излиза „Изчерпано“ и не може да се поръча. Остави празно, ако не искаш да се брои: тогава се продава без ограничение. Поръчките от Facebook
+              и ботът не гледат бройката и не я променят.
+            </p>
+          </div>
+        </Group>
+
         <Group title="Цветове и размери">
-          <ColorOptions initial={initialColors} />
+          <ColorOptions initial={initialColors} onChoice={setHasChoice} />
         </Group>
 
         <Group title="Безплатна доставка">

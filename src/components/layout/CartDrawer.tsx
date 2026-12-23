@@ -14,8 +14,9 @@ import { DeliveryPill } from "@/components/product/DeliveryPill";
 import { CartSuggestions } from "@/components/checkout/CartSuggestions";
 import { FreeShippingLine } from "@/components/checkout/FreeShippingProgress";
 import { freeOffers } from "@/lib/free-delivery";
+import { leftOf, shortText } from "@/lib/on-hand";
 import { ownColorPrice } from "@/lib/product-colors";
-import { cartTotals, lineKey, useCart, useHydrated, type CartItem } from "@/lib/store";
+import { cartTotals, isShort, lineKey, useCart, useHydrated, type CartItem } from "@/lib/store";
 
 export function CartLine({ item, onNavigate }: { item: CartItem; onNavigate?: () => void }) {
   const setQty = useCart((s) => s.setQty);
@@ -25,6 +26,9 @@ export function CartLine({ item, onNavigate }: { item: CartItem; onNavigate?: ()
   const unit = unitPriceFor(item, together, item.chosenColor);
   const ownPrice = ownColorPrice(item, item.chosenColor);
   const key = lineKey(item);
+  // Fewer than the line asks for: they ran out after it was added.
+  const left = leftOf(item, item.chosenColor);
+  const short = isShort(item);
   return (
     <li className="flex gap-3 py-4">
       <Link
@@ -50,10 +54,19 @@ export function CartLine({ item, onNavigate }: { item: CartItem; onNavigate?: ()
           {[item.brand, item.unit].filter(Boolean).join(" · ")}
         </p>
         {item.chosenColor && <ColorTag name={item.chosenColor} of={item.colors} className="mt-1" />}
-        <DeliveryPill product={item} className="mt-1 self-start" />
+        {/* Whether anything is left is said below, for the colour in the cart and not for the product as a whole. */}
+        <DeliveryPill product={{ availability: item.availability, deliveryTime: item.deliveryTime }} className="mt-1 self-start" />
         <FreeDeliveryPill product={item} className="mt-1 self-start" />
+        {short && (
+          <p role="status" className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-tomato/10 py-1 pl-3 pr-1 text-sm font-semibold text-tomato">
+            {shortText(left ?? 0)}
+            <button type="button" onClick={() => (left ? setQty(key, left) : remove(key))} className="min-h-9 rounded-full bg-paper px-3 text-ink shadow-soft transition active:scale-95">
+              {left === 0 ? "Махни" : `Остави ${left}`}
+            </button>
+          </p>
+        )}
         <div className="mt-auto flex items-center justify-between pt-2">
-          <QtyStepper size="sm" qty={item.qty} onChange={(q) => setQty(key, q)} label={item.name} />
+          {left === 0 ? <span className="text-sm text-ink-soft">{item.qty} бр.</span> : <QtyStepper size="sm" qty={item.qty} onChange={(q) => setQty(key, q)} max={left} label={item.name} />}
           <div className="text-right leading-tight">
             <p className="font-bold tabular-nums">{formatPrice(unit * item.qty)}</p>
             {!ownPrice && unit < item.price && <p className="text-xs font-medium text-forest">цена за количество</p>}

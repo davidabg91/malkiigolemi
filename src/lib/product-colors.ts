@@ -84,7 +84,14 @@ export function cleanColors(input: unknown): string[] {
 }
 
 /** A colour and, when it does not cost what the product does, its regular price in cents. */
-export type ColorChoice = { name: string; price?: number | null };
+export type ColorChoice = {
+  name: string;
+  price?: number | null;
+  /** Only in the admin's product form: the site's count of it now (lib/on-hand.ts), and the name and count it was opened with. */
+  count?: number | null;
+  from?: string | null;
+  was?: number | null;
+};
 
 /** A price of its own in cents, or null: nothing, zero and anything that is not a sum mean "as the product". */
 const ownPrice = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 && v <= 10_000_000 ? v : null);
@@ -97,18 +104,27 @@ export function colorChoices(p: {
   return (p.colors ?? []).map((name, i) => ({ name, price: ownPrice(p.colorPrices?.[i]) }));
 }
 
-/** The product form's list (`[{ name, price }]`), tidied the way `cleanColors` tidies names. */
+const wholeCount = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+
+/**
+ * The product form's list (`[{ name, price }]`), tidied the way `cleanColors` tidies names. Its counts come along when
+ * they were sent; a page opened before there were any does not send them.
+ */
 export function cleanColorChoices(input: unknown): ColorChoice[] {
   if (!Array.isArray(input)) return [];
   const rows = input.filter(
-    (r): r is { name: string; price?: unknown } => typeof r === "object" && r !== null && typeof (r as { name?: unknown }).name === "string",
+    (r): r is { name: string; price?: unknown; count?: unknown; from?: unknown; was?: unknown } => typeof r === "object" && r !== null && typeof (r as { name?: unknown }).name === "string",
   );
-  const first = new Map<string, number | null>();
+  const first = new Map<string, Omit<ColorChoice, "name">>();
   for (const r of rows) {
     const k = key(r.name.replace(/\s+/g, " ").trim().slice(0, MAX_COLOR_LENGTH));
-    if (!first.has(k)) first.set(k, ownPrice(r.price));
+    if (first.has(k)) continue;
+    first.set(k, {
+      price: ownPrice(r.price),
+      ...("count" in r ? { count: wholeCount(r.count), was: wholeCount(r.was), from: typeof r.from === "string" ? r.from : null } : {}),
+    });
   }
-  return cleanColors(rows.map((r) => r.name)).map((name) => ({ name, price: first.get(key(name)) ?? null }));
+  return cleanColors(rows.map((r) => r.name)).map((name) => ({ name, price: null, ...first.get(key(name)) }));
 }
 
 /** What the price helpers need of a product: a card (`colors`) or a row of the table (`colorOptions`). */
@@ -119,6 +135,8 @@ type Priced = {
   colors?: readonly string[] | null;
   colorOptions?: readonly string[] | null;
   colorPrices?: readonly (number | null)[] | null;
+  /** The site's count of each colour (lib/on-hand.ts), where the shop shows the product. */
+  colorOnHand?: readonly (number | null)[] | null;
   promoPercent?: number | null;
 };
 
@@ -136,9 +154,14 @@ export function ownColorPrice(p: Priced, color: string | null | undefined): { pr
   return percent > 0 ? { price: Math.round((own * (100 - percent)) / 100), oldPrice: own } : { price: own, oldPrice: null };
 }
 
-/** The cheapest and the dearest the product can be bought for across its colours; the same number twice when they all cost the same. */
+/**
+ * The cheapest and the dearest the product can be bought for across its colours; the same number twice when they all cost the same.
+ * A colour that ran out has no say, unless they all did.
+ */
 export function priceRange(p: Priced): { min: number; max: number } {
-  const prices = (p.colors ?? p.colorOptions ?? []).map((c) => ownColorPrice(p, c)?.price ?? p.price);
+  const all = p.colors ?? p.colorOptions ?? [];
+  const left = all.filter((_, i) => p.colorOnHand?.[i] !== 0);
+  const prices = (left.length > 0 ? left : all).map((c) => ownColorPrice(p, c)?.price ?? p.price);
   return prices.length ? { min: Math.min(...prices), max: Math.max(...prices) } : { min: p.price, max: p.price };
 }
 

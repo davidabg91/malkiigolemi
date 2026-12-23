@@ -7,7 +7,9 @@ import { useEffect, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { deleteProduct, toggleProduct } from "@/actions/admin";
+import type { Counted } from "@/lib/on-hand";
 import { GroupPostButton } from "./GroupPostButton";
+import { StockButton } from "./StockButton";
 
 interface ProductAdminActionsProps {
   product: {
@@ -15,7 +17,7 @@ interface ProductAdminActionsProps {
     slug: string;
     name: string;
     active: boolean;
-  };
+  } & Counted;
 }
 
 export function ProductAdminActions({ product }: ProductAdminActionsProps) {
@@ -95,6 +97,9 @@ export function ProductAdminActions({ product }: ProductAdminActionsProps) {
           <Edit3 className="h-3.5 w-3.5" />
           <span>Редактирай артикула</span>
         </Link>
+
+        {/* How many pieces the site may sell */}
+        <StockButton product={product} bar />
 
         {/* Hide / Show Button */}
         <button

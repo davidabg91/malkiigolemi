@@ -4,6 +4,7 @@ import { Heart, Minus, Plus } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import type { ProductCardData } from "@/lib/queries";
+import { isSoldOut, leftOf } from "@/lib/on-hand";
 import { choiceWord } from "@/lib/product-colors";
 import { lineKey, useCart, useHydrated, useWishlist } from "@/lib/store";
 
@@ -12,12 +13,15 @@ export function QtyStepper({
   onChange,
   size = "md",
   min = 0,
+  max = null,
   label,
 }: {
   qty: number;
   onChange: (qty: number) => void;
   size?: "sm" | "md";
   min?: number;
+  /** No more than this many can be had; null = no limit. */
+  max?: number | null;
   label: string;
 }) {
   const h = size === "sm" ? "h-10" : "h-12";
@@ -38,7 +42,8 @@ export function QtyStepper({
       <button
         type="button"
         onClick={() => onChange(qty + 1)}
-        className={`grid ${h} ${w} place-items-center rounded-full transition hover:bg-forest-deep`}
+        disabled={max !== null && qty >= max}
+        className={`grid ${h} ${w} place-items-center rounded-full transition hover:bg-forest-deep disabled:pointer-events-none disabled:opacity-35`}
         aria-label="Увеличи количеството"
       >
         <Plus className="h-4 w-4" />
@@ -53,6 +58,8 @@ export function CardAddButton({ product }: { product: ProductCardData }) {
   const qty = useCart((s) => s.items.find((i) => i.id === product.id)?.qty ?? 0);
   const add = useCart((s) => s.add);
   const setQty = useCart((s) => s.setQty);
+
+  if (isSoldOut(product)) return <span className="inline-flex min-h-11 items-center rounded-full bg-ink/10 px-4 text-sm font-semibold">Изчерпано</span>;
 
   // Sold in several colours: the colour is chosen on the product's page, so the same round "+" as on
   // every other card leads there instead of adding.
@@ -69,7 +76,7 @@ export function CardAddButton({ product }: { product: ProductCardData }) {
     );
   }
   if (hydrated && qty > 0) {
-    return <QtyStepper size="sm" qty={qty} onChange={(q) => setQty(lineKey(product), q)} label={product.name} />;
+    return <QtyStepper size="sm" qty={qty} onChange={(q) => setQty(lineKey(product), q)} max={leftOf(product)} label={product.name} />;
   }
   return (
     <button

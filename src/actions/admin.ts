@@ -23,7 +23,9 @@ import { changeOrderStatus, changeOrdersStatus } from "@/lib/order-status";
 import { COURIERS, isCourierId, type CourierId } from "@/lib/couriers";
 import { freeDeliveryCouriers, storeFreeDelivery } from "@/lib/free-delivery";
 import { AVAILABILITY, availabilityOf } from "@/lib/availability";
-import { cleanColorChoices, MAX_DELIVERY_TIME_LENGTH } from "@/lib/product-colors";
+import { cleanColorChoices, matchColor, MAX_DELIVERY_TIME_LENGTH, type ColorChoice } from "@/lib/product-colors";
+import { cleanCount, countAfter, countsOf, isSoldOut, MAX_ON_HAND, parseCount, type Counted } from "@/lib/on-hand";
+import { whenFree } from "@/lib/stock";
 
 export type AdminFormState = { error?: string; fieldErrors?: Record<string, string> } | undefined;
 
@@ -112,6 +114,27 @@ function readColors(raw: FormDataEntryValue | null) {
   } catch {
     return [];
   }
+}
+
+/**
+ * The site's counts as the product form leaves them: each one is changed by what was typed over the number the form
+ * had opened with, so an order placed meanwhile is not lost. A form without the fields leaves them as they are.
+ */
+function countsFrom(formData: FormData, colours: ColorChoice[], current: Counted | undefined) {
+  if (colours.length === 0) {
+    const had = current?.colorOptions?.length ? null : (current?.onHand ?? null);
+    return { onHand: formData.has("onHand") ? countAfter(had, parseCount(String(formData.get("onHandWas") ?? "")), parseCount(String(formData.get("onHand")))) : had, colorOnHand: [] };
+  }
+  const had = current ? countsOf(current) : [];
+  return {
+    onHand: null,
+    colorOnHand: colours.map((c) => {
+      // Renamed in the form ("Телешко" → "Телешко със сьомга"): it is still the same goods. One added in it is new.
+      const name = matchColor(current?.colorOptions, c.count === undefined ? c.name : c.from);
+      const count = had.find((h) => h.color !== null && h.color === name)?.count ?? null;
+      return c.count === undefined ? count : cleanCount(countAfter(count, c.was ?? null, c.count));
+    }),
+  };
 }
 
 /**
@@ -270,10 +293,19 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
   };
 
   if (id) {
-    await db.update(products).set(values).where(eq(products.id, id));
+    await whenFree(() =>
+      db.transaction(async (tx) => {
+        // Read again here: an order may have taken pieces while the photos were being stored.
+        const [now] = await tx.select({ onHand: products.onHand, colorOnHand: products.colorOnHand, colorOptions: products.colorOptions }).from(products).where(eq(products.id, id)).limit(1);
+        await tx
+          .update(products)
+          .set({ ...values, ...countsFrom(formData, colours, now) })
+          .where(eq(products.id, id));
+      }),
+    );
   } else {
     const slug = `${slugify(`${d.name} ${brandName ?? ""}`)}-${slugify(d.sku) || Date.now()}`;
-    const [created] = await db.insert(products).values({ ...values, slug }).returning({ id: products.id });
+    const [created] = await db.insert(products).values({ ...values, ...countsFrom(formData, colours, undefined), slug }).returning({ id: products.id });
     // „Публикувай в групата във Facebook“ on the new-product form: the browser extension puts it up (lib/fb-share.ts).
     if (values.active && formData.get("fbShare") === "on") await queueFbShare(created.id, null, true);
   }
@@ -283,6 +315,40 @@ export async function saveProduct(id: number | null, _prev: AdminFormState, form
   const returnUrl = String(formData.get("returnUrl") ?? "");
   updateTag(CATALOG_TAG);
   redirect(returnUrl && returnUrl.startsWith("/") ? returnUrl : "/admin/produkti");
+}
+
+const countInput = z.array(z.object({ color: z.string().max(200).nullable(), was: z.number().int().min(0).nullable(), now: z.number().int().min(0).max(MAX_ON_HAND).nullable() })).min(1).max(50);
+
+export type CountResult = { ok: true; soldOut: boolean; left: { color: string | null; count: number | null }[] } | { ok: false; error: string };
+
+/**
+ * „Наличност“ in the products list and on the product's page: how many pieces the site may sell. As in the product
+ * form, only the difference from the shown number is applied. Gives back the counts as they are now.
+ */
+export async function saveCounts(id: number, raw: z.input<typeof countInput>): Promise<CountResult> {
+  await assertAdmin();
+  const parsed = countInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Напиши цял брой, напр. 20." };
+  const result = await whenFree(() =>
+    db.transaction(async (tx): Promise<CountResult> => {
+      const [p] = await tx.select({ onHand: products.onHand, colorOnHand: products.colorOnHand, colorOptions: products.colorOptions }).from(products).where(eq(products.id, id)).limit(1);
+      if (!p) return { ok: false, error: "Продуктът не е намерен." };
+      const left = countsOf(p).map(({ color, count }) => {
+        const typed = parsed.data.find((r) => r.color === color);
+        return { color, count: typed ? countAfter(count, typed.was, typed.now) : count };
+      });
+      // The list was changed in the product form meanwhile: what was typed belongs to something else.
+      if (parsed.data.some((r) => !left.some((l) => l.color === r.color))) return { ok: false, error: "Цветовете или размерите на продукта са сменени. Обнови страницата и опитай пак." };
+      const counts = p.colorOptions.length > 0 ? { onHand: null, colorOnHand: left.map((l) => l.count) } : { onHand: left[0].count, colorOnHand: [] };
+      await tx.update(products).set(counts).where(eq(products.id, id));
+      return { ok: true, left, soldOut: isSoldOut({ ...counts, colorOptions: p.colorOptions }) };
+    }),
+  );
+  if (result.ok) {
+    updateTag(CATALOG_TAG);
+    refresh();
+  }
+  return result;
 }
 
 export async function deleteProduct(id: number) {

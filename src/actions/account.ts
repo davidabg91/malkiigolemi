@@ -14,6 +14,7 @@ import { savedOffice } from "@/lib/courier-offices";
 import { isCourierId } from "@/lib/couriers";
 import { CATALOG_TAG, getLiveCards, type ProductCardData } from "@/lib/queries";
 import { DELIVERY_METHODS } from "@/lib/site";
+import { isSoldOut } from "@/lib/on-hand";
 import { lineName, matchColor } from "@/lib/product-colors";
 
 export type AccountFormState = { ok?: boolean; error?: string; fieldErrors?: Record<string, string> } | undefined;
@@ -178,7 +179,8 @@ export async function reorder(orderId: number): Promise<ReorderResult> {
     const p = l.productId == null ? undefined : byId.get(l.productId);
     // A colour the product is no longer sold in cannot be ordered again.
     const chosenColor = p?.colors?.length ? matchColor(p.colors, l.color) : null;
-    if (!p || (p.colors?.length && !chosenColor)) {
+    // Nor can what ran out; of the rest the cart takes as much as there is.
+    if (!p || (p.colors?.length && !chosenColor) || isSoldOut(p, chosenColor)) {
       missing.push(lineName(l.name, l.color));
       continue;
     }

@@ -26,13 +26,13 @@ export function ReorderButton({ orderId }: { orderId: number }) {
             return;
           }
           if (result.items.length === 0) {
-            toast.error("Нито един от продуктите вече не се предлага.");
+            toast.error("Нито един от продуктите не е наличен в момента.");
             return;
           }
           for (const { qty, chosenColor, ...product } of result.items) add(product, qty, chosenColor);
           openCart(true);
           if (result.missing.length > 0) {
-            toast("Някои продукти вече не се предлагат", { description: result.missing.join(", "), duration: 6000 });
+            toast("Някои продукти не са налични", { description: result.missing.join(", "), duration: 6000 });
           } else {
             toast.success("Продуктите са добавени в количката");
           }
