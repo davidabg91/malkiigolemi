@@ -49,7 +49,14 @@ export function waybillBlocker(order: Order): string | null {
  * Who pays Econt for the delivery. The customer only when the shop's settings say so and the order has a delivery
  * still to be paid: never when it is free or was paid by card (what is left of it then is in the cash on delivery).
  */
-const deliveryPayer = (order: Order, s: EcontSettings) => (order.payment === "cod" && order.shipping > 0 ? s.payer : "sender");
+export const deliveryPayer = (order: Order, s: EcontSettings) => (order.payment === "cod" && order.shipping > 0 ? s.payer : "sender");
+
+/**
+ * A waybill by which Econt will collect the delivery from the customer although it is not theirs to pay: until
+ * 2026-12-23 every waybill followed the shop's settings alone, whatever the order said.
+ */
+export const chargesCustomerByMistake = (order: Order, s: EcontSettings) =>
+  Boolean(order.trackingNumber) && order.shippingCost === 0 && s.payer === "receiver" && deliveryPayer(order, s) === "sender";
 
 /** The suggested waybill for an order: cash on delivery for the amount the customer still owes. */
 export function defaultWaybill(order: OrderWithItems, s: EcontSettings): WaybillOptions {
@@ -201,7 +208,8 @@ export async function createWaybill(orderId: number, options: WaybillOptions): P
     .set({
       trackingNumber: label.shipmentNumber,
       waybillUrl: label.pdfUrl,
-      shippingCost: Math.round(label.senderDue * 100),
+      // What is not the customer's is the shop's, also when it pays on account and Econt names no sum due.
+      shippingCost: Math.round((label.senderDue || label.price - label.receiverDue) * 100),
       shipmentStatus: "Товарителницата е създадена",
       trackingEvents: null,
       trackedAt: new Date(),
