@@ -1,6 +1,6 @@
 "use client";
 
-import { Calculator, ExternalLink, FlaskConical, Loader2, Printer, RefreshCw, Trash2, Truck } from "lucide-react";
+import { Calculator, ExternalLink, FlaskConical, Loader2, Printer, RefreshCw, Trash2, TriangleAlert, Truck } from "lucide-react";
 import Link from "next/link";
 import { useId, useState, useTransition } from "react";
 import { createWaybillAction, deleteWaybillAction, quoteWaybillAction, refreshTrackingAction } from "@/actions/econt";
@@ -31,6 +31,8 @@ export function EcontWaybill({
   blocker,
   missingSettings,
   defaults,
+  payer,
+  wrongPayer,
   pickupPossible,
   payout,
 }: {
@@ -44,6 +46,10 @@ export function EcontWaybill({
   /** Econt settings still to fill in before the first waybill. */
   missingSettings: string[];
   defaults: WaybillOptions;
+  /** Who pays Econt for the delivery of this order. */
+  payer: "sender" | "receiver";
+  /** The waybill it has makes the customer pay a delivery that is not theirs to pay. */
+  wrongPayer: boolean;
   /** The shop sends from its address, so a courier can be booked with the waybill. */
   pickupPossible: boolean;
 }) {
@@ -56,6 +62,9 @@ export function EcontWaybill({
   const [pickup, setPickup] = useState(false);
   const [from, setFrom] = useState("10:00");
   const [to, setTo] = useState("17:00");
+
+  /** Cash on delivery as typed, in cents. */
+  const cod = Math.round((Number(o.cod.replace(",", ".")) || 0) * 100);
 
   const options = (): WaybillOptions => ({
     weight: Number(o.weight.replace(",", ".")),
@@ -111,6 +120,13 @@ export function EcontWaybill({
             </a>
           )}
         </div>
+
+        {wrongPayer && (
+          <p role="alert" className="mt-3 flex gap-2 rounded-xl bg-tomato/10 px-3 py-2.5 text-sm font-medium text-tomato">
+            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <span>По тази товарителница Еконт ще поиска доставката от клиента, а тя е за сметка на магазина. Преди да предадеш пратката, изтрий товарителницата и създай нова.</span>
+          </p>
+        )}
 
         <div className="mt-4">
           <p className="text-sm">
@@ -250,6 +266,11 @@ export function EcontWaybill({
           )}
         </div>
       )}
+
+      <p className="mt-3 rounded-xl bg-paper px-3 py-2.5 text-sm">
+        Доставката плаща <strong>{payer === "sender" ? "магазинът" : "клиентът при получаване"}</strong>.{" "}
+        {payer === "receiver" ? `Отделно от нея плаща ${formatPrice(cod)} наложен платеж.` : cod > 0 ? `От клиента Еконт взема само наложения платеж: ${formatPrice(cod)}.` : "Клиентът не плаща нищо при получаване."}
+      </p>
 
       {quote && (
         <div className="mt-3 rounded-xl bg-paper p-3 text-sm">

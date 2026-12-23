@@ -32,7 +32,7 @@ import { courierName } from "@/lib/couriers";
 import { deliveryChangeBlocker, fullPlaceOf, isPaid, mergeCandidates, ordersMergedInto, paidShipping, separateBlocker } from "@/lib/order-changes";
 import { econtMode, econtTrackingUrl, parseEvents } from "@/lib/econt";
 import { getEcontSettings, missingSenderFields } from "@/lib/econt-settings";
-import { defaultWaybill, waybillBlocker } from "@/lib/shipments";
+import { chargesCustomerByMistake, defaultWaybill, deliveryPayer, waybillBlocker } from "@/lib/shipments";
 import { isAwaitingPayment, PAY_DEADLINE_HOURS, shownStatus, stripePaymentUrl } from "@/lib/stripe";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice, formatTimestamp } from "@/lib/format";
@@ -634,13 +634,15 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                 <EcontWaybill
                   // The form keeps what it was opened with: when the order changes (a product taken out, another
                   // total), it starts over, so the waybill is not made for the old amount and contents.
-                  key={JSON.stringify(defaultWaybill(order, econtSettings))}
+                  key={JSON.stringify([deliveryPayer(order, econtSettings), defaultWaybill(order, econtSettings)])}
                   orderId={order.id}
                   live={econtMode().live}
                   existing={existing}
                   blocker={waybillBlocker(order)}
                   missingSettings={missingSenderFields(econtSettings)}
                   defaults={defaultWaybill(order, econtSettings)}
+                  payer={deliveryPayer(order, econtSettings)}
+                  wrongPayer={(order.status === "new" || order.status === "confirmed") && chargesCustomerByMistake(order, econtSettings)}
                   pickupPossible={econtSettings.senderMode === "address"}
                   payout={econtSettings.codTemplate ? econtSettings.codLabel || `споразумение № ${econtSettings.codTemplate}` : null}
                 />
