@@ -10,6 +10,7 @@ import { FbOutboxMarker } from "@/components/admin/FbOutboxMarker";
 import { SeparateButton } from "@/components/admin/OrderMerge";
 import { OpenWizard, OrderWizard, type WizardOrder } from "@/components/admin/OrderWizard";
 import { OrderSplitForm } from "@/components/admin/OrderSplitForm";
+import { UnpaidStory } from "@/components/admin/UnpaidStory";
 import { fbMessageError, getFbOrderSettings, isEditableOrder, pendingFbMessages, pickupMessage } from "@/lib/fb-orders";
 import { flagOrderContact, removeFlag } from "@/actions/customers";
 import { AdminSkeleton, Panel, td, th } from "@/components/admin/bits";
@@ -33,11 +34,12 @@ import { deliveryChangeBlocker, fullPlaceOf, isPaid, mergeCandidates, ordersMerg
 import { econtMode, econtTrackingUrl, parseEvents } from "@/lib/econt";
 import { getEcontSettings, missingSenderFields } from "@/lib/econt-settings";
 import { chargesCustomerByMistake, defaultWaybill, deliveryPayer, waybillBlocker } from "@/lib/shipments";
-import { isAwaitingPayment, PAY_DEADLINE_HOURS, shownStatus, stripePaymentUrl } from "@/lib/stripe";
+import { isAwaitingPayment, shownStatus, stripePaymentUrl } from "@/lib/stripe";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice, formatTimestamp } from "@/lib/format";
 import { orderWeight } from "@/lib/product-weight";
 import { DELIVERY_METHODS, orderStatusLabel, site } from "@/lib/site";
+import { wasNeverPaid } from "@/lib/unpaid-story";
 import { ChoiceMark } from "@/components/product/ColorTag";
 import { choiceTitle, lineName } from "@/lib/product-colors";
 import { ZoomPicture } from "@/components/admin/ZoomPicture";
@@ -161,16 +163,16 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
       {isAwaitingPayment(order) && (
         <div className="mb-6 flex items-start gap-3 rounded-2xl border border-line bg-sun/25 p-4 text-sm">
           <CreditCard className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="text-base font-semibold">Чака плащане с карта — не я изпращай още</p>
             <p className="mt-1">
-              Щом клиентът плати{order.delivery === "box" ? "" : ` или избере плащане ${order.delivery === "store" ? "в магазина" : "при доставка"}`}, поръчката минава при новите и идва известие. След час без плащане получава имейл с линк, а след{" "}
-              {PAY_DEADLINE_HOURS} часа поръчката се отказва сама. Клиентът я довършва от{" "}
+              Щом клиентът плати{order.delivery === "box" ? "" : ` или избере плащане ${order.delivery === "store" ? "в магазина" : "при доставка"}`}, поръчката минава при новите и идва известие. Довършва я от{" "}
               <Link href={`/porachka/${order.number}`} className="font-semibold underline underline-offset-2">
                 своята страница
               </Link>
               .
             </p>
+            <UnpaidStory order={order} />
           </div>
         </div>
       )}
@@ -178,13 +180,14 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
       {order.status === "cancelled" && (
         <div className="mb-6 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-red-900 shadow-xs">
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
-          <div className="text-sm">
+          <div className="min-w-0 flex-1 text-sm">
             <p className="font-semibold text-base text-red-950">Поръчката е отказана</p>
             <p className="mt-1 text-red-800">
               {order.note?.includes("Отказана от клиента")
                 ? "Тази поръчка беше отказана директно от клиента от секция „Моите поръчки“."
                 : "Тази поръчка е анулирана."}
             </p>
+            {wasNeverPaid(order) && <UnpaidStory order={order} />}
           </div>
         </div>
       )}

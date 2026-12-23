@@ -333,6 +333,25 @@ export const orderItems = sqliteTable(
 );
 
 /**
+ * What happened with an order that waits for its card payment, for the admin (lib/unpaid-story.ts): whether the e-mail
+ * asking the customer to finish it went out, and when the customer opened the order's page ("visit": by itself, from
+ * the link in that e-mail, or back from the payment page). Visits are deleted after 90 days.
+ */
+export const ORDER_EVENT_TYPES = ["mail_sent", "mail_failed", "visit", "visit_mail", "visit_stripe"] as const;
+export const orderEvents = sqliteTable(
+  "order_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    type: text("type", { enum: ORDER_EVENT_TYPES }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("order_events_order_idx").on(t.orderId)],
+);
+
+/**
  * Not used since December 2026: the admins follow what is ordered from the supplier themselves. The table (and
  * `orderItems.supplierOrderId`) stays with what was written in it.
  */
