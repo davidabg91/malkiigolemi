@@ -6,6 +6,7 @@ import { Breadcrumbs } from "@/components/ui";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { getSession } from "@/lib/auth";
+import { panelKeyHere } from "@/lib/card-panel";
 import { savedOffice } from "@/lib/courier-offices";
 import { getLoyaltySettings, pointsBalance } from "@/lib/loyalty";
 
@@ -25,7 +26,7 @@ const EMPTY: CheckoutDefaults = {
 
 /** Signed-in customers get their saved details and preferred delivery prefilled. */
 async function Form() {
-  const session = await getSession();
+  const [session, cardPanel] = await Promise.all([getSession(), panelKeyHere()]);
   let defaults = EMPTY;
   if (session) {
     const [[u], loyaltySettings, balance] = await Promise.all([
@@ -48,7 +49,7 @@ async function Form() {
       };
     }
   }
-  return <CheckoutForm defaults={defaults} />;
+  return <CheckoutForm defaults={defaults} cardHere={cardPanel !== null} />;
 }
 
 export default function Page() {

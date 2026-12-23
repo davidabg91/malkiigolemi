@@ -7,6 +7,7 @@ import { Suspense, type ReactNode } from "react";
 import { markAllStorePaymentsSeen, markStorePaymentSeen, refreshStripeLedger } from "@/actions/store-pay";
 import { AutoRefresh } from "@/components/admin/AutoRefresh";
 import { AdminSkeleton, PageTitle, Panel } from "@/components/admin/bits";
+import { CardPanelSetup } from "@/components/admin/CardPanelSetup";
 import { btn } from "@/components/ui";
 import type { StorePayment } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
@@ -408,6 +409,10 @@ async function StorePayments({ searchParams }: Pick<PageProps<"/admin/plashtaniy
           </p>
         </div>
       </div>
+
+      <Suspense fallback={null}>
+        <CardPanelSetup />
+      </Suspense>
 
       <div className="mb-3 mt-8 flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-xl font-semibold">Получени плащания</h2>

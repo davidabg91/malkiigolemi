@@ -20,22 +20,31 @@ export type VisitFrom = keyof typeof VISIT_FROM;
 /** The same page opened again and again within this time is one visit. */
 const SAME_VISIT_MINUTES = 10;
 
+/** Writes it down unless the same was written a moment ago. */
+async function noteOnce(orderId: number, type: EventType) {
+  const [recent] = await db
+    .select({ id: orderEvents.id })
+    .from(orderEvents)
+    .where(and(eq(orderEvents.orderId, orderId), eq(orderEvents.type, type), gt(orderEvents.createdAt, new Date(Date.now() - SAME_VISIT_MINUTES * 60_000))))
+    .limit(1);
+  if (!recent) await db.insert(orderEvents).values({ orderId, type });
+}
+
 /** The customer opened the page of their order. Written down only while it is (or was left) unpaid by card. */
 export async function noteOrderVisit(number: string, from: VisitFrom) {
   const [order] = await db.select({ id: orders.id, payment: orders.payment, paidAt: orders.paidAt, status: orders.status }).from(orders).where(eq(orders.number, number)).limit(1);
   if (!order || order.payment !== "card" || order.paidAt || (order.status !== "new" && order.status !== "cancelled")) return;
-  const type = VISIT_FROM[from];
-  const [recent] = await db
-    .select({ id: orderEvents.id })
-    .from(orderEvents)
-    .where(and(eq(orderEvents.orderId, order.id), eq(orderEvents.type, type), gt(orderEvents.createdAt, new Date(Date.now() - SAME_VISIT_MINUTES * 60_000))))
-    .limit(1);
-  if (!recent) await db.insert(orderEvents).values({ orderId: order.id, type });
+  await noteOnce(order.id, VISIT_FROM[from]);
+}
+
+/** The panel for paying by card was opened on the order's page, or did not load there. Never throws. */
+export async function notePayPanel(orderId: number, type: "pay_open" | "pay_failed") {
+  await noteOnce(orderId, type).catch((e) => console.error("Order event not saved", orderId, type, e));
 }
 
 /** Visits are kept this long, as the privacy page says. */
 export const VISIT_KEEP_DAYS = 90;
 
 export async function pruneOrderVisits() {
-  await db.delete(orderEvents).where(and(inArray(orderEvents.type, Object.values(VISIT_FROM)), lt(orderEvents.createdAt, new Date(Date.now() - VISIT_KEEP_DAYS * 86_400_000))));
+  await db.delete(orderEvents).where(and(inArray(orderEvents.type, [...Object.values(VISIT_FROM), "pay_open", "pay_failed"]), lt(orderEvents.createdAt, new Date(Date.now() - VISIT_KEEP_DAYS * 86_400_000))));
 }
