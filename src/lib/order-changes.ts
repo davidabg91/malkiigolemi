@@ -13,6 +13,7 @@ import { normalizePhone } from "./flags";
 import { formatPrice, formatTimestamp } from "./format";
 import { freeOffersOfProducts } from "./pricing";
 import { lineName } from "./product-colors";
+import type { WeighedLine } from "./product-weight";
 import { deleteWaybill } from "./shipments";
 import { type DeliveryId, site, STORE } from "./site";
 import { awaitsCardPayment } from "./stripe";
@@ -67,8 +68,8 @@ export function fullPlaceOf(o: Pick<Order, "delivery" | "courier" | "officeName"
   return `${o.delivery === "box" ? `Автомат на ${courier}` : o.delivery === "office" ? `Офис на ${courier}` : `До адрес ${"сз".includes(courier[0].toLowerCase()) ? "със" : "с"} ${courier}`}: ${where}`;
 }
 
-/** Checks the choice against the real lists and says what the order would become. `productIds`: all that travels in it. */
-async function plan(order: Order, productIds: (number | null)[], c: DeliveryChange) {
+/** Checks the choice against the real lists and says what the order would become. `lines`: all that travels in it. */
+async function plan(order: Order, lines: (WeighedLine & { productId: number | null })[], c: DeliveryChange) {
   const fail = (error: string, field?: Failure["field"]): Failure => ({ ok: false, error, field });
   const pickup = c.delivery === "store";
   if (!pickup && !getCouriersForDelivery(c.delivery).some((x) => x.id === c.courier)) return fail("Избери куриер.", "courier");
@@ -91,8 +92,8 @@ async function plan(order: Order, productIds: (number | null)[], c: DeliveryChan
     return fail("Това е сегашната доставка на поръчката.");
   }
 
-  const free = await freeOffersOfProducts(productIds);
-  const { shipping: price } = await quoteShipping({ ...to, payment: order.payment === "card" ? "card" : "cod", subtotal: order.subtotal, free });
+  const free = await freeOffersOfProducts(lines.map((l) => l.productId));
+  const { shipping: price } = await quoteShipping({ ...to, payment: order.payment === "card" ? "card" : "cod", subtotal: order.subtotal, items: lines, free });
   const sums = (shipping: number, due = 0): DeliverySums => ({ shipping, due, total: Math.max(0, order.subtotal + shipping - order.discount) });
   if (order.payment === "card") {
     // What was paid by card stays paid, whatever the new delivery costs. Only a dearer one leaves something to
@@ -263,7 +264,7 @@ async function workOut(mainId: number, change: OrderChange) {
   const ids = [...new Set(change.mergeIds)];
   if (ids.includes(mainId)) return fail("Поръчката не може да се обедини със себе си.");
   if (ids.length === 0 && !change.delivery) return fail("Нищо не е сменено.");
-  const rows = await db.query.orders.findMany({ where: inArray(orders.id, [mainId, ...ids]), with: { items: { orderBy: asc(orderItems.id) } } });
+  const rows = await db.query.orders.findMany({ where: inArray(orders.id, [mainId, ...ids]), with: { items: { orderBy: asc(orderItems.id), with: { product: { columns: { name: true, description: true } } } } } });
   const main = rows.find((o) => o.id === mainId);
   const others = ids.flatMap((id) => rows.filter((o) => o.id === id));
   if (!main || others.length !== ids.length) return fail("Поръчката не е намерена.");
@@ -282,11 +283,7 @@ async function workOut(mainId: number, change: OrderChange) {
   const joined = joinOrders(main, others);
   const lines = [main, ...others].flatMap((o) => o.items.map((i) => ({ ...i, from: o.number })));
   const moved = change.delivery
-    ? await plan(
-        joined,
-        lines.map((l) => l.productId),
-        change.delivery,
-      )
+    ? await plan(joined, lines, change.delivery)
     : null;
   if (moved && !moved.ok) return moved;
   const to = moved?.to ?? null;

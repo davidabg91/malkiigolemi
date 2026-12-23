@@ -897,10 +897,10 @@ export async function chooseOrderDelivery(number: string, choice: DeliveryChoice
   if ((choice.delivery === "office" || choice.delivery === "box") && !office) return { ok: false, error: "Изберете офис от списъка.", field: "office" };
   const city = pickup ? STORE.city : (office?.city ?? choice.city);
   const address = pickup ? STORE.address : (office?.address ?? choice.address);
-  const lines = await db.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+  const lines = await db.query.orderItems.findMany({ where: eq(orderItems.orderId, order.id), with: { product: { columns: { name: true, description: true } } } });
   const subtotal = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
   const free = await freeOffersOfProducts(lines.map((l) => l.productId));
-  const { shipping } = await quoteShipping({ delivery: choice.delivery, courier: pickup ? null : choice.courier, officeCode: office?.code, city, payment: "cod", subtotal, free });
+  const { shipping } = await quoteShipping({ delivery: choice.delivery, courier: pickup ? null : choice.courier, officeCode: office?.code, city, payment: "cod", subtotal, items: lines, free });
   const how = pickup ? "взимане от магазина" : `доставка ${choice.delivery === "address" ? "до адрес" : choice.delivery === "box" ? "до автомат" : "до офис"}`;
   const note = `Клиентът избра ${how} на ${formatTimestamp(new Date())}.`;
 
