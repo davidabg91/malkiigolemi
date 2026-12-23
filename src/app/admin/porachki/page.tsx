@@ -17,6 +17,7 @@ import { db } from "@/db";
 import { fillOrderSearchKeys } from "@/db/order-search";
 import { brands, type Order, ORDER_STATUSES, orderItems, orders, type OrderStatus, products } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
+import { CANCELLED_KEEP_DAYS } from "@/lib/cancelled-orders";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice } from "@/lib/format";
 import { type CourierId, COURIERS } from "@/lib/couriers";
@@ -536,6 +537,9 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
           </p>
         ) : (
           <>
+            {status === "cancelled" && !gotovi && (
+              <p className="px-4 pb-2 pt-3 text-xs text-ink-soft">Които не са плащани и не са изпращани, се трият сами {CANCELLED_KEEP_DAYS} дни след отказването.</p>
+            )}
             {gotovi && (
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-2 pt-3 text-xs text-ink-soft">
                 Чакат клиента от:

@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { orderItems, orders, type OrderStatus } from "@/db/schema";
+import { orderEvents, orderItems, orders, type OrderStatus } from "@/db/schema";
 import { syncOrderPoints } from "./loyalty";
 import { sendOrderStatus } from "./order-mail";
 import { notifyOrderStatus } from "./push";
@@ -13,7 +13,8 @@ import { closeCheckout, refundOrder } from "./stripe";
  * In a single transaction it:
  * - changes the status only if it is still `from` (or any of `allowedFrom`), so two clicks cannot both apply;
  * - gives the goods of a cancelled order back to the site's count, and takes them again when it is reopened;
- * - keeps loyalty points in step (earned on delivery, used points returned on cancel).
+ * - keeps loyalty points in step (earned on delivery, used points returned on cancel);
+ * - writes down when it was cancelled and that it had been sent, for deleting old cancelled orders (lib/cancelled-orders.ts).
  * Afterwards the customer hears about the new status by e-mail and by a notification on the phone.
  */
 export async function changeOrderStatus(
@@ -45,6 +46,11 @@ export async function changeOrderStatus(
         .set({ arrivedAt: now })
         .where(and(eq(orderItems.orderId, order.id), isNull(orderItems.arrivedAt)));
     }
+
+    // For the shop's own place "shipped" means that the order waits there, not that the customer has it.
+    const wasSent = order.status === "delivered" || (order.status === "shipped" && order.delivery !== "store");
+    if (wasSent) await tx.insert(orderEvents).values({ orderId: order.id, type: "sent" });
+    if (to === "cancelled") await tx.insert(orderEvents).values({ orderId: order.id, type: "cancelled" });
 
     // Only the one change that got through comes here, so the pieces go back once.
     if (to === "cancelled") counted = await releaseOrder(tx, order.id);

@@ -40,6 +40,13 @@ export function formatDate(d: Date | number) {
 const dayFmt = new Intl.DateTimeFormat("bg-BG", { timeZone: "Europe/Sofia", day: "numeric", month: "long" });
 const hourFmt = new Intl.DateTimeFormat("bg-BG", { timeZone: "Europe/Sofia", hour: "2-digit", minute: "2-digit", hour12: false });
 
+const fullDayFmt = new Intl.DateTimeFormat("bg-BG", { timeZone: "Europe/Sofia", day: "numeric", month: "long", year: "numeric" });
+
+/** A day with its year, e.g. "23 март 2027 г.". */
+export function formatDay(d: Date | number) {
+  return fullDayFmt.format(d);
+}
+
 /** A near date the way people say it: "днес, 09:40", "утре, 08:40", "21 декември, 18:05". */
 export function dayAndTime(d: Date, now: Date) {
   const day = dayFmt.format(d);

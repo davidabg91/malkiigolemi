@@ -37,7 +37,8 @@ import { shortLines } from "@/lib/stock";
 import { chargesCustomerByMistake, defaultWaybill, deliveryPayer, waybillBlocker } from "@/lib/shipments";
 import { isAwaitingPayment, shownStatus, stripePaymentUrl } from "@/lib/stripe";
 import { findFlag, getFlagIndex } from "@/lib/flags";
-import { formatDate, formatPrice, formatTimestamp } from "@/lib/format";
+import { deletionDay } from "@/lib/cancelled-orders";
+import { formatDate, formatDay, formatPrice, formatTimestamp } from "@/lib/format";
 import { orderWeight } from "@/lib/product-weight";
 import { DELIVERY_METHODS, orderStatusLabel, site } from "@/lib/site";
 import { wasNeverPaid } from "@/lib/unpaid-story";
@@ -69,13 +70,14 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
   const pickup = order.delivery === "store" && order.status !== "cancelled";
   const collected = order.status === "delivered";
   const waitingInShop = !collected && (order.readyAt != null || order.status === "shipped");
-  const [[message], waiting, pickupSettings, goStamp, notThere] = await Promise.all([
+  const [[message], waiting, pickupSettings, goStamp, notThere, deletedOn] = await Promise.all([
     db.select().from(fbMessages).where(eq(fbMessages.orderId, order.id)).orderBy(desc(fbMessages.id)).limit(1),
     pendingFbMessages(1),
     pickup ? getFbOrderSettings() : null,
     fbGoStamp(),
     // Opened again after it was cancelled, when some of its goods had been sold on the site meanwhile.
     order.status === "new" || order.status === "confirmed" ? shortLines(order.id) : [],
+    order.status === "cancelled" ? deletionDay(order.id) : null,
   ]);
 
   // The products' pictures. Hand-typed Facebook items have no product, and a product may have been deleted since.
@@ -206,6 +208,9 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
               {order.note?.includes("Отказана от клиента")
                 ? "Тази поръчка беше отказана директно от клиента от секция „Моите поръчки“."
                 : "Тази поръчка е анулирана."}
+            </p>
+            <p className="mt-1 text-red-800">
+              {deletedOn ? `Ще се изтрие сама около ${formatDay(deletedOn)}` : "Няма да се изтрие: има плащане, товарителница или отказ от договор, или е била изпратена."}
             </p>
             {wasNeverPaid(order) && <UnpaidStory order={order} />}
           </div>

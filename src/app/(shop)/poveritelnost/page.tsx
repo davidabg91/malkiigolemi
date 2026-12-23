@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CompanyDetails, InfoPage } from "@/components/InfoPage";
+import { CANCELLED_KEEP_DAYS } from "@/lib/cancelled-orders";
 import { pageMeta } from "@/lib/page-meta";
 import { AUTHORITIES, COMPANY, site } from "@/lib/site";
 import { META_PIXEL_ID } from "@/lib/consent";
@@ -85,6 +86,7 @@ export default function Page() {
       <h2>Колко време пазим данните</h2>
       <ul>
         <li>поръчки и счетоводни документи — 10 години, съгласно Закона за счетоводството;</li>
+        <li>отказани поръчки, които не са плащани и не са изпращани — {CANCELLED_KEEP_DAYS} дни след отказването, след това ги изтриваме;</li>
         <li>откази от договор и рекламации — 5 години (общата давност);</li>
         <li>профил, адреси и отзиви — докато не поискаш изтриването им.</li>
       </ul>

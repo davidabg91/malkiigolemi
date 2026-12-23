@@ -5,6 +5,7 @@ import { categories, orderItems, orders, products, users } from "@/db/schema";
 import { COURIERS, isCourierId } from "./couriers";
 import { getFlagIndex } from "./flags";
 import { DELIVERY_METHODS, ORDER_STATUS_LABELS } from "./site";
+import { CANCELLED_KEEP_DAYS } from "./cancelled-orders";
 import { awaitingPaymentSql } from "./stripe";
 
 /** Who an order belongs to: the e-mail; failing that (Facebook group orders) the phone; failing that the name. */
@@ -237,7 +238,9 @@ export async function getStats(periodId: PeriodId) {
       newUsers: { now: newUsers, prev: newUsersBefore },
       cancelled: {
         now: cancelled.length,
-        prev: period.days ? before.length - keptBefore.length : null,
+        // Older ones are deleted, so there is nothing to compare a long period with, and one longer still misses some.
+        prev: period.days && period.days * 2 <= CANCELLED_KEEP_DAYS ? before.length - keptBefore.length : null,
+        partial: !period.days || period.days > CANCELLED_KEEP_DAYS,
         value: sum(cancelled),
         rate: inPeriod.length ? cancelled.length / inPeriod.length : 0,
         byCustomer: cancelled.filter((o) => o.note?.includes("Отказана от клиента")).length,

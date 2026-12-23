@@ -353,8 +353,10 @@ export const orderItems = sqliteTable(
  * it not load ("pay_failed"). These are deleted after 90 days.
  * "stock_short" is about any order from the site: it was cancelled and opened again, and not all of its goods were
  * still on the site's count (lib/stock.ts).
+ * "cancelled" and "sent" are about any order: the day it was cancelled, and that it had been on its way to the customer
+ * or with them. They decide whether and when a cancelled order is deleted (lib/cancelled-orders.ts).
  */
-export const ORDER_EVENT_TYPES = ["mail_sent", "mail_failed", "visit", "visit_mail", "visit_stripe", "pay_open", "pay_failed", "stock_short"] as const;
+export const ORDER_EVENT_TYPES = ["mail_sent", "mail_failed", "visit", "visit_mail", "visit_stripe", "pay_open", "pay_failed", "stock_short", "cancelled", "sent"] as const;
 export const orderEvents = sqliteTable(
   "order_events",
   {
