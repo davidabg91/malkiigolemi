@@ -69,7 +69,14 @@ async function AdminStats({ searchParams }: Pick<PageProps<"/admin/statistika">,
         <StatTile
           label="Отказани поръчки"
           value={`${kpis.cancelled.now} (${percent(kpis.cancelled.now, s.totalOrders)})`}
-          hint={kpis.cancelled.now ? `Пропуснат оборот ${formatPrice(kpis.cancelled.value)} · ${kpis.cancelled.byCustomer} отказани от клиента` : undefined}
+          hint={
+            [
+              kpis.cancelled.now > 0 && `Пропуснат оборот ${formatPrice(kpis.cancelled.value)} · ${kpis.cancelled.byCustomer} отказани от клиента`,
+              kpis.cancelled.partial && "Без изтритите: отказаните се трият след 90 дни",
+            ]
+              .filter(Boolean)
+              .join(". ") || undefined
+          }
         >
           <Delta now={kpis.cancelled.now} prev={kpis.cancelled.prev} lowerIsBetter />
         </StatTile>

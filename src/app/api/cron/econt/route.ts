@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { retireNewProducts } from "@/db/new-products";
 import { pruneEvents } from "@/lib/analytics";
 import { syncBoxNowParcels } from "@/lib/boxnow-shipments";
+import { deleteOldCancelledOrders } from "@/lib/cancelled-orders";
 import { settleForgottenCardOrders } from "@/lib/card-orders";
 import { pruneOrderVisits } from "@/lib/order-events";
 import { CATALOG_TAG } from "@/lib/queries";
@@ -26,6 +27,8 @@ export async function GET(request: Request) {
     .catch((e) => console.error("retireNewProducts failed:", e));
   // Unpaid card orders whose end Stripe never reported.
   await settleForgottenCardOrders().catch((e) => console.error("settleForgottenCardOrders failed:", e));
+  // Cancelled over 90 days ago, never paid and never sent.
+  await deleteOldCancelledOrders().catch((e) => console.error("deleteOldCancelledOrders failed:", e));
   // BOX NOW reports by webhook; this daily pass catches anything a missed call left behind.
   const boxnow = await syncBoxNowParcels().catch((e) => {
     console.error("BOX NOW cron sync failed:", e);
