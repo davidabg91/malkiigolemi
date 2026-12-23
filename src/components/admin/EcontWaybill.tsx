@@ -80,6 +80,7 @@ export function EcontWaybill({
     description: o.description,
     review: o.review,
     refusal: o.refusal,
+    senderPayment: o.senderPayment,
     pickup: pickupPossible && pickup ? { from, to } : null,
   });
 
@@ -279,6 +280,26 @@ export function EcontWaybill({
         Доставката плаща <strong>{payer === "sender" ? "магазинът" : "клиентът при получаване"}</strong>.{" "}
         {payer === "receiver" ? `Отделно от нея плаща ${formatPrice(cod)} наложен платеж.` : cod > 0 ? `От клиента Еконт взема само наложения платеж: ${formatPrice(cod)}.` : "Клиентът не плаща нищо при получаване."}
       </p>
+      {payer === "sender" && (
+        <div className="mt-3">
+          <label htmlFor={`${uid}-senderPayment`} className="mb-1 block text-xs font-medium text-ink-soft">
+            Магазинът плаща на Еконт
+          </label>
+          <select
+            id={`${uid}-senderPayment`}
+            value={o.senderPayment}
+            onChange={(e) => {
+              setO({ ...o, senderPayment: e.target.value as WaybillOptions["senderPayment"] });
+              setQuote(null);
+              setError("");
+            }}
+            className="field h-10 text-sm"
+          >
+            <option value="cash">в брой при предаване</option>
+            <option value="credit">по договор, с фактура</option>
+          </select>
+        </div>
+      )}
 
       {quote && (
         <div className="mt-3 rounded-xl bg-paper p-3 text-sm">
@@ -313,7 +334,8 @@ export function EcontWaybill({
           type="button"
           disabled={pending}
           onClick={() => {
-            if (live && !confirm("Да създам ли истинска товарителница в Еконт? Тя ще се таксува по договора ти.")) return;
+            const pays = payer === "receiver" ? "Доставката плаща клиентът при получаване." : o.senderPayment === "credit" ? "Доставката ще се таксува по договора ти." : "Доставката плащаш в брой, когато предадеш пратката.";
+            if (live && !confirm(`Да създам ли истинска товарителница в Еконт? ${pays}`)) return;
             act("create", () => createWaybillAction(orderId, options()));
           }}
           className={btn.smPrimary}

@@ -69,7 +69,8 @@ async function econtPrice(q: QuoteInput, flat: number): Promise<number | null> {
         packCount: 1,
         cod,
         payer: s.payer,
-        senderPayment: s.senderPayment,
+        // Only a price is asked for: paying on account would need the shop's client number (see sendLabel).
+        senderPayment: "cash",
         inspectBeforePay: s.inspectBeforePay,
         sms: s.sms,
         codTemplate: s.codTemplate || null,

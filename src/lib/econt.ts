@@ -158,6 +158,8 @@ export type EcontParty = {
   phone: string;
   /** The Econt client profile to send for (the shop's company), so the waybill goes under its contract. */
   clientId?: number | null;
+  /** That client's number at Econt. Paying on account ("credit") is refused without it for most clients. */
+  clientNumber?: string | null;
   /** The authorised person, required by Econt when the client is a company. */
   agentName?: string | null;
   /** Econt office or locker code; when empty the address below is used. */
@@ -216,7 +218,7 @@ export type EcontLabelResult = {
 };
 
 function party(p: EcontParty) {
-  const client = { ...(p.clientId ? { id: p.clientId } : {}), name: p.name.trim(), phones: [p.phone.trim()] };
+  const client = { ...(p.clientId ? { id: p.clientId } : {}), ...(p.clientNumber ? { clientNumber: p.clientNumber } : {}), name: p.name.trim(), phones: [p.phone.trim()] };
   if (p.officeCode) return { client, officeCode: p.officeCode };
   return { client, address: { city: { country: { code3: "BGR" }, name: (p.city ?? "").trim() }, other: (p.address ?? "").trim() } };
 }

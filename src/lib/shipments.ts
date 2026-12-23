@@ -30,6 +30,8 @@ export type WaybillOptions = {
   review: "none" | "inspect" | "test";
   /** Who pays Econt if the customer then refuses the parcel. */
   refusal: RefusalPayer;
+  /** How the shop pays Econt, when the delivery is the shop's to pay: on handing the parcel over, or on account. */
+  senderPayment: EcontSettings["senderPayment"];
   pickup?: { from: string; to: string } | null;
 };
 
@@ -70,6 +72,7 @@ export function defaultWaybill(order: OrderWithItems, s: EcontSettings): Waybill
     description: `Поръчка ${order.number}: ${goods}`.slice(0, 200),
     review: s.testBeforePay ? "test" : s.inspectBeforePay ? "inspect" : "none",
     refusal: s.refusal,
+    senderPayment: s.senderPayment,
   };
 }
 
@@ -117,9 +120,26 @@ async function payoutFor(s: EcontSettings): Promise<{ template: string; client: 
   return { template: a.num, client: a.client, packing: a.department, label: a.text };
 }
 
-/** Sends the waybill to Econt with the shop's payout agreement; `payout` in the answer says in words how the money comes. */
+/**
+ * Sends the waybill to Econt. When the shop pays on account, Econt wants its client number too, and refuses a client
+ * without such a contract; the admin then hears what to choose instead.
+ */
 async function sendLabel(order: OrderWithItems, s: EcontSettings, o: WaybillOptions, mode: "calculate" | "create"): Promise<EcontLabelResult> {
   const input = labelInput(order, s, o);
+  if (input.payer !== "sender" || input.senderPayment !== "credit") return sendWithPayout(input, order, s, o, mode);
+  const clientNumber = s.senderClientId ? ((await econtProfiles()).find((p) => p.id === s.senderClientId)?.clientNumber ?? null) : null;
+  try {
+    return await sendWithPayout({ ...input, sender: { ...input.sender, clientNumber } }, order, s, o, mode);
+  } catch (e) {
+    if (!(e instanceof EcontError) || !/клиентски номер/i.test(e.message)) throw e;
+    throw new EcontError(
+      `Еконт не приема плащане по договор за ${input.sender.name} (${clientNumber ? `клиентски № ${clientNumber}` : "в профила няма клиентски номер"}). Избери „в брой при предаване“ и опитай пак. За да е така винаги, смени го и в Куриери → Еконт.`,
+    );
+  }
+}
+
+/** Adds the shop's payout agreement for the cash on delivery; `payout` in the answer says in words how the money comes. */
+async function sendWithPayout(input: EcontLabelInput, order: OrderWithItems, s: EcontSettings, o: WaybillOptions, mode: "calculate" | "create"): Promise<EcontLabelResult> {
   if (o.cod <= 0) return econtLabel(input, mode);
   const payout = await payoutFor(s);
   if (!payout) {
@@ -167,7 +187,7 @@ function labelInput(order: Order, s: EcontSettings, o: WaybillOptions): EcontLab
     packCount: o.packCount,
     cod: o.cod,
     payer: deliveryPayer(order, s),
-    senderPayment: s.senderPayment,
+    senderPayment: o.senderPayment,
     inspectBeforePay: o.review !== "none",
     testBeforePay: o.review === "test",
     refusal: o.refusal,
