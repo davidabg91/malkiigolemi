@@ -1,28 +1,36 @@
-import { Check } from "lucide-react";
+import { ClipboardCheck, House, Package, ShoppingBag, Store, Truck } from "lucide-react";
+import { STAGE_LOOK, stepLabels, stepOf, stepStages } from "@/lib/order-look";
 
-/** Step tracker for an order; pickup orders end with "Взета" instead of "Доставена". */
+/** Step tracker for an order, each step in its own colour; pickup orders end with "Взета" instead of "Доставена". */
 export function OrderProgress({ status, pickup }: { status: string; pickup: boolean }) {
   if (status === "cancelled") return null;
-  const steps = [
-    { id: "new", label: "Приета" },
-    { id: "confirmed", label: "Потвърдена" },
-    { id: "shipped", label: pickup ? "Готова за вземане" : "Изпратена" },
-    { id: "delivered", label: pickup ? "Взета" : "Доставена" },
-  ];
-  const current = Math.max(0, steps.findIndex((s) => s.id === status));
+  const icons = [ClipboardCheck, Package, pickup ? Store : Truck, pickup ? ShoppingBag : House];
+  const colors = stepStages(pickup).map((s) => STAGE_LOOK[s].accent);
+  const current = stepOf(status);
 
   return (
-    <ol className="mt-4 grid grid-cols-4 gap-1" aria-label="Статус на поръчката">
-      {steps.map((s, i) => {
+    <ol className="mt-5 grid grid-cols-4" aria-label="Статус на поръчката">
+      {stepLabels(pickup).map((label, i) => {
+        const Icon = icons[i];
         const done = i <= current;
+        const now = i === current;
         return (
-          <li key={s.id} className="flex flex-col gap-1.5" aria-current={i === current ? "step" : undefined}>
-            <span className={`h-1.5 rounded-full ${done ? "bg-forest" : "bg-line"}`} aria-hidden />
-            <span className={`flex items-center gap-1 text-[0.72rem] leading-tight sm:text-xs ${done ? "font-semibold text-ink" : "text-ink-soft"}`}>
-              {/* On a phone the four labels fill the row; the coloured bar already says "done". */}
-              {done && <Check className="hidden h-3 w-3 shrink-0 text-forest sm:block" aria-hidden />}
-              {s.label}
+          <li key={label} className="relative flex flex-col items-center text-center" aria-current={now ? "step" : undefined}>
+            {i > 0 && (
+              <span
+                className={`absolute right-[calc(50%+1.9rem)] top-[1.25rem] h-1 w-[calc(100%-3.8rem)] rounded-full ${done ? "" : "bg-line"}`}
+                style={done ? { background: `linear-gradient(90deg, ${colors[i - 1]}, ${colors[i]})` } : undefined}
+                aria-hidden
+              />
+            )}
+            <span
+              className={`grid h-11 w-11 place-items-center rounded-full ${done ? "text-white" : "bg-sand text-ink-soft/60"}`}
+              style={done ? { background: colors[i], boxShadow: now ? `0 0 0 5px color-mix(in srgb, ${colors[i]} 22%, transparent)` : undefined } : undefined}
+              aria-hidden
+            >
+              <Icon className="h-5 w-5" />
             </span>
+            <span className={`mt-2.5 px-0.5 text-[0.75rem] leading-tight sm:text-[0.82rem] ${now ? "font-bold text-ink" : done ? "font-semibold text-ink" : "text-ink-soft"}`}>{label}</span>
           </li>
         );
       })}

@@ -20,7 +20,7 @@ export async function sendTestMailAction(): Promise<MailTestState> {
   const ok = await sendMail(
     site.email,
     "Пробен имейл от сайта",
-    mailLayout("Имейлите работят", mailText("Това е пробно съобщение от админ панела. Клиентите ще получават потвърждения за поръчки, изпращане и откази."), { icon: "check" }),
+    mailLayout("Имейлите работят", mailText("Това е пробно съобщение от админ панела. Клиентите ще получават потвърждения за поръчки, изпращане и откази."), { stage: "delivered", icon: "check" }),
   );
   return ok ? { ok: true } : { error: "Изпращането не успя. Провери настройките на пощата във Vercel и опитай отново." };
 }

@@ -13,6 +13,9 @@ const ICONS = {
   cancel: "x",
   undo: "undo-2",
   bell: "bell",
+  clock: "clock",
+  phone: "phone",
+  note: "message-square-text",
 };
 
 await mkdir("public/mail", { recursive: true });
@@ -23,7 +26,7 @@ for (const [name, icon] of Object.entries(ICONS)) {
     .join("");
   // Twice the size it is shown at (64 px), for sharp screens.
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
-<circle cx="32" cy="32" r="32" fill="#f8ece4"/>
+<circle cx="32" cy="32" r="32" fill="#ffffff"/>
 <g transform="translate(17 17) scale(1.25)" fill="none" stroke="#160f0d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${shapes}</g></svg>`;
   await sharp(Buffer.from(svg)).png({ palette: true }).toFile(`public/mail/${name}.png`);
 }

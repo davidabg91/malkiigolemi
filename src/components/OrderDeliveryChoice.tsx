@@ -52,7 +52,7 @@ export function OrderDeliveryChoice({ number, now }: { number: string; now: Deli
   );
 
   return (
-    <form action={action} className="mt-6 rounded-tile bg-paper p-6 shadow-soft sm:p-8">
+    <form action={action} className="rounded-tile bg-paper p-5 shadow-soft sm:p-7">
       <h2 className="font-display text-lg font-semibold">Как искате да получите поръчката?</h2>
       <p className="mt-1 text-sm text-ink-soft">Изберете едното. Може да го промените, докато поръчката не е изпратена.</p>
 

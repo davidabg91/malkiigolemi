@@ -1,10 +1,12 @@
-import { Banknote, CircleAlert, CircleCheck, CreditCard, Package, Store, Truck, Undo2 } from "lucide-react";
+import { Banknote, CircleAlert, CircleCheck, CreditCard, MapPin, Package, Store, Tag, Truck, Undo2 } from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
 import { CourierLogo } from "@/components/couriers/CourierLogos";
 import { ProductVisual } from "@/components/product/PackShot";
 import type { Order } from "@/db/schema";
 import { type CourierId, isCourierId } from "@/lib/couriers";
+import { parseEvents } from "@/lib/econt";
 import { formatDate, formatPrice } from "@/lib/format";
+import { type ShipmentPhase, shipmentPhase, shipmentWords } from "@/lib/shipment-phase";
 import { stripePaymentUrl } from "@/lib/stripe";
 
 /**
@@ -131,6 +133,51 @@ export function OrderCarrier({ order, large = false }: { order: Pick<Order, "del
       <Icon className={large ? "h-6 w-6" : "h-[1.125rem] w-[1.125rem]"} aria-hidden />
       {order.delivery === "store" ? "От магазина" : "Без куриер"}
     </span>
+  );
+}
+
+const SHIPMENT: Record<ShipmentPhase, { icon: ComponentType<{ className?: string }>; tone: string }> = {
+  label: { icon: Tag, tone: "bg-[#2b7fc4]" },
+  moving: { icon: Truck, tone: "bg-[#6d4fd1]" },
+  courier: { icon: Truck, tone: "bg-[#6d4fd1]" },
+  waiting: { icon: MapPin, tone: "bg-[#c77700]" },
+  delivered: { icon: CircleCheck, tone: "bg-[#0b7a12]" },
+  returned: { icon: Undo2, tone: "bg-tomato" },
+  problem: { icon: CircleAlert, tone: "bg-tomato" },
+};
+const eventTime = new Intl.DateTimeFormat("bg-BG", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Sofia" });
+
+/**
+ * What the courier says about the parcel, under the order's own status: first that its waybill is made, then where it
+ * is. A confirmed order for a courier the site makes waybills with says that it has none yet.
+ */
+export function ShipmentSign({ order: o }: { order: Pick<Order, "status" | "delivery" | "courier" | "trackingNumber" | "shipmentStatus" | "trackingEvents"> }) {
+  if (o.delivery === "store" && !o.trackingNumber) return null;
+  if (!o.trackingNumber)
+    return o.status === "confirmed" && (o.courier === "econt" || o.courier === "boxnow") ? (
+      <p className="mt-1.5 inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-dashed border-ink/30 px-2 py-1 text-xs font-semibold text-ink-soft">
+        <Tag className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        Няма товарителница
+      </p>
+    ) : null;
+  const phase = shipmentPhase(o.shipmentStatus);
+  // Nothing new: the order's own status already says it.
+  if (phase === "delivered" && o.status === "delivered") return null;
+  const { icon: Icon, tone } = SHIPMENT[phase];
+  const last = parseEvents(o.trackingEvents).at(-1);
+  const made = phase === "label";
+  return (
+    <p className="mt-1.5 flex w-fit max-w-[15rem] items-start gap-2 rounded-xl bg-paper py-1 pl-1 pr-2.5 text-left shadow-soft" title={`Товарителница ${o.trackingNumber}`}>
+      <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg text-white ${tone}`}>
+        <Icon className="h-4 w-4" aria-hidden />
+      </span>
+      <span className="min-w-0 self-center">
+        <span className={`block text-xs font-bold leading-tight ${phase === "returned" || phase === "problem" ? "text-tomato" : ""}`}>{made ? "Извадена товарителница" : shipmentWords(o.shipmentStatus)}</span>
+        {(made || last) && (
+          <span className="mt-0.5 block text-[0.7rem] leading-tight text-ink-soft">{made ? "Още не е предадена на куриера" : [eventTime.format(new Date(last!.time)), last!.place].filter(Boolean).join(" · ")}</span>
+        )}
+      </span>
+    </p>
   );
 }
 
