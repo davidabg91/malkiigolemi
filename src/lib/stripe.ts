@@ -146,19 +146,29 @@ export async function closeCheckout(orderId: number) {
   if (order?.stripeSessionId && order.payment === "card" && !order.paidAt) await stripe().checkout.sessions.expire(order.stripeSessionId).catch(() => {});
 }
 
-/** Gives a cancelled card order its money back, in full. Returns false when it could not be done. */
+/**
+ * Gives a cancelled card order its money back, in full: its own payment and the payments of the orders that were
+ * put into it (lib/order-changes.ts). Returns false when any of it could not be done.
+ */
 export async function refundOrder(orderId: number) {
+  if (!stripeConfigured()) return true;
   const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
-  if (!order?.paidAt || order.refundedAt || !order.stripePaymentIntent || !stripeConfigured()) return true;
-  try {
-    await stripe().refunds.create({ payment_intent: order.stripePaymentIntent }, { idempotencyKey: `refund-order-${order.id}` });
-    await db.update(orders).set({ refundedAt: new Date() }).where(eq(orders.id, order.id));
-    after(syncLedger);
-    return true;
-  } catch (e) {
-    console.error("Stripe refund failed", order.number, e);
-    return false;
+  // Money goes back only for a cancelled order. One that was put into another order is never given back by itself.
+  if (order?.status !== "cancelled") return true;
+  const merged = await db.select().from(orders).where(eq(orders.mergedIntoId, order.id));
+  // The order itself last: once it is marked as refunded, the shop and the customer read that all the money is back.
+  for (const o of [...merged, order]) {
+    if (!o.paidAt || o.refundedAt || !o.stripePaymentIntent) continue;
+    try {
+      await stripe().refunds.create({ payment_intent: o.stripePaymentIntent }, { idempotencyKey: `refund-order-${o.id}` });
+      await db.update(orders).set({ refundedAt: new Date() }).where(eq(orders.id, o.id));
+      after(syncLedger);
+    } catch (e) {
+      console.error("Stripe refund failed", o.number, e);
+      return false;
+    }
   }
+  return true;
 }
 
 /** The payment in the Stripe dashboard, for the admin. */

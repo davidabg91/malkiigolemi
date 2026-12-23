@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { ArrowLeft, Mail, MapPin, Phone, Truck, UserRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -68,12 +68,12 @@ async function AdminUser({ params }: Pick<PageProps<"/admin/potrebiteli/[id]">, 
   if (!user) notFound();
 
   const [own, asGuest, flags, points, loyalty] = await Promise.all([
-    db.select().from(orders).where(eq(orders.userId, id)).orderBy(desc(orders.createdAt)),
+    db.select().from(orders).where(and(eq(orders.userId, id), ne(orders.status, "merged"))).orderBy(desc(orders.createdAt)),
     // Orders placed without signing in, but with this customer's e-mail.
     db
       .select()
       .from(orders)
-      .where(and(isNull(orders.userId), eq(sql`lower(${orders.email})`, user.email.toLowerCase())))
+      .where(and(isNull(orders.userId), ne(orders.status, "merged"), eq(sql`lower(${orders.email})`, user.email.toLowerCase())))
       .orderBy(desc(orders.createdAt)),
     getFlagIndex(),
     pointsBalance(id),

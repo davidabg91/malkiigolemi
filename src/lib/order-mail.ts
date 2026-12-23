@@ -23,7 +23,7 @@ type MailItem = Pick<OrderItem, "name" | "qty" | "price"> & {
 /** An order as the e-mails need it; real ones come from the database, samples are made up. */
 export type MailOrder = Pick<
   Order,
-  "id" | "number" | "name" | "phone" | "email" | "delivery" | "courier" | "officeName" | "city" | "address" | "note" | "payment" | "shipping" | "discount" | "pointsUsed" | "total" | "trackingNumber"
+  "id" | "number" | "name" | "phone" | "email" | "delivery" | "courier" | "officeName" | "city" | "address" | "note" | "payment" | "shipping" | "discount" | "pointsUsed" | "total" | "dueOnDelivery" | "trackingNumber"
 > & { source?: Order["source"]; items: MailItem[] };
 export type Mail = { subject: string; html: string };
 
@@ -73,8 +73,8 @@ function deliveryLine(o: MailOrder) {
 }
 
 function paymentLine(o: MailOrder) {
-  if (o.delivery === "store") return "При вземане от магазина";
-  return o.payment === "card" ? "С карта онлайн" : "Наложен платеж (в брой или с карта при куриера)";
+  if (o.payment === "card") return `С карта онлайн${o.dueOnDelivery > 0 ? `, а ${formatPrice(o.dueOnDelivery)} за доставката при получаване` : ""}`;
+  return o.delivery === "store" ? "При вземане от магазина" : "Наложен платеж (в брой или с карта при куриера)";
 }
 
 /** The products, each with its picture and a link to its page. `review` sends the reader to the product's reviews instead. */
@@ -100,6 +100,12 @@ const productsWithTotals = (o: MailOrder) =>
     ["Доставка", o.shipping === 0 ? "Безплатно" : formatPrice(o.shipping)],
     ...(o.discount > 0 ? [[`Отстъпка с ${o.pointsUsed} точки`, `−${formatPrice(o.discount)}`] as [string, string]] : []),
     ["Общо", formatPrice(o.total)],
+    ...(o.dueOnDelivery > 0
+      ? ([
+          ["Платено с карта", formatPrice(o.total - o.dueOnDelivery)],
+          ["Остава при получаване", formatPrice(o.dueOnDelivery)],
+        ] as [string, string][])
+      : []),
   ]);
 
 /** Where the order has got to; an order from the Facebook group follows its own steps, so it gets none. */
@@ -182,7 +188,7 @@ export function orderShippedMail(o: MailOrder): Mail {
   const body = `${steps(o, 2)}${mailText(`Здравей, ${firstName(o)}! ${text}`)}${mailFacts([
     ["Доставка", escapeHtml(deliveryLine(o))],
     ["Товарителница", o.trackingNumber && `<strong>${escapeHtml(o.trackingNumber)}</strong>${trackingUrl ? `<br>${mailLink(trackingUrl, "Проследи пратката")}` : ""}`],
-    ["При получаване плащаш", o.payment !== "card" && `<strong>${escapeHtml(formatPrice(o.total))}</strong><br>Можеш да прегледаш пратката, преди да платиш.`],
+    ["При получаване плащаш", (o.payment !== "card" || o.dueOnDelivery > 0) && `<strong>${escapeHtml(formatPrice(o.payment === "card" ? o.dueOnDelivery : o.total))}</strong><br>Можеш да прегледаш пратката, преди да платиш.`],
   ])}<div style="height:12px;line-height:12px;font-size:0">&nbsp;</div>${productsWithTotals(o)}`;
   return {
     subject: `Поръчка ${o.number} е изпратена`,
@@ -208,7 +214,7 @@ export function orderDeliveredMail(o: MailOrder): Mail {
  */
 export function orderCancelledMail(o: MailOrder, refund: "done" | "coming" | "none"): Mail {
   const text = "Поръчката ти е отказана и няма да бъде изпратена.";
-  const sum = `<strong>${escapeHtml(formatPrice(o.total))}</strong>`;
+  const sum = `<strong>${escapeHtml(formatPrice(o.total - o.dueOnDelivery))}</strong>`;
   const body = `${mailText(`Здравей, ${firstName(o)}! ${text}`)}${productList(o)}${mailFacts([
     [
       "Върната сума",
@@ -260,6 +266,46 @@ export async function sendOrderAwaiting(orderId: number) {
   const o = await loadOrder(orderId).catch(() => undefined);
   if (!o?.email) return;
   const mail = orderAwaitingMail(o);
+  await sendMail(o.email, mail.subject, mail.html);
+}
+
+/**
+ * The shop changed an order that is not sent yet: it goes another way (`moved`), or other orders of the customer were
+ * put into it (`merged`: their numbers). Says what they pay, as nothing about the money may be left to guess.
+ */
+export function orderChangedMail(o: MailOrder, { merged, moved }: { merged: string[]; moved: boolean }): Mail {
+  const all = [o.number, ...merged];
+  const numbers = `${all.slice(0, -1).join(", ")} и ${all.at(-1)}`;
+  const text = merged.length
+    ? `Събрахме поръчки ${numbers} в една. Ще ги получиш заедно, под номер ${o.number}.${moved ? " Сменихме и доставката: по-долу виждаш къде ще ги получиш." : ""}`
+    : "Сменихме доставката на поръчката ти. По-долу виждаш къде ще я получиш.";
+  const paidFor = merged.length === 0 ? "" : merged.length === 1 ? "и за двете поръчки " : "за всички поръчки ";
+  const money =
+    o.payment === "card"
+      ? `Платеното с карта ${paidFor}остава${o.dueOnDelivery > 0 ? `. За новата доставка доплащаш ${formatPrice(o.dueOnDelivery)} при получаване.` : " и не дължиш нищо повече."}`
+      : `При ${o.delivery === "store" ? "взимане" : "получаване"} плащаш ${formatPrice(o.total)}.`;
+  const body = `${mailText(`Здравей, ${firstName(o)}! ${escapeHtml(text)}`)}${mailText(escapeHtml(money))}${productsWithTotals(o)}${mailFacts([
+    ["Доставка", escapeHtml(deliveryLine(o))],
+    ["Плащане", escapeHtml(paymentLine(o))],
+    ["Нещо не е както го искаш?", `Пиши ни на ${mailLink(`mailto:${site.email}`, site.email)} или се обади на ${mailLink(site.phoneHref, site.phone)}.`],
+  ])}`;
+  return {
+    subject: merged.length ? `Поръчки ${numbers} пътуват заедно` : `Нова доставка за поръчка ${o.number}`,
+    html: mailLayout(merged.length === 0 ? "Доставката е сменена" : merged.length === 1 ? "Две поръчки, една пратка" : "Поръчките ти пътуват заедно", body, {
+      icon: merged.length ? "box" : "truck",
+      under: orderNumber(o),
+      preheader: text,
+      cta: orderPage(o),
+      footer: legalFooter(),
+    }),
+  };
+}
+
+/** Sends it to the customer. Never throws. */
+export async function sendOrderChanged(orderId: number, change: { merged: string[]; moved: boolean }) {
+  const o = await loadOrder(orderId).catch(() => undefined);
+  if (!o?.email) return;
+  const mail = orderChangedMail(o, change);
   await sendMail(o.email, mail.subject, mail.html);
 }
 

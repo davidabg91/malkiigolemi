@@ -38,6 +38,7 @@ type OrderWithItems = Order & { items: { name: string; qty: number; color?: stri
 export function boxnowBlocker(order: Order): string | null {
   if (order.courier !== "boxnow" || order.delivery !== "box") return "Поръчката не е с доставка до автомат BOX NOW.";
   if (order.status === "cancelled") return "Поръчката е отказана.";
+  if (order.status === "merged") return "Поръчката е обединена с друга и пътува с нея.";
   if (awaitsCardPayment(order)) return "Поръчката още не е платена с карта.";
   if (!order.officeCode) return "В поръчката няма избран автомат на BOX NOW.";
   if (!order.email.trim()) return "BOX NOW изисква имейл на получателя, а поръчката няма.";
@@ -175,7 +176,7 @@ export async function syncBoxNowParcels(orderIds?: number[]): Promise<number> {
       and(
         eq(orders.courier, "boxnow"),
         isNotNull(orders.trackingNumber),
-        orderIds?.length ? inArray(orders.id, orderIds) : notInArray(orders.status, ["delivered", "cancelled"]),
+        orderIds?.length ? inArray(orders.id, orderIds) : notInArray(orders.status, ["delivered", "cancelled", "merged"]),
       ),
     );
   for (const o of open) {

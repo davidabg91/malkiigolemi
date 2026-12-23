@@ -1,4 +1,4 @@
-import { and, desc, eq, ne, not, sql } from "drizzle-orm";
+import { and, desc, eq, ne, not, notInArray, sql } from "drizzle-orm";
 import { Euro, Package, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -26,14 +26,14 @@ async function AdminDashboard() {
         revenue: sql<number>`coalesce(sum(${orders.total}), 0)`,
       })
       .from(orders)
-      .where(and(ne(orders.status, "cancelled"), not(awaitingPaymentSql()))),
+      .where(and(notInArray(orders.status, ["cancelled", "merged"]), not(awaitingPaymentSql()))),
     db
       .select({
         total: sql<number>`count(*)`,
       })
       .from(products)
       .where(eq(products.active, true)),
-    db.select().from(orders).orderBy(desc(orders.createdAt)).limit(8),
+    db.select().from(orders).where(ne(orders.status, "merged")).orderBy(desc(orders.createdAt)).limit(8),
     getFlagIndex(),
   ]);
 

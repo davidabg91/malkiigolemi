@@ -7,6 +7,7 @@ import {
   type Mail,
   type MailOrder,
   orderCancelledMail,
+  orderChangedMail,
   orderConfirmedMail,
   orderDeliveredMail,
   orderAwaitingMail,
@@ -36,6 +37,7 @@ const sampleOrder: MailOrder = {
   discount: 100,
   pointsUsed: 100,
   total: 3460,
+  dueOnDelivery: 0,
   trackingNumber: "1051234567890",
   items: [
     { name: "Кафе на зърна Lavazza Qualità Oro 1 кг", qty: 1, price: 2390 },
@@ -71,10 +73,14 @@ export async function samples(): Promise<Mail[]> {
   const sampleOrder = await orderWithRealProducts();
   const samplePickup: MailOrder = { ...sampleOrder, delivery: "store", courier: null, officeName: null, shipping: 0, total: sampleOrder.total - sampleOrder.shipping, trackingNumber: null };
   const samplePaid: MailOrder = { ...sampleOrder, payment: "card" };
+  const changed = orderChangedMail({ ...samplePaid, shipping: 490, dueOnDelivery: 140, total: samplePaid.total + 140 }, { merged: [], moved: true });
+  const joined = orderChangedMail(samplePaid, { merged: ["LM-PRIMER26"], moved: false });
   return [
     orderPlacedMail(sampleOrder),
     { ...orderAwaitingMail(samplePaid), subject: `${orderAwaitingMail(samplePaid).subject} (неплатена с карта)` },
     orderConfirmedMail(sampleOrder),
+    { ...changed, subject: `${changed.subject} (сменена от магазина)` },
+    { ...joined, subject: `${joined.subject} (обединени поръчки)` },
     orderShippedMail(sampleOrder),
     { ...orderReadyMail(samplePickup), subject: `${orderReadyMail(samplePickup).subject} (при вземане от магазина)` },
     orderDeliveredMail(sampleOrder),

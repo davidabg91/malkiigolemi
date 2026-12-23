@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, like, not, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like, ne, not, or, sql, type SQL } from "drizzle-orm";
 import { Check, ChevronDown, Search, SlidersHorizontal, Store, X } from "lucide-react";
 import { setOrderCollected } from "@/actions/admin";
 import type { Metadata } from "next";
@@ -9,7 +9,7 @@ import { AdminSkeleton, PageTitle, Panel, td, th } from "@/components/admin/bits
 import { BULK_FORM, BulkStatusBar, SelectAllOrders } from "@/components/admin/BulkStatus";
 import { FlagBadge } from "@/components/admin/Flag";
 import { LoadMore } from "@/components/admin/LoadMore";
-import { CourierMark, OrderCarrier, OrderThumb, PaymentBadge, type ThumbProduct } from "@/components/admin/OrderBits";
+import { CourierMark, DueOnDelivery, OrderCarrier, OrderThumb, PaymentBadge, type ThumbProduct } from "@/components/admin/OrderBits";
 import { StatusPill } from "@/components/StatusPill";
 import { btn } from "@/components/ui";
 import { db } from "@/db";
@@ -46,7 +46,12 @@ function searchWhere(q: string): SQL | undefined {
         const parts = nameQueryParts(w);
         return or(
           parts.length ? and(...parts.map((readings) => or(...readings.map((r) => like(orders.searchKey, `%${r}%`))))) : undefined,
-          ...searchVariants(w).flatMap((f) => [like(orders.number, `%${f}%`), like(orders.email, `%${f}%`)]),
+          ...searchVariants(w).flatMap((f) => [
+            like(orders.number, `%${f}%`),
+            like(orders.email, `%${f}%`),
+            // The number of an order that was put into this one finds this one.
+            sql`exists (select 1 from orders m where m.merged_into_id = ${orders.id} and m.number like ${`%${f}%`})`,
+          ]),
         );
       }),
     )!,
@@ -226,7 +231,8 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
   const chosen = and(searchText, withGoods, payment && PAYMENT_FILTERS[payment].where, carrier && carrierWhere(carrier));
   // How many orders to show. Only the list is cut: the search, the filters and the counts go through all the orders.
   const shown = Math.max(1, Math.min(500, Math.ceil(Number(sp.broi) / PAGE) || 1)) * PAGE;
-  const search = and(chosen, fb ? and(openFbOrder, SUPPLY_FILTERS[fb].where) : undefined);
+  // An order put into another one is not in the list: its products and money are in that one.
+  const search = and(ne(orders.status, "merged"), chosen, fb ? and(openFbOrder, SUPPLY_FILTERS[fb].where) : undefined);
 
   const [list, counts, flags, supplyCounts, goodsChoices, [readyRow]] = await Promise.all([
     db
@@ -292,6 +298,13 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
         .where(inArray(orderItems.orderId, listedIds))
         .orderBy(asc(orderItems.id))
     : [];
+  // The numbers of the orders that were put into them.
+  const joined = listedIds.length ? await db.select({ into: orders.mergedIntoId, number: orders.number }).from(orders).where(inArray(orders.mergedIntoId, listedIds)).orderBy(asc(orders.id)) : [];
+  const joinedTo = (id: number) =>
+    joined
+      .filter((j) => j.into === id)
+      .map((j) => ` + ${j.number}`)
+      .join("");
   const linesOf = new Map<number, typeof allLines>();
   for (const l of allLines) linesOf.set(l.orderId, [...(linesOf.get(l.orderId) ?? []), l]);
   // Their pictures. A line typed in from Facebook has no product, and a product may have been deleted since.
@@ -572,12 +585,14 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                         <div className="mt-2.5 flex items-end justify-between gap-3">
                           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                             <OrderStatusBits order={o} supply={supplyOfOrder.get(o.id)} />
+                            <DueOnDelivery order={o} />
                             {since != null && level && <WaitingPill since={since} now={now} level={level} />}
                           </div>
                           <p className="shrink-0 text-lg font-bold leading-tight tabular-nums">{formatPrice(o.total)}</p>
                         </div>
                         <p className="mt-1.5 text-xs text-ink-soft">
-                          {o.number} · {formatDate(o.createdAt)}
+                          {o.number}
+                          {joinedTo(o.id)} · {formatDate(o.createdAt)}
                           {o.phone && (
                             <>
                               {" · "}
@@ -627,6 +642,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                       <p className="text-xs text-ink-soft">{o.phone}</p>
                       <p className="mt-0.5 text-xs text-ink-soft">
                         {o.number}
+                        {joinedTo(o.id)}
                         {o.source === "facebook" && <span className="ml-1.5 rounded bg-[#e2ecfb] px-1.5 py-0.5 text-[0.65rem] font-bold text-[#1b3f7a]">Facebook</span>}
                       </p>
                       <p className="text-xs text-ink-soft">{formatDate(o.createdAt)}</p>
@@ -646,6 +662,11 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                     </td>
                     <td className={td}>
                       <PaymentBadge order={o} />
+                      {o.dueOnDelivery > 0 && (
+                        <p className="mt-1.5">
+                          <DueOnDelivery order={o} />
+                        </p>
+                      )}
                     </td>
                     <td className={td}>
                       <OrderStatusBits order={o} supply={supplyOfOrder.get(o.id)} />

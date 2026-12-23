@@ -43,7 +43,7 @@ export async function submitWithdrawal(input: WithdrawalInput): Promise<Withdraw
   // Numbers are matched loosely (case, spaces) so a typo in spacing still links the order.
   const wanted = data.orderNumber.replace(/\s+/g, "").toUpperCase();
   const [order] = await db
-    .select({ id: orders.id })
+    .select({ id: orders.id, mergedIntoId: orders.mergedIntoId })
     .from(orders)
     .where(eq(sql`upper(replace(${orders.number}, ' ', ''))`, wanted))
     .limit(1);
@@ -51,7 +51,8 @@ export async function submitWithdrawal(input: WithdrawalInput): Promise<Withdraw
   const [row] = await db
     .insert(withdrawals)
     .values({
-      orderId: order?.id ?? null,
+      // A number whose order was put into another one stands for that one now.
+      orderId: order?.mergedIntoId ?? order?.id ?? null,
       orderNumber: data.orderNumber,
       name: data.name,
       email: data.email,

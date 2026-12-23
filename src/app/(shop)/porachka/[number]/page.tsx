@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { Banknote, Check, CreditCard, Loader2, Truck, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { after, connection } from "next/server";
 import { Suspense } from "react";
 import { payOnDelivery, payOrder } from "@/actions/payment";
@@ -22,6 +22,7 @@ import { courierName, isCourierId } from "@/lib/couriers";
 import { econtTrackingUrl, parseEvents } from "@/lib/econt";
 import { canChooseDelivery } from "@/lib/fb-orders";
 import { formatDate, formatPrice } from "@/lib/format";
+import { ordersMergedInto } from "@/lib/order-changes";
 import { DELIVERY_METHODS, type DeliveryId, site } from "@/lib/site";
 import { pushConfigured, vapidPublicKey } from "@/lib/push";
 import { syncShipmentsIfStale } from "@/lib/shipments";
@@ -62,6 +63,12 @@ async function Confirmation({ params, searchParams }: Props) {
   const [{ number }, { plashtane }] = await Promise.all([params, searchParams]);
   const order = await db.query.orders.findFirst({ where: eq(orders.number, number), with: { items: true } });
   if (!order) notFound();
+  // Put into another order of the customer: the link from its e-mail leads there.
+  if (order.mergedIntoId != null) {
+    const [into] = await db.select({ number: orders.number }).from(orders).where(eq(orders.id, order.mergedIntoId)).limit(1);
+    if (into) redirect(`/porachka/${encodeURIComponent(into.number)}`);
+  }
+  const merged = await ordersMergedInto(order.id);
   // Back from Stripe before its webhook arrived: ask Stripe directly.
   const justPaid = await syncPayment(order);
   const paid = Boolean(order.paidAt) || justPaid;
@@ -169,8 +176,8 @@ async function Confirmation({ params, searchParams }: Props) {
               Поръчката е отказана и няма да бъде изпратена.
               {paid &&
                 (order.refundedAt
-                  ? ` Сумата ${formatPrice(order.total)} е върната по картата на ${formatDate(order.refundedAt)}. Банката я показва до няколко работни дни.`
-                  : ` Платената сума ${formatPrice(order.total)} се връща по картата. Обади ни се, ако не я получиш до няколко дни.`)}
+                  ? ` Сумата ${formatPrice(order.total - order.dueOnDelivery)} е върната по картата на ${formatDate(order.refundedAt)}. Банката я показва до няколко работни дни.`
+                  : ` Платената сума ${formatPrice(order.total - order.dueOnDelivery)} се връща по картата. Обади ни се, ако не я получиш до няколко дни.`)}
             </p>
           ) : (
             // An order from the Facebook group follows its own steps, told in the text above.
@@ -260,6 +267,11 @@ async function Confirmation({ params, searchParams }: Props) {
 
       <div className="mt-6 rounded-tile bg-paper p-6 shadow-soft sm:p-8">
         <h2 className="font-display text-lg font-semibold">Детайли</h2>
+        {merged.length > 0 && (
+          <p className="mt-1 text-ink-soft">
+            {fromGroup ? "Тук са и продуктите Ви" : "Тук са и продуктите ти"} от {merged.length === 1 ? "поръчка" : "поръчки"} <strong className="text-ink">{merged.map((m) => m.number).join(", ")}</strong>. Пътуват заедно.
+          </p>
+        )}
         <ul className="mt-4 divide-y divide-line">
           {order.items.map((i) => (
             <li key={i.id} className="flex justify-between gap-4 py-3 text-[0.95rem]">
@@ -289,16 +301,32 @@ async function Confirmation({ params, searchParams }: Props) {
           )}
           <div className="flex justify-between text-lg">
             <dt className="font-semibold">
-              {pickup
-                ? "Общо (плащане в магазина)"
-                : order.payment === "card"
-                ? paid
-                  ? "Общо (платено с карта)"
-                  : "Общо (плащане с карта)"
-                : "Общо (наложен платеж)"}
+              {order.payment === "card"
+                ? order.dueOnDelivery > 0
+                  ? "Общо"
+                  : paid
+                    ? "Общо (платено с карта)"
+                    : "Общо (плащане с карта)"
+                : pickup
+                  ? "Общо (плащане в магазина)"
+                  : "Общо (наложен платеж)"}
             </dt>
             <dd className="font-bold tabular-nums">{formatPrice(order.total)}</dd>
           </div>
+          {order.dueOnDelivery > 0 && (
+            <>
+              <div className="flex justify-between">
+                <dt className="text-ink-soft">Платено с карта</dt>
+                <dd className="font-medium tabular-nums">{formatPrice(order.total - order.dueOnDelivery)}</dd>
+              </div>
+              {!cancelled && (
+                <div className="flex justify-between font-semibold">
+                  <dt>Остава при получаване</dt>
+                  <dd className="tabular-nums">{formatPrice(order.dueOnDelivery)}</dd>
+                </div>
+              )}
+            </>
+          )}
         </dl>
         {pickup ? (
           <StoreLocation className="mt-5" />

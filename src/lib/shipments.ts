@@ -38,15 +38,22 @@ type OrderWithItems = Order & { items: { name: string; qty: number; price: numbe
 export function waybillBlocker(order: Order): string | null {
   if (order.courier !== "econt" || order.delivery === "store") return "Поръчката не е с доставка чрез Еконт.";
   if (order.status === "cancelled") return "Поръчката е отказана.";
+  if (order.status === "merged") return "Поръчката е обединена с друга и пътува с нея.";
   if (awaitsCardPayment(order)) return "Поръчката още не е платена с карта.";
   if ((order.delivery === "office" || order.delivery === "box") && !order.officeCode) return "В поръчката няма избран офис на Еконт.";
   if (order.delivery === "address" && (!order.city.trim() || !order.address.trim())) return "В поръчката няма пълен адрес за доставка.";
   return null;
 }
 
+/**
+ * Who pays Econt for the delivery. The customer only when the shop's settings say so and the order has a delivery
+ * still to be paid: never when it is free or was paid by card (what is left of it then is in the cash on delivery).
+ */
+const deliveryPayer = (order: Order, s: EcontSettings) => (order.payment === "cod" && order.shipping > 0 ? s.payer : "sender");
+
 /** The suggested waybill for an order: cash on delivery for the amount the customer still owes. */
 export function defaultWaybill(order: OrderWithItems, s: EcontSettings): WaybillOptions {
-  const owed = order.payment === "cod" ? order.total - (s.payer === "receiver" ? order.shipping : 0) : 0;
+  const owed = order.payment === "cod" ? order.total - (deliveryPayer(order, s) === "receiver" ? order.shipping : 0) : order.dueOnDelivery;
   const goods = order.items.map((i) => `${lineName(i.name, i.color)}${i.qty > 1 ? ` ×${i.qty}` : ""}`).join(", ");
   return {
     weight: s.defaultWeight,
@@ -151,7 +158,7 @@ function labelInput(order: Order, s: EcontSettings, o: WaybillOptions): EcontLab
     weight: o.weight,
     packCount: o.packCount,
     cod: o.cod,
-    payer: s.payer,
+    payer: deliveryPayer(order, s),
     senderPayment: s.senderPayment,
     inspectBeforePay: o.review !== "none",
     testBeforePay: o.review === "test",
@@ -229,7 +236,7 @@ export async function syncShipments(orderIds?: number[]): Promise<number> {
       and(
         eq(orders.courier, "econt"),
         isNotNull(orders.trackingNumber),
-        orderIds?.length ? inArray(orders.id, orderIds) : notInArray(orders.status, ["delivered", "cancelled"]),
+        orderIds?.length ? inArray(orders.id, orderIds) : notInArray(orders.status, ["delivered", "cancelled", "merged"]),
       ),
     );
   for (let i = 0; i < open.length; i += 100) {
