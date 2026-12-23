@@ -49,12 +49,15 @@ export async function syncOrderPoints(tx: Tx, orderId: number) {
   const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).limit(1);
   if (!order?.userId) return;
   const s = await getLoyaltySettings(tx);
+  // Points used for an order that was then put into this one are in the ledger under its own id.
+  const merged = await tx.select({ id: orders.id }).from(orders).where(eq(orders.mergedIntoId, order.id));
+  const ids = [order.id, ...merged.map((m) => m.id)];
 
   const net = async (kinds: ("earn" | "reverse" | "redeem" | "refund")[]) => {
     const [row] = await tx
       .select({ n: sql<number>`coalesce(sum(${loyaltyLedger.points}), 0)` })
       .from(loyaltyLedger)
-      .where(and(eq(loyaltyLedger.orderId, order.id), inArray(loyaltyLedger.kind, kinds)));
+      .where(and(inArray(loyaltyLedger.orderId, ids), inArray(loyaltyLedger.kind, kinds)));
     return row?.n ?? 0;
   };
 

@@ -28,6 +28,8 @@ interface Props {
   freeCouriers?: CourierId[];
   /** Prefix for element ids, so several pickers can sit on one page (the admin's Facebook orders). */
   idPrefix?: string;
+  /** It stands in a narrow window (the admin's order questions): two couriers in a row, only by logo and name, so that the choice needs no scrolling on a phone. */
+  narrow?: boolean;
 }
 
 export function CourierOfficePicker({
@@ -43,6 +45,7 @@ export function CourierOfficePicker({
   errors,
   freeCouriers = [],
   idPrefix: prefix = "",
+  narrow = false,
 }: Props) {
   // useId on top: a page left behind stays mounted (hidden), so even one picker per page can repeat.
   const idPrefix = `${useId()}-${prefix}`;
@@ -157,7 +160,7 @@ export function CourierOfficePicker({
         <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-ink-soft">
           1. Избери куриерска фирма
         </label>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className={`grid gap-2.5 ${narrow ? "grid-cols-2" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"}`}>
           {availableCouriers.map((c) => {
             const active = activeCourier === c.id;
             return (
@@ -176,7 +179,7 @@ export function CourierOfficePicker({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex h-7 items-center">
-                    <CourierLogo courier={c.id} className="h-6 max-h-6 max-w-[125px] w-auto" />
+                    <CourierLogo courier={c.id} className={narrow ? "h-5 max-h-5 w-auto max-w-[5.25rem]" : "h-6 max-h-6 max-w-[125px] w-auto"} />
                   </div>
                   {active ? (
                     <span className="grid h-5 w-5 place-items-center rounded-full bg-forest text-white">
@@ -195,7 +198,7 @@ export function CourierOfficePicker({
                       </span>
                     ) : null}
                   </div>
-                  <span className="block text-[0.75rem] text-ink-soft leading-snug">{c.tagline}</span>
+                  {!narrow && <span className="block text-[0.75rem] text-ink-soft leading-snug">{c.tagline}</span>}
                 </div>
               </button>
             );

@@ -296,7 +296,7 @@ export async function fbDashboard(period: FbPeriodId) {
         ready: sql<number>`coalesce(sum(case when ${orders.readyAt} is not null then 1 else 0 end), 0)`,
       })
       .from(orders)
-      .where(and(fbOrder, sql`${orders.status} != 'cancelled'`, inPeriod(orders.createdAt))),
+      .where(and(fbOrder, sql`${orders.status} not in ('cancelled', 'merged')`, inPeriod(orders.createdAt))),
     db
       .select({ n: sql<number>`count(*)` })
       .from(fbClaims)

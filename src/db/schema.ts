@@ -234,8 +234,19 @@ export const orders = sqliteTable(
     total: integer("total").notNull(),
     /** Cents taken off with loyalty points; total = subtotal + shipping - discount. */
     discount: integer("discount").notNull().default(0),
+    /**
+     * Card orders whose delivery was changed by the shop to a dearer one the customer agreed to pay: the part of
+     * `shipping` (and so of `total`) not paid by card, which the courier collects. What was paid = total - this.
+     */
+    dueOnDelivery: integer("due_on_delivery").notNull().default(0),
     pointsUsed: integer("points_used").notNull().default(0),
-    status: text("status", { enum: ORDER_STATUSES }).notNull().default("new"),
+    /** One of ORDER_STATUSES, or "merged": the order became part of another one (`mergedIntoId`) and is shown nowhere by itself. */
+    status: text("status", { enum: [...ORDER_STATUSES, "merged"] }).notNull().default("new"),
+    /**
+     * The order this one was put into, to travel in one parcel (lib/order-changes.ts). Its goods and sums are counted
+     * there; this row keeps its number, its own sums and its card payment, for a refund and for taking it apart again.
+     */
+    mergedIntoId: integer("merged_into_id"),
     trackingNumber: text("tracking_number"),
     waybillUrl: text("waybill_url"),
     /** The courier's own short status for the shipment, e.g. "Пристигнала в офис". */
@@ -280,7 +291,7 @@ export const orders = sqliteTable(
     searchKey: text("search_key"),
     createdAt: createdAt(),
   },
-  (t) => [index("orders_user_idx").on(t.userId), index("orders_fb_name_idx").on(t.fbName), index("orders_intent_idx").on(t.stripePaymentIntent)],
+  (t) => [index("orders_user_idx").on(t.userId), index("orders_fb_name_idx").on(t.fbName), index("orders_intent_idx").on(t.stripePaymentIntent), index("orders_merged_idx").on(t.mergedIntoId)],
 );
 
 export const orderItems = sqliteTable(
@@ -315,6 +326,8 @@ export const orderItems = sqliteTable(
      * ("Готова за взимане", or "Пиши на всички" on the product's post). Whether it went out is on fbMessages.
      */
     notifiedAt: integer("notified_at", { mode: "timestamp" }),
+    /** The order the line came with, when that order was put into this one (see orders.mergedIntoId). */
+    mergedFromId: integer("merged_from_id"),
   },
   (t) => [index("order_items_order_idx").on(t.orderId), index("order_items_supplier_idx").on(t.supplierOrderId)],
 );

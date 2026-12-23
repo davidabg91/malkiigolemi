@@ -1,12 +1,14 @@
-import { desc, eq, inArray } from "drizzle-orm";
-import { AlertCircle, ArrowLeft, Check, CreditCard, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, PackageCheck, Phone, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
+import { asc, desc, eq, inArray } from "drizzle-orm";
+import { AlertCircle, ArrowLeft, ArrowLeftRight, Check, Combine, CreditCard, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, PackageCheck, Phone, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { setOrderCollected, setOrderStatus } from "@/actions/admin";
 import { sendPickupMessage, separateArrived, setOrderReady } from "@/actions/facebook";
 import { FbOutboxMarker } from "@/components/admin/FbOutboxMarker";
+import { SeparateButton } from "@/components/admin/OrderMerge";
+import { OpenWizard, OrderWizard, type WizardOrder } from "@/components/admin/OrderWizard";
 import { OrderSplitForm } from "@/components/admin/OrderSplitForm";
 import { fbMessageError, getFbOrderSettings, isEditableOrder, pendingFbMessages, pickupMessage } from "@/lib/fb-orders";
 import { flagOrderContact, removeFlag } from "@/actions/customers";
@@ -20,16 +22,18 @@ import { ShareButton } from "@/components/ShareButton";
 import { StatusPill } from "@/components/StatusPill";
 import { btn } from "@/components/ui";
 import { db } from "@/db";
-import { brands, fbMessages, fbPosts, ORDER_STATUSES, orders, products, withdrawals } from "@/db/schema";
+import { brands, fbMessages, fbPosts, type Order, ORDER_STATUSES, type OrderItem, orderItems, orders, products, withdrawals } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { boxnowConfig, boxnowTrackingUrl } from "@/lib/boxnow";
 import { getBoxNowSettings, missingBoxNowFields } from "@/lib/boxnow-settings";
 import { boxnowBlocker, defaultParcel } from "@/lib/boxnow-shipments";
+import { savedOffice } from "@/lib/courier-offices";
 import { courierName } from "@/lib/couriers";
+import { deliveryChangeBlocker, fullPlaceOf, isPaid, mergeCandidates, ordersMergedInto, paidShipping, separateBlocker } from "@/lib/order-changes";
 import { econtMode, econtTrackingUrl, parseEvents } from "@/lib/econt";
 import { getEcontSettings, missingSenderFields } from "@/lib/econt-settings";
 import { defaultWaybill, waybillBlocker } from "@/lib/shipments";
-import { isAwaitingPayment, PAY_DEADLINE_HOURS, shownStatus } from "@/lib/stripe";
+import { isAwaitingPayment, PAY_DEADLINE_HOURS, shownStatus, stripePaymentUrl } from "@/lib/stripe";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice, formatTimestamp } from "@/lib/format";
 import { DELIVERY_METHODS, orderStatusLabel, site } from "@/lib/site";
@@ -48,10 +52,15 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
   await requireAdmin();
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const order = await db.query.orders.findFirst({ where: eq(orders.id, id), with: { items: true } });
+  const order = await db.query.orders.findFirst({ where: eq(orders.id, id), with: { items: { orderBy: asc(orderItems.id) } } });
   if (!order) notFound();
+  // Put into another order: everything about it is there.
+  if (order.mergedIntoId != null) redirect(`/admin/porachki/${order.mergedIntoId}`);
+  // The orders that were put into this one, and the customer's others that could be.
+  const [merged, others] = await Promise.all([ordersMergedInto(order.id), mergeCandidates(order)]);
+  const joinedIds = [order.id, ...merged.map((m) => m.id)];
   const flag = findFlag(await getFlagIndex(), { userId: order.userId, email: order.email, phone: order.phone });
-  const [withdrawal] = await db.select().from(withdrawals).where(eq(withdrawals.orderId, order.id)).orderBy(desc(withdrawals.createdAt)).limit(1);
+  const [withdrawal] = await db.select().from(withdrawals).where(inArray(withdrawals.orderId, joinedIds)).orderBy(desc(withdrawals.createdAt)).limit(1);
   // Store pickup: "Готова за взимане" (and the message it sends to a customer from the Facebook group), then "Клиентът я взе".
   const pickup = order.delivery === "store" && order.status !== "cancelled";
   const collected = order.status === "delivered";
@@ -77,6 +86,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
   const fromGroup = order.source === "facebook";
   const supply = fromGroup ? supplyCount(order.items) : null;
   const open = order.status === "new" || order.status === "confirmed";
+  const deliveryBlocker = deliveryChangeBlocker(order);
   const partlyHere = Boolean(supply && open && !order.trackingNumber && !order.readyAt && supply.arrived > 0 && supply.arrived < supply.total);
   // Products still on their way can be marked as come one by one („Пристигна“ on their line).
   const waitsForGoods = fromGroup && open && !order.trackingNumber && !order.readyAt;
@@ -234,6 +244,50 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
         </div>
       )}
 
+      {others.length > 0 && (
+        <section className="mb-6 rounded-card border-2 border-forest/25 bg-paper p-4 shadow-soft sm:p-5">
+          <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
+            <Combine className="h-5 w-5 shrink-0 text-forest" aria-hidden />
+            {others.length === 1 ? "Клиентът има още една неизпратена поръчка" : `Клиентът има още ${others.length} неизпратени поръчки`}
+          </h2>
+          {others.some((o) => !o.blocker) && (
+            <p className="mt-1 text-sm text-ink-soft">
+              Можеш да ги събереш в една пратка. Сайтът ще те пита какво да направи и ще ти покаже всичко, преди да го запише. Платеното остава.
+            </p>
+          )}
+          <ul className="mt-3 divide-y divide-line">
+            {others.map((o) => (
+              <li key={o.id} className="py-4 first:pt-1 last:pb-0">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <Link href={`/admin/porachki/${o.id}`} className="font-bold underline underline-offset-2">
+                        {o.number}
+                      </Link>
+                      <OrderCarrier order={o} />
+                    </p>
+                    <p className="mt-0.5 text-sm text-ink-soft">
+                      {o.name.trim() && `${o.name} · `}
+                      <span className="whitespace-nowrap">{formatDate(o.createdAt)}</span> · <span className="font-bold text-ink">{formatPrice(o.total)}</span>
+                    </p>
+                  </div>
+                  <PaymentBadge order={o} />
+                </div>
+                <p className="mt-1.5 text-sm">{o.items.map((i) => `${lineName(i.name, i.color)} × ${i.qty}`).join(", ")}</p>
+                {o.blocker && <p className="mt-2 rounded-2xl bg-sand px-4 py-2.5 text-sm">{o.blocker}</p>}
+              </li>
+            ))}
+          </ul>
+          {others.some((o) => !o.blocker) && (
+            <OpenWizard orderId={order.id} start="merge" className={`${btn.primary} mt-4 w-full sm:w-auto`}>
+              <Combine className="h-5 w-5" aria-hidden />
+              Обедини поръчките
+            </OpenWizard>
+          )}
+        </section>
+      )}
+      {open && <OrderWizard main={{ ...wizardOrder(order), office: savedOffice(order.delivery, order.courier, order.officeCode), card: order.payment === "card", fixed: deliveryBlocker }} others={others.map((o) => ({ ...wizardOrder(o), blocker: o.blocker }))} />}
+
       <div className="grid items-start gap-6 xl:grid-cols-[1.6fr_1fr]">
         <Panel>
           <div className="overflow-x-auto p-1">
@@ -338,14 +392,67 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                 </div>
               )}
               <div className="flex justify-between gap-3 text-lg font-bold">
-                <dt>{order.payment === "card" ? "Общо (с карта)" : order.delivery === "store" ? "Общо (в магазина)" : "Общо (наложен платеж)"}</dt>
+                <dt>{order.dueOnDelivery > 0 ? "Общо" : order.payment === "card" ? "Общо (с карта)" : order.delivery === "store" ? "Общо (в магазина)" : "Общо (наложен платеж)"}</dt>
                 <dd className="whitespace-nowrap tabular-nums">{formatPrice(order.total)}</dd>
               </div>
+              {order.dueOnDelivery > 0 && (
+                <>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-ink-soft">Платено с карта</dt>
+                    <dd className="tabular-nums">{formatPrice(order.total - order.dueOnDelivery)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3 font-bold text-[#6e2c00]">
+                    <dt>Доплаща при получаване</dt>
+                    <dd className="tabular-nums">{formatPrice(order.dueOnDelivery)}</dd>
+                  </div>
+                </>
+              )}
             </dl>
             <div className="mt-3">
               <PaymentLine order={order} />
             </div>
           </div>
+          {merged.length > 0 && (
+            <div className="border-t border-line px-5 py-4 text-sm">
+              <h2 className="flex items-center gap-2 text-base font-semibold">
+                <Combine className="h-4 w-4 shrink-0 text-forest" aria-hidden />
+                Обединена от {merged.length + 1} поръчки
+              </h2>
+              <ul className="mt-2 space-y-3">
+                {merged.map((m) => (
+                  <li key={m.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <p className="min-w-0">
+                      <span className="font-semibold">{m.number}</span> от {formatDate(m.createdAt)} · {formatPrice(m.total)}
+                      {m.payment === "card" && (m.refundedAt ? " · парите са върнати" : m.paidAt ? " · платена с карта" : "")}
+                      {m.stripePaymentIntent && (
+                        <>
+                          {" · "}
+                          <a href={stripePaymentUrl(m.stripePaymentIntent)} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
+                            в Stripe
+                          </a>
+                        </>
+                      )}
+                    </p>
+                    {!separateBlocker(order) && (
+                      <SeparateButton
+                        mainId={order.id}
+                        otherId={m.id}
+                        becomes={[
+                          `${m.number} пак става отделна поръчка за ${formatPrice(m.total)}. ${fullPlaceOf(m)}.`,
+                          `${order.number} остава за ${formatPrice(order.total - (order.payment === "card" ? m.total - m.dueOnDelivery : m.subtotal - m.discount))}. ${fullPlaceOf(order)}.`,
+                        ]}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {isPaid(order) && [paidShipping(order) - merged.reduce((sum, m) => sum + paidShipping(m), 0), ...merged.map(paidShipping)].filter((s) => s > 0).length > 1 && (
+                <p className="mt-3 rounded-2xl bg-sun/25 px-4 py-3">
+                  Клиентът е платил доставка повече от веднъж (общо {formatPrice(paidShipping(order))}), а пратката е една. Парите не са пипани. Ако решиш да му върнеш едната доставка, това става от Stripe.
+                </p>
+              )}
+            </div>
+          )}
           {isEditableOrder(order) && <OrderSplitForm orderId={order.id} lines={order.items.map((i) => ({ id: i.id, name: i.name, qty: i.qty, color: i.color }))} />}
         </Panel>
 
@@ -513,6 +620,16 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                 </div>
               </div>
 
+              {open &&
+                (deliveryBlocker ? (
+                  <p className="mt-3 rounded-2xl bg-sand px-4 py-3 text-sm text-ink-soft">{deliveryBlocker}</p>
+                ) : (
+                  <OpenWizard orderId={order.id} start="delivery" className={`${btn.sm} mt-3 w-full`}>
+                    <ArrowLeftRight className="h-4 w-4" aria-hidden />
+                    Смени куриера или мястото
+                  </OpenWizard>
+                ))}
+
               {isEcont && econtSettings ? (
                 <EcontWaybill
                   // The form keeps what it was opened with: when the order changes (a product taken out, another
@@ -562,7 +679,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                   <p className="font-medium text-ink">Готово за генериране на товарителница</p>
                   <p className="mt-0.5">
                     Куриер: {courierName(order.courier) ?? "не е избран"} ·
-                    Код: {order.officeCode || "До адрес"} · {order.payment === "card" ? "без наложен платеж (с карта)" : `НП: ${formatPrice(order.total)}`}
+                    Код: {order.officeCode || "До адрес"} · {order.payment === "card" && order.dueOnDelivery === 0 ? "без наложен платеж (с карта)" : `НП: ${formatPrice(order.payment === "card" ? order.dueOnDelivery : order.total)}`}
                   </p>
                 </div>
               ) : null}
@@ -637,6 +754,18 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
     </>
   );
 }
+
+/** An order in the words of the admin's questions (OrderWizard). */
+const wizardOrder = (o: Order & { items: OrderItem[] }): WizardOrder => ({
+  id: o.id,
+  number: o.number,
+  place: fullPlaceOf(o),
+  delivery: { delivery: DELIVERY_METHODS.find((d) => d.id === o.delivery)?.id ?? "office", courier: o.courier, officeCode: o.officeCode, city: o.city, address: o.address },
+  total: o.total,
+  payment: o.payment === "card" ? (o.paidAt ? "Платена с карта" : "Не е платена") : o.delivery === "store" ? "Плаща в магазина" : "Наложен платеж",
+  goods: o.items.map((i) => `${lineName(i.name, i.color)} × ${i.qty}`).join(", "),
+  email: o.email.trim(),
+});
 
 export default function Page({ params }: PageProps<"/admin/porachki/[id]">) {
   return (

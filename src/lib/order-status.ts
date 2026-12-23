@@ -21,7 +21,8 @@ export async function changeOrderStatus(
 ): Promise<"changed" | "unchanged" | "blocked"> {
   const result = await db.transaction(async (tx) => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).limit(1);
-    if (!order) return "blocked" as const;
+    // An order put into another one goes where that one goes; it has no status of its own to change.
+    if (!order || order.status === "merged") return "blocked" as const;
     if (order.status === to) return "unchanged" as const;
     if (opts.allowedFrom && !opts.allowedFrom.includes(order.status)) return "blocked" as const;
 

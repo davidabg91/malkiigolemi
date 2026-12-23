@@ -4,7 +4,7 @@ import { CourierLogo } from "@/components/couriers/CourierLogos";
 import { ProductVisual } from "@/components/product/PackShot";
 import type { Order } from "@/db/schema";
 import { type CourierId, isCourierId } from "@/lib/couriers";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatPrice } from "@/lib/format";
 import { stripePaymentUrl } from "@/lib/stripe";
 
 /**
@@ -65,6 +65,12 @@ export function PaymentBadge({ order, large = false }: { order: PaymentFields; l
       </span>
     </span>
   );
+}
+
+/** Beside "Платена": the part of the delivery the courier still has to collect for an order paid by card. */
+export function DueOnDelivery({ order }: { order: Pick<Order, "dueOnDelivery" | "status"> }) {
+  if (order.dueOnDelivery <= 0 || order.status === "cancelled") return null;
+  return <span className="inline-flex items-center whitespace-nowrap rounded-full bg-[#ffe3bd] px-2 py-0.5 text-xs font-bold text-[#6e2c00]">Доплаща {formatPrice(order.dueOnDelivery)}</span>;
 }
 
 const LINE = "inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold";

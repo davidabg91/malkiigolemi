@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gte, ne, not, sql } from "drizzle-orm";
+import { and, eq, gte, ne, not, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, orderItems, orders, products, users } from "@/db/schema";
 import { COURIERS, isCourierId } from "./couriers";
@@ -84,7 +84,7 @@ export async function getStats(periodId: PeriodId) {
         source: orders.source,
       })
       .from(orders)
-      .where(and(paidOrCash, period.days ? gte(orders.createdAt, new Date(prevFrom)) : undefined)),
+      .where(and(paidOrCash, ne(orders.status, "merged"), period.days ? gte(orders.createdAt, new Date(prevFrom)) : undefined)),
     db
       .select({ productId: orderItems.productId, name: orderItems.name, qty: orderItems.qty, price: orderItems.price })
       .from(orderItems)
@@ -99,7 +99,7 @@ export async function getStats(periodId: PeriodId) {
     db
       .select({ key: customerKeySql, n: sql<number>`count(*)` })
       .from(orders)
-      .where(and(paidOrCash, ne(orders.status, "cancelled")))
+      .where(and(paidOrCash, notInArray(orders.status, ["cancelled", "merged"])))
       .groupBy(customerKeySql),
     getFlagIndex(),
   ]);

@@ -127,8 +127,8 @@ export async function notifyOrderStatus(orderId: number) {
   if (!pushConfigured()) return;
   try {
     const [o] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
-    if (!o) return;
-    const message = statusMessage(o);
+    if (!o || o.status === "merged") return;
+    const message = statusMessage({ ...o, status: o.status });
     if (!message) return;
     const where = [o.pushSubscriptionId ? eq(pushSubscriptions.id, o.pushSubscriptionId) : undefined, o.userId ? eq(pushSubscriptions.userId, o.userId) : undefined].filter((c) => c !== undefined);
     if (where.length === 0) return;

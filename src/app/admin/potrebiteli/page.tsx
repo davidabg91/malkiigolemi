@@ -1,4 +1,4 @@
-import { desc, isNotNull, sql } from "drizzle-orm";
+import { and, desc, isNotNull, ne, sql } from "drizzle-orm";
 import { Search } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -32,7 +32,7 @@ async function AdminUsers({ searchParams }: Pick<PageProps<"/admin/potrebiteli">
         last: sql<number>`max(${orders.createdAt})`,
       })
       .from(orders)
-      .where(isNotNull(orders.userId))
+      .where(and(isNotNull(orders.userId), ne(orders.status, "merged")))
       .groupBy(orders.userId),
     getFlagIndex(),
   ]);

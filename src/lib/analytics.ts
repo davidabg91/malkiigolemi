@@ -248,7 +248,7 @@ export async function getVisitStats(periodId: VisitPeriodId) {
     .select({ orders: sql<number>`count(distinct ${orders.id})`, units: sql<number>`coalesce(sum(${orderItems.qty}), 0)` })
     .from(orderItems)
     .innerJoin(orders, eq(orders.id, orderItems.orderId))
-    .where(and(eq(orders.source, "site"), gte(orders.createdAt, new Date(Date.now() - period.days * 86_400_000)), sql`${orders.status} != 'cancelled'`));
+    .where(and(eq(orders.source, "site"), gte(orders.createdAt, new Date(Date.now() - period.days * 86_400_000)), sql`${orders.status} not in ('cancelled', 'merged')`));
 
   const dayMap = new Map(byDay.map((d) => [d.day, d]));
   const series = days.map((key) => ({ key, label: dayLabel(key), visitors: Number(dayMap.get(key)?.visitors ?? 0), views: Number(dayMap.get(key)?.views ?? 0) }));

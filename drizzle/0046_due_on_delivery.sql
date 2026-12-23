@@ -1,0 +1,1 @@
+ALTER TABLE `orders` ADD `due_on_delivery` integer DEFAULT 0 NOT NULL;

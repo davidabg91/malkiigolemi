@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { Package, Star, Truck, Undo2, XCircle } from "lucide-react";
 import type { Metadata } from "next";
 import { after } from "next/server";
@@ -34,7 +34,8 @@ async function Orders() {
   after(() => syncShipmentsIfStale());
 
   const list = await db.query.orders.findMany({
-    where: eq(orders.userId, session.uid),
+    // An order put into another one is seen there, with its products.
+    where: and(eq(orders.userId, session.uid), ne(orders.status, "merged")),
     orderBy: desc(orders.createdAt),
     with: {
       items: {

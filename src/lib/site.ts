@@ -126,6 +126,7 @@ export const ORDER_STATUS_LABELS: Record<string, string> = {
   shipped: "Изпратена",
   delivered: "Доставена",
   cancelled: "Отказана",
+  merged: "Обединена с друга",
 };
 
 /** The status as it reads for an order taken from the shop: nothing is sent or delivered, it waits in the shop and is taken. */
