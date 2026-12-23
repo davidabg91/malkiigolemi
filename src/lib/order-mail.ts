@@ -251,11 +251,11 @@ export async function sendOrderPlaced(orderId: number) {
 export const orderAwaitingSubject = (number: string) => `Поръчка ${number} чака да я довършиш`;
 
 /**
- * A card order whose payment page ran out: the link to its page, where it can be paid by card or (not to a locker)
- * changed to paying on delivery.
+ * A card order whose payment page ran out: the link to its page, where it can be paid by card or
+ * changed to paying on delivery (from a locker: together with the place).
  */
 export function orderAwaitingMail(o: MailOrder): Mail {
-  const cash = o.delivery === "box" ? "" : ` или да избереш плащане ${o.delivery === "store" ? "при вземане от магазина" : "при доставка"}`;
+  const cash = o.delivery === "box" ? " или да избереш друг куриер и да платиш при доставка" : ` или да избереш плащане ${o.delivery === "store" ? "при вземане от магазина" : "при доставка"}`;
   const text = "Записахме поръчката ти, но плащането с карта не е завършено и още не я подготвяме.";
   const body = `${mailFacts([
     ["Как да я довършиш", `От бутона „Довърши поръчката“ можеш да платиш с карта${cash}. Продуктите вече са в поръчката, не е нужно да ги избираш отново.`, "card"],
