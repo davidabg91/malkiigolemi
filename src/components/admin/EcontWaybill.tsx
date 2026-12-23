@@ -90,7 +90,12 @@ export function EcontWaybill({
     start(async () => {
       const r = await work();
       if (!r.ok) setError(r.error ?? "Грешка.");
-      else if (kind === "quote" && r.label) setQuote(r.label);
+      else if (kind === "quote" && r.label) {
+        const { shopPays } = r.label;
+        setQuote(r.label);
+        // Econt knows no contract of the shop: the form shows how it will really be paid.
+        if (shopPays) setO((now) => ({ ...now, senderPayment: shopPays }));
+      }
       setBusy(null);
     });
   };
@@ -318,7 +323,7 @@ export function EcontWaybill({
             ))}
           </ul>
           <p className="mt-1.5 text-xs text-ink-soft">
-            Плаща магазинът: {quote.senderDue.toFixed(2)} · клиентът: {quote.receiverDue.toFixed(2)}
+            Плаща магазинът{quote.shopPays === "cash" ? " в брой при предаване" : quote.shopPays === "credit" ? " по договор" : ""}: {quote.senderDue.toFixed(2)} · клиентът: {quote.receiverDue.toFixed(2)}
             {quote.expectedDelivery && ` · очаквана доставка ${quote.expectedDelivery.toLocaleDateString("bg-BG")}`}
           </p>
           {quote.payout && quote.payout !== payout && <p className="mt-1.5 text-xs text-ink-soft">Наложен платеж: {quote.payout}</p>}
@@ -334,7 +339,7 @@ export function EcontWaybill({
           type="button"
           disabled={pending}
           onClick={() => {
-            const pays = payer === "receiver" ? "Доставката плаща клиентът при получаване." : o.senderPayment === "credit" ? "Доставката ще се таксува по договора ти." : "Доставката плащаш в брой, когато предадеш пратката.";
+            const pays = payer === "receiver" ? "Доставката плаща клиентът при получаване." : o.senderPayment === "credit" ? "Доставката плащаш ти: по договора с Еконт, а ако няма такъв, в брой при предаване." : "Доставката плащаш ти, в брой при предаване на пратката.";
             if (live && !confirm(`Да създам ли истинска товарителница в Еконт? ${pays}`)) return;
             act("create", () => createWaybillAction(orderId, options()));
           }}

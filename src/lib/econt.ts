@@ -215,6 +215,8 @@ export type EcontLabelResult = {
   services: { description: string; price: number }[];
   /** In words, how the cash on delivery reaches the shop (set by lib/shipments.ts for a waybill with one). */
   payout?: string | null;
+  /** How the shop pays this waybill, when it is the shop's to pay (set by lib/shipments.ts). */
+  shopPays?: "cash" | "credit";
 };
 
 function party(p: EcontParty) {

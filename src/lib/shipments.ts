@@ -121,21 +121,27 @@ async function payoutFor(s: EcontSettings): Promise<{ template: string; client: 
 }
 
 /**
- * Sends the waybill to Econt. When the shop pays on account, Econt wants its client number too, and refuses a client
- * without such a contract; the admin then hears what to choose instead.
+ * Sends the waybill to Econt. The shop can pay on account only with a client number at Econt, sent along with the
+ * waybill. Without one, or when Econt does not take it, the shop pays in cash on handing the parcel over: the waybill
+ * is made all the same, and the setting is put right so that the next form already says so.
  */
 async function sendLabel(order: OrderWithItems, s: EcontSettings, o: WaybillOptions, mode: "calculate" | "create"): Promise<EcontLabelResult> {
   const input = labelInput(order, s, o);
-  if (input.payer !== "sender" || input.senderPayment !== "credit") return sendWithPayout(input, order, s, o, mode);
-  const clientNumber = s.senderClientId ? ((await econtProfiles()).find((p) => p.id === s.senderClientId)?.clientNumber ?? null) : null;
-  try {
-    return await sendWithPayout({ ...input, sender: { ...input.sender, clientNumber } }, order, s, o, mode);
-  } catch (e) {
-    if (!(e instanceof EcontError) || !/клиентски номер/i.test(e.message)) throw e;
-    throw new EcontError(
-      `Еконт не приема плащане по договор за ${input.sender.name} (${clientNumber ? `клиентски № ${clientNumber}` : "в профила няма клиентски номер"}). Избери „в брой при предаване“ и опитай пак. За да е така винаги, смени го и в Куриери → Еконт.`,
-    );
+  if (input.payer !== "sender") return sendWithPayout(input, order, s, o, mode);
+  let now = s;
+  if (input.senderPayment === "credit") {
+    const clientNumber = s.senderClientId ? (await econtProfiles()).find((p) => p.id === s.senderClientId)?.clientNumber : null;
+    if (clientNumber) {
+      try {
+        return { ...(await sendWithPayout({ ...input, sender: { ...input.sender, clientNumber } }, order, s, o, mode)), shopPays: "credit" };
+      } catch (e) {
+        if (!(e instanceof EcontError) || !/клиентски номер/i.test(e.message)) throw e;
+      }
+    }
+    now = { ...s, senderPayment: "cash" };
+    await saveEcontSettings(now);
   }
+  return { ...(await sendWithPayout({ ...input, senderPayment: "cash" }, order, now, o, mode)), shopPays: "cash" };
 }
 
 /** Adds the shop's payout agreement for the cash on delivery; `payout` in the answer says in words how the money comes. */
