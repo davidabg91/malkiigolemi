@@ -254,7 +254,7 @@ export function EcontSettingsForm({ initial, live }: { initial: EcontSettings; l
         </div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {radio("senderPayment", "cash", "Магазинът плаща в брой", "При предаване на пратката в офиса.", initial.senderPayment === "cash")}
-          {radio("senderPayment", "credit", "Магазинът плаща по договор", "Еконт фактурира по фирмения договор.", initial.senderPayment === "credit")}
+          {radio("senderPayment", "credit", "Магазинът плаща по договор", "Еконт фактурира по фирмения договор. Нужен е клиентски номер в Еконт.", initial.senderPayment === "credit")}
         </div>
       </fieldset>
 

@@ -80,6 +80,7 @@ const optionsSchema = z.object({
   description: z.string().trim().min(1, "Опиши съдържанието.").max(200),
   review: z.enum(["none", "inspect", "test"]),
   refusal: z.enum(["shop", "customer", "delivery"]),
+  senderPayment: z.enum(["cash", "credit"]),
   pickup: z
     .object({ from: z.string().regex(/^\d{2}:\d{2}$/), to: z.string().regex(/^\d{2}:\d{2}$/) })
     .refine((p) => p.from < p.to, "Часът „от“ трябва да е преди „до“.")
