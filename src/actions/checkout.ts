@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { orderItems, orders, products, users } from "@/db/schema";
 import { recordOrder, visitorOf } from "@/lib/analytics";
 import { getSession } from "@/lib/auth";
+import { panelKeyHere } from "@/lib/card-panel";
 import { currentPushDeviceId } from "@/lib/push";
 import { formatPrice, unitPriceFor } from "@/lib/format";
 import { sendOrderPlaced } from "@/lib/order-mail";
@@ -107,7 +108,7 @@ export async function quoteDelivery(raw: z.input<typeof quoteInput>): Promise<{ 
 
 export type CheckoutInput = z.input<typeof input>;
 export type CheckoutResult =
-  | { ok: true; number: string; /** Stripe's payment page, for card orders. */ payUrl?: string }
+  | { ok: true; number: string; /** Card orders: Stripe's payment page, unless the order page has the panel. */ payUrl?: string; /** Card orders: paid in the panel on the order page. */ payHere?: boolean }
   | { ok: false; error: string; fieldErrors?: Record<string, string>; /** The delivery price now, when it differs from the one shown. */ shipping?: number; /** There is less of something than ordered: the cart is to be read again. */ short?: boolean };
 
 /** What the customer is told when the site has less than the cart asks for, or null when everything is there. */
@@ -288,11 +289,13 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
   if (data.payment === "card" && stripeConfigured()) {
     // The "order received" e-mails wait for the payment (see recordPayment). If Stripe cannot open the
     // page now, the order page offers to pay again.
-    const payUrl = await createCheckout(orderId).catch((e) => {
-      console.error("Stripe checkout failed", number, e);
-      return undefined;
-    });
-    return { ok: true, number, payUrl };
+    const place = await panelKeyHere()
+      .then((key) => createCheckout(orderId, { panel: key !== null }))
+      .catch((e) => {
+        console.error("Stripe checkout failed", number, e);
+        return undefined;
+      });
+    return { ok: true, number, payUrl: place?.url, payHere: Boolean(place?.clientSecret) };
   }
   after(() => sendOrderPlaced(orderId));
   // Card orders are reported to Meta once paid (recordPayment).

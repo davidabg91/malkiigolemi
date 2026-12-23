@@ -10,6 +10,7 @@ import { OrderProgress } from "@/components/account/OrderProgress";
 import { OrderVisit } from "@/components/OrderVisit";
 import { PixelPurchase } from "@/components/PixelEvents";
 import { PushToggle } from "@/components/PushToggle";
+import { CardPanel } from "@/components/order/CardPanel";
 import { CashElsewhere } from "@/components/order/CashElsewhere";
 import { OrderHero } from "@/components/order/OrderHero";
 import { ShipmentCard } from "@/components/order/ShipmentCard";
@@ -21,6 +22,7 @@ import { btn } from "@/components/ui";
 import { db } from "@/db";
 import { type Order, orders } from "@/db/schema";
 import { OrderDeliveryChoice, type DeliveryNow } from "@/components/OrderDeliveryChoice";
+import { panelKeyHere } from "@/lib/card-panel";
 import { quoteOnDelivery } from "@/lib/delivery-quote";
 import { savedOffice } from "@/lib/courier-offices";
 import { courierName, isCourierId } from "@/lib/couriers";
@@ -32,7 +34,7 @@ import { DELIVERY_METHODS, type DeliveryId, site } from "@/lib/site";
 import { pushConfigured, vapidPublicKey } from "@/lib/push";
 import { shipmentPhase } from "@/lib/shipment-phase";
 import { syncShipmentsIfStale } from "@/lib/shipments";
-import { awaitsCardPayment, isAwaitingPayment, PAY_DEADLINE_HOURS, syncPayment } from "@/lib/stripe";
+import { awaitsCardPayment, isAwaitingPayment, PAY_DEADLINE_HOURS, paymentState } from "@/lib/stripe";
 import { supplyCount, supplyOf } from "@/lib/fb-supply";
 import { SupplyBadge } from "@/components/SupplyBadge";
 
@@ -78,7 +80,8 @@ async function Confirmation({ params, searchParams }: Props) {
   }
   const merged = await ordersMergedInto(order.id);
   // Back from Stripe before its webhook arrived: ask Stripe directly.
-  const justPaid = await syncPayment(order);
+  const payment = await paymentState(order);
+  const justPaid = payment === "paid";
   const paid = Boolean(order.paidAt) || justPaid;
   const unpaid = awaitsCardPayment(order) && !justPaid;
   // To a locker only paid parcels go: from there cash on delivery comes together with another place.
@@ -104,13 +107,17 @@ async function Confirmation({ params, searchParams }: Props) {
               : "placed";
   // The courier says that the parcel waits for the customer in the office or the locker.
   const waits = stage === "shipped" && Boolean(order.trackingNumber) && shipmentPhase(order.shipmentStatus) === "waiting";
-  // Back from the payment page, but the bank's answer has not come yet.
-  const confirming = unpaid && plashtane === "uspeshno";
+  // Back from paying, but the bank's answer has not come yet. While Stripe still waits for a payment, there was none.
+  const back = unpaid && plashtane === "uspeshno";
+  const confirming = back && payment !== "open";
+  const panelKey = unpaid && !confirming ? await panelKeyHere() : null;
+  // Straight from the checkout, where the card was chosen: the panel opens by itself.
+  const paying = panelKey !== null && plashtane === "karta";
   const name = order.name.trim().split(" ")[0];
   const title = fromGroup
     ? `Здравейте, ${name}!`
     : {
-        unpaid: confirming ? `Още малко, ${name}!` : `Остава една стъпка, ${name}!`,
+        unpaid: confirming ? `Още малко, ${name}!` : paying ? `Остава само плащането, ${name}!` : `Остава една стъпка, ${name}!`,
         placed: `Благодарим, ${name}!`,
         confirmed: `Подготвяме поръчката ти, ${name}!`,
         shipped: waits ? `Пратката те чака, ${name}!` : `Пътува към теб, ${name}!`,
@@ -134,7 +141,7 @@ async function Confirmation({ params, searchParams }: Props) {
               ? "Поръчката ще бъде изпратена с куриер на посочените от Вас данни."
               : "Поръчката е записана за доставка с куриер. Изпращаме я, щом продуктите пристигнат."
     : {
-        unpaid: confirming ? "Записахме поръчката ти и чакаме банката да потвърди плащането." : "Записахме поръчката ти. Подготвяме я, щом избереш как ще платиш.",
+        unpaid: confirming ? "Записахме поръчката ти и чакаме банката да потвърди плащането." : paying ? "Записахме поръчката ти," : "Записахме поръчката ти. Подготвяме я, щом избереш как ще платиш.",
         placed: `Поръчката ти е ${paid ? "платена и " : ""}приета.${order.phone ? ` Ще ти се обадим на ${order.phone} за потвърждение.` : ""}`,
         confirmed: pickup ? "Потвърдена е. Ще ти пишем, когато е готова за взимане от магазина." : "Потвърдена е. Ще ти пишем, когато я предадем на куриера.",
         shipped: waits
@@ -166,7 +173,7 @@ async function Confirmation({ params, searchParams }: Props) {
   return (
     <div className="mx-auto max-w-2xl lg:max-w-5xl">
       {/* The admin sees when the customer of an unpaid order came in, also after it was cancelled for that. */}
-      {order.payment === "card" && !paid && <OrderVisit number={order.number} from={ot === "imeil" ? "imeil" : plashtane === "otkaz" ? "stripe" : "drugo"} />}
+      {order.payment === "card" && !paid && plashtane !== "karta" && <OrderVisit number={order.number} from={ot === "imeil" ? "imeil" : plashtane === "otkaz" ? "stripe" : "drugo"} />}
       {!fromGroup && !unpaid && !cancelled && (
         <PixelPurchase
           number={order.number}
@@ -174,7 +181,7 @@ async function Confirmation({ params, searchParams }: Props) {
           items={order.items.map((i) => ({ sku: i.sku, productId: i.productId, qty: i.qty, price: i.price }))}
         />
       )}
-      <OrderHero stage={stage} number={order.number} date={formatDate(order.createdAt)} title={title}>
+      <OrderHero stage={stage} number={order.number} date={formatDate(order.createdAt)} title={title} small={paying}>
         {text}
       </OrderHero>
 
@@ -189,9 +196,13 @@ async function Confirmation({ params, searchParams }: Props) {
                 </p>
               ) : (
                 <>
-                  <h2 className={H2}>Плащането не е завършено</h2>
+                  <h2 className={H2}>{paying ? "Плащане с карта" : "Плащането не е завършено"}</h2>
                   <p className="mt-1.5 text-ink-soft">
-                    {plashtane === "greshka"
+                    {paying
+                      ? "Щом платиш, подготвяме поръчката."
+                      : back
+                      ? "Плащането не мина. Опитай пак или избери друг начин."
+                      : plashtane === "greshka"
                       ? "Страницата за плащане не можа да се отвори. Опитай отново или ни се обади."
                       : plashtane === "cena"
                         ? "Цената на доставката току-що се промени. Виж новата сума и избери отново."
@@ -203,13 +214,21 @@ async function Confirmation({ params, searchParams }: Props) {
                               ? "Плати с карта или избери да платиш при доставка, за да подготвим поръчката."
                               : "Плати с карта, за да подготвим поръчката."}
                   </p>
-                  <div className="mt-5 grid max-w-md gap-3">
-                    <form action={payOrder.bind(null, order.number)}>
-                      <button type="submit" className={`${btn.primary} h-14! w-full text-[1.05rem]`}>
-                        <CreditCard className="h-5 w-5" aria-hidden />
-                        Плати с карта {formatPrice(order.total)}
-                      </button>
-                    </form>
+                  {panelKey && (
+                    <div className="mt-5">
+                      <CardPanel key={String(paying)} number={order.number} total={order.total} stripeKey={panelKey} auto={paying} />
+                    </div>
+                  )}
+                  {paying && canChange && <p className="mt-4 border-t border-line pt-4 font-semibold">Предпочиташ друг начин?</p>}
+                  <div className={`grid max-w-md gap-3 ${panelKey ? "mt-3" : "mt-5"}`}>
+                    {!panelKey && (
+                      <form action={payOrder.bind(null, order.number)}>
+                        <button type="submit" className={`${btn.primary} h-14! w-full text-[1.05rem]`}>
+                          <CreditCard className="h-5 w-5" aria-hidden />
+                          Плати с карта {formatPrice(order.total)}
+                        </button>
+                      </form>
+                    )}
                     {cashToo && (
                       <Suspense fallback={<div className="h-12 animate-pulse rounded-full bg-sand" aria-hidden />}>
                         <CashOption order={order} />

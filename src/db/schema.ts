@@ -349,11 +349,12 @@ export const orderItems = sqliteTable(
 /**
  * What happened with an order that waits for its card payment, for the admin (lib/unpaid-story.ts): whether the e-mail
  * asking the customer to finish it went out, and when the customer opened the order's page ("visit": by itself, from
- * the link in that e-mail, or back from the payment page). Visits are deleted after 90 days.
+ * the link in that e-mail, or back from Stripe's page), opened the panel for paying by card there ("pay_open") or had
+ * it not load ("pay_failed"). These are deleted after 90 days.
  * "stock_short" is about any order from the site: it was cancelled and opened again, and not all of its goods were
  * still on the site's count (lib/stock.ts).
  */
-export const ORDER_EVENT_TYPES = ["mail_sent", "mail_failed", "visit", "visit_mail", "visit_stripe", "stock_short"] as const;
+export const ORDER_EVENT_TYPES = ["mail_sent", "mail_failed", "visit", "visit_mail", "visit_stripe", "pay_open", "pay_failed", "stock_short"] as const;
 export const orderEvents = sqliteTable(
   "order_events",
   {

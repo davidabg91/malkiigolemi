@@ -126,7 +126,8 @@ function PaymentOption({
   );
 }
 
-export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
+/** `cardHere`: the card is paid in the shop itself, on the page of the order, and not on Stripe's. */
+export function CheckoutForm({ defaults, cardHere = false }: { defaults: CheckoutDefaults; cardHere?: boolean }) {
   const router = useRouter();
   const noteId = useId();
   useFreshCartPrices(liveCartData);
@@ -284,9 +285,9 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
         } catch {}
         setPlaced(true);
         clear();
-        // Card orders continue on Stripe's payment page and come back to the order page afterwards.
+        // Card orders are paid in the panel on the order page, or on Stripe's page, which leads back to it.
         if (result.payUrl) window.location.assign(result.payUrl);
-        else router.push(`/porachka/${result.number}`);
+        else router.push(`/porachka/${result.number}${result.payHere ? "?plashtane=karta" : ""}`);
         return;
       }
       // The price moved between looking and ordering: show the new one, and let the customer confirm again.
@@ -501,7 +502,9 @@ export function CheckoutForm({ defaults }: { defaults: CheckoutDefaults }) {
             <p role="status" className="mt-4 flex gap-2.5 rounded-2xl bg-sand px-4 py-3 text-sm">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-forest" aria-hidden />
               <span>
-                След потвърждаване ще те пренасочим към защитената страница на Stripe — карта, Apple Pay или Google Pay. Данните на картата не минават през нас.
+                {cardHere
+                  ? "Щом потвърдиш поръчката, полетата за картата излизат тук, в сайта. Данните на картата отиват направо в Stripe и не минават през нас."
+                  : "След потвърждаване ще те пренасочим към защитената страница на Stripe — карта, Apple Pay или Google Pay. Данните на картата не минават през нас."}
               </span>
             </p>
           ) : null}

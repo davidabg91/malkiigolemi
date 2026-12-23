@@ -26,8 +26,11 @@ export type StoryStep = {
 export type StoryFacts = {
   order: Pick<Order, "createdAt" | "status" | "note">;
   events: { type: (typeof orderEvents.type.enumValues)[number]; createdAt: Date }[];
-  /** The payment pages opened for the order; null when Stripe could not be asked. `last`: see createCheckout. */
-  pages: { at: Date; last: boolean }[] | null;
+  /**
+   * The payment pages opened for the order; null when Stripe could not be asked. `last`: see createCheckout. `panel`:
+   * inside the order's page, where one is used again and again; its openings are among the events.
+   */
+  pages: { at: Date; last: boolean; panel?: boolean }[] | null;
   /** Payments that did not go through, with the reason. */
   tries: { at: Date; why: string }[];
   /** The customer has pressed "Pay" and the bank waits for their confirmation, right now. */
@@ -50,7 +53,8 @@ export function buildStory({ order, events, pages, tries, confirming, noMoreTrie
   // The first page marked as last is opened by the site itself, right before the e-mail goes out (checkoutExpired).
   const mailPage = sorted.find((p) => p.last);
   // The page the customer was sent to when they ordered is part of ordering.
-  const opened = sorted.filter((p) => p !== mailPage && p.at.getTime() - placed > 2 * MINUTE);
+  const later = (at: Date) => at.getTime() - placed > 2 * MINUTE;
+  const opened = sorted.filter((p) => p !== mailPage && !p.panel && later(p.at));
 
   const noted = events.find((e) => e.type === "mail_sent") ?? events.find((e) => e.type === "mail_failed");
   const failed = noted?.type === "mail_failed";
@@ -61,6 +65,8 @@ export function buildStory({ order, events, pages, tries, confirming, noMoreTrie
   const byCustomer = [
     ...events.flatMap((e) => (e.type in VISITS ? [one(e.createdAt, "visit", VISITS[e.type as keyof typeof VISITS])] : [])),
     ...opened.map((p) => one(p.at, "pay", "Клиентът отвори страницата за плащане с карта")),
+    ...events.flatMap((e) => (e.type === "pay_open" && later(e.createdAt) ? [one(e.createdAt, "pay", "Клиентът отвори полетата за картата")] : [])),
+    ...events.flatMap((e) => (e.type === "pay_failed" ? [one(e.createdAt, "bad", "Полетата за картата не се заредиха при клиента. Предложихме му страницата на Stripe.")] : [])),
     ...tries.map((t) => one(t.at, "bad", `Клиентът опита да плати, но не мина: ${t.why.charAt(0).toLowerCase()}${t.why.slice(1)}`)),
   ];
   const past = [
@@ -121,6 +127,7 @@ async function paymentPages(order: Order) {
     return all.filter((s) => s.metadata?.orderId === String(order.id)).map((s) => ({
         at: new Date(s.created * 1000),
         last: s.metadata?.last === "1",
+        panel: s.ui_mode === "embedded_page",
         status: s.status,
         intent: typeof s.payment_intent === "string" ? s.payment_intent : (s.payment_intent?.id ?? null),
       }));

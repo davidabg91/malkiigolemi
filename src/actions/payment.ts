@@ -1,32 +1,67 @@
 "use server";
 
 import { eq } from "drizzle-orm";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
 import { orders } from "@/db/schema";
+import { visitorOf } from "@/lib/analytics";
+import { getSession } from "@/lib/auth";
 import { switchToCash } from "@/lib/card-orders";
 import { quoteOnDelivery } from "@/lib/delivery-quote";
 import { sendPurchase } from "@/lib/meta-capi";
 import { cashDelivery } from "@/lib/order-changes";
+import { notePayPanel } from "@/lib/order-events";
 import { sendOrderPlaced } from "@/lib/order-mail";
-import { awaitsCardPayment, createCheckout, isAwaitingPayment, syncPayment } from "@/lib/stripe";
+import { awaitsCardPayment, createCheckout, isAwaitingPayment, openPayPanel, syncPayment } from "@/lib/stripe";
 
-/** "Плати с карта" on the order page: opens a fresh Stripe payment page for an unpaid card order. */
+/** `url`: the panel cannot open, Stripe's page can. `settled`: there is nothing to pay on this order any more. */
+export type PanelAnswer = { clientSecret: string } | { url: string } | { settled: true } | { error: true };
+
+/** The same people whose visits to the order's page are written down (api/order-visit): not the shop, nobody who asked not to be. */
+async function isCustomer() {
+  const h = await headers();
+  return h.get("dnt") !== "1" && visitorOf(h) !== null && (await getSession())?.role !== "admin";
+}
+
+/** The panel for paying by card on the page of an unpaid order (components/order/CardPanel.tsx). */
+export async function openPanel(number: string): Promise<PanelAnswer> {
+  const [order] = await db.select().from(orders).where(eq(orders.number, String(number))).limit(1);
+  if (!order || !awaitsCardPayment(order)) return { settled: true };
+  try {
+    const place = await openPayPanel(order);
+    if (!place) return { settled: true };
+    if (place.url !== undefined) return { url: place.url };
+    if (await isCustomer()) after(() => notePayPanel(order.id, "pay_open"));
+    return { clientSecret: place.clientSecret };
+  } catch (e) {
+    console.error("Stripe panel failed", number, e);
+    return { error: true };
+  }
+}
+
+/** The panel did not load in the customer's browser; the admin sees it on the order. */
+export async function panelFailed(number: string) {
+  const [order] = await db.select().from(orders).where(eq(orders.number, String(number))).limit(1);
+  if (order && awaitsCardPayment(order) && (await isCustomer())) await notePayPanel(order.id, "pay_failed");
+}
+
+/** Paying by card on Stripe's own page: opens a fresh one for an unpaid card order. */
 export async function payOrder(number: string) {
   const [order] = await db.select().from(orders).where(eq(orders.number, number)).limit(1);
   if (!order || !awaitsCardPayment(order)) redirect(`/porachka/${encodeURIComponent(number)}`);
   // Paid already, in another tab or a moment ago: the order page says so.
   if (await syncPayment(order)) redirect(`/porachka/${encodeURIComponent(number)}`);
-  let url: string;
+  let url: string | undefined;
   try {
-    url = await createCheckout(order.id);
+    ({ url } = await createCheckout(order.id, { panel: false }));
   } catch (e) {
     console.error("Stripe checkout failed", number, e);
     redirect(`/porachka/${encodeURIComponent(number)}?plashtane=greshka`);
   }
-  redirect(url);
+  redirect(url!);
 }
 
 /**

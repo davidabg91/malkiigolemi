@@ -4,14 +4,16 @@ import { after } from "next/server";
 import Stripe from "stripe";
 import { db } from "@/db";
 import { orders, type Order } from "@/db/schema";
+import { panelKey } from "./card-panel";
 import { sendPurchase } from "./meta-capi";
 import { sendOrderPlaced } from "./order-mail";
 import { site } from "./site";
 import { lineName } from "./product-colors";
 
 /**
- * Card payments go through Stripe Checkout: the customer pays on Stripe's page (3D Secure, Apple Pay,
- * Google Pay) and comes back to the order page. STRIPE_SECRET_KEY turns it on; STRIPE_WEBHOOK_SECRET lets
+ * Card payments go through Stripe Checkout: the customer pays in Stripe's panel on the order page
+ * (lib/card-panel.ts), or on Stripe's own page (3D Secure, Apple Pay, Google Pay) and comes back to the order
+ * page. STRIPE_SECRET_KEY turns it on; STRIPE_WEBHOOK_SECRET lets
  * /api/stripe/webhook confirm payments. Without the key, card orders are taken unpaid as before.
  */
 export const stripeConfigured = () => Boolean(process.env.STRIPE_SECRET_KEY);
@@ -41,12 +43,18 @@ export const awaitingPaymentSql = () => (stripeConfigured() ? sql`(${orders.stat
 /** The status as it is shown (see orderStatusLabel): "awaiting" stands for an order that is not paid yet. */
 export const shownStatus = (o: Pick<Order, "payment" | "paidAt" | "status">) => (isAwaitingPayment(o) ? "awaiting" : o.status);
 
+/** Where the customer pays: Stripe's page at `url`, or the panel on the order page that opens with `clientSecret`. */
+export type PayPlace = { url: string; clientSecret?: undefined } | { clientSecret: string; url?: undefined };
+
+/** The panel in the colours of the shop (app/globals.css); Stripe has no Onest, Inter is the closest it offers. */
+const PANEL_LOOK: Stripe.Checkout.SessionCreateParams.BrandingSettings = { background_color: "#ffffff", button_color: "#2e2320", border_style: "rounded", font_family: "inter" };
+
 /**
- * Opens a Stripe Checkout page for an unpaid card order and returns its address. `last` is the page opened when
- * the first one ran out: it stays until the order's deadline, and when it runs out too the order is cancelled.
- * A page the customer opens after that keeps the mark.
+ * Opens a payment page for an unpaid card order: Stripe's own, or with `panel` the one inside the order page. `last`
+ * is the page opened when the first one ran out: it stays until the order's deadline, and when it runs out too the
+ * order is cancelled. A page the customer opens after that keeps the mark.
  */
-export async function createCheckout(orderId: number, opts: { last?: boolean } = {}): Promise<string> {
+export async function createCheckout(orderId: number, opts: { last?: boolean; panel?: boolean } = {}): Promise<PayPlace> {
   const order = await db.query.orders.findFirst({ where: eq(orders.id, orderId), with: { items: true } });
   if (!order || !awaitsCardPayment(order)) throw new Error("Поръчката не чака плащане с карта.");
   const before = order.stripeSessionId;
@@ -68,7 +76,7 @@ export async function createCheckout(orderId: number, opts: { last?: boolean } =
         ];
   const metadata = { orderId: String(order.id), number: order.number, ...(last ? { last: "1" } : {}) };
 
-  const session = await stripe().checkout.sessions.create({
+  const payment: Stripe.Checkout.SessionCreateParams = {
     mode: "payment",
     line_items: lineItems,
     customer_email: order.email,
@@ -77,9 +85,18 @@ export async function createCheckout(orderId: number, opts: { last?: boolean } =
     expires_at: expiresAt,
     metadata,
     payment_intent_data: { description: `Поръчка ${order.number}`, metadata },
-    success_url: `${site.url}/porachka/${order.number}?plashtane=uspeshno`,
-    cancel_url: `${site.url}/porachka/${order.number}?plashtane=otkaz`,
-  });
+  };
+  const back = `${site.url}/porachka/${order.number}?plashtane=`;
+  const ownPage = () => stripe().checkout.sessions.create({ ...payment, success_url: `${back}uspeshno`, cancel_url: `${back}otkaz` });
+  const session = (opts.panel ?? Boolean(await panelKey()))
+    ? await stripe()
+        .checkout.sessions.create({ ...payment, ui_mode: "embedded_page", redirect_on_completion: "if_required", return_url: `${back}uspeshno`, branding_settings: PANEL_LOOK })
+        // Whatever Stripe has against the panel, its own page still takes the payment.
+        .catch((e) => {
+          console.error("Stripe panel not opened, using Stripe's page", order.number, e);
+          return ownPage();
+        })
+    : await ownPage();
 
   // Only while the order still waits for its card: it may have been paid, cancelled or changed to cash meanwhile.
   // The page opened by the webhook (`last`) also gives way to one the customer has just opened.
@@ -103,8 +120,25 @@ export async function createCheckout(orderId: number, opts: { last?: boolean } =
   // Paying twice for one order must not be possible: close the page opened before this one. After the new one is
   // saved, so that Stripe's word about the closed page is not taken for the order running out of time.
   if (before) await stripe().checkout.sessions.expire(before).catch(() => {});
+  if (session.client_secret) return { clientSecret: session.client_secret };
   if (!session.url) throw new Error("Stripe не върна адрес за плащане.");
-  return session.url;
+  return { url: session.url };
+}
+
+/** A panel with less time than this left is not opened again: it would run out while the customer types. */
+const PANEL_MIN_SECONDS = 30 * 60;
+
+/**
+ * Where the customer pays on the order page: the panel that is open for the order already, or a new one. Null when
+ * there is nothing to pay any more (paid a moment ago, or the bank is still deciding).
+ */
+export async function openPayPanel(order: Order): Promise<PayPlace | null> {
+  const session = order.stripeSessionId ? await stripe().checkout.sessions.retrieve(order.stripeSessionId).catch(() => null) : null;
+  if (session && ((await recordPayment(session)) || session.status === "complete")) return null;
+  const usable =
+    session?.status === "open" && session.ui_mode === "embedded_page" && session.amount_total === order.total && session.expires_at - Date.now() / 1000 > PANEL_MIN_SECONDS;
+  if (usable && session.client_secret) return { clientSecret: session.client_secret };
+  return createCheckout(order.id, { panel: true });
 }
 
 /**
@@ -132,12 +166,22 @@ export async function recordPayment(session: Stripe.Checkout.Session) {
   return true;
 }
 
-/** Asks Stripe about the order's open payment page, for when the customer is back before the webhook. */
-export async function syncPayment(order: Pick<Order, "stripeSessionId" | "payment" | "paidAt" | "status">) {
-  if (!awaitsCardPayment(order) || !order.stripeSessionId) return false;
+type Payable = Pick<Order, "stripeSessionId" | "payment" | "paidAt" | "status">;
+
+/**
+ * Asks Stripe about the order's payment page, for when the customer is back before the webhook: "paid", "open" when
+ * nothing has gone through on it, null when the bank is still deciding or nothing can be said.
+ */
+export async function paymentState(order: Payable): Promise<"paid" | "open" | null> {
+  if (!awaitsCardPayment(order) || !order.stripeSessionId) return null;
   const session = await stripe().checkout.sessions.retrieve(order.stripeSessionId).catch(() => null);
-  return session ? recordPayment(session) : false;
+  if (!session) return null;
+  if (await recordPayment(session)) return "paid";
+  return session.status === "open" ? "open" : null;
 }
+
+/** Whether the order turns out to be paid. */
+export const syncPayment = async (order: Payable) => (await paymentState(order)) === "paid";
 
 /** Closes the payment page of an order that was cancelled, so that it cannot be paid any more. */
 export async function closeCheckout(orderId: number) {
