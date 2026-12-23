@@ -37,6 +37,16 @@ export function formatDate(d: Date | number) {
   return dateFmt.format(d);
 }
 
+const dayFmt = new Intl.DateTimeFormat("bg-BG", { timeZone: "Europe/Sofia", day: "numeric", month: "long" });
+const hourFmt = new Intl.DateTimeFormat("bg-BG", { timeZone: "Europe/Sofia", hour: "2-digit", minute: "2-digit", hour12: false });
+
+/** A near date the way people say it: "днес, 09:40", "утре, 08:40", "21 декември, 18:05". */
+export function dayAndTime(d: Date, now: Date) {
+  const day = dayFmt.format(d);
+  const near = (["вчера", "днес", "утре"] as const).find((_, i) => dayFmt.format(now.getTime() + (i - 1) * 86_400_000) === day);
+  return `${near ?? day}, ${hourFmt.format(d).replace(/[^\d:].*$/, "")}`;
+}
+
 const stampFmt = new Intl.DateTimeFormat("bg-BG", {
   timeZone: "Europe/Sofia",
   day: "2-digit",

@@ -84,7 +84,8 @@ export async function recordBatch(visitor: string, raw: unknown) {
         hour,
         visitor,
         type: e.t,
-        path: e.p,
+        // The statistics are anonymous: which order's page it was stays out of them.
+        path: e.p.replace(/^\/porachka\/.+/, "/porachka/…"),
         kind: pageKind(e.p),
         label: e.l?.trim() || null,
         productId: e.t === "cart_add" ? (e.id ?? null) : null,

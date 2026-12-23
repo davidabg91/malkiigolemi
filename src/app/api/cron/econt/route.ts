@@ -4,6 +4,7 @@ import { retireNewProducts } from "@/db/new-products";
 import { pruneEvents } from "@/lib/analytics";
 import { syncBoxNowParcels } from "@/lib/boxnow-shipments";
 import { settleForgottenCardOrders } from "@/lib/card-orders";
+import { pruneOrderVisits } from "@/lib/order-events";
 import { CATALOG_TAG } from "@/lib/queries";
 import { syncShipments } from "@/lib/shipments";
 
@@ -18,6 +19,7 @@ export async function GET(request: Request) {
   }
   // The same daily run clears visit statistics older than 90 days.
   await pruneEvents().catch((e) => console.error("pruneEvents failed:", e));
+  await pruneOrderVisits().catch((e) => console.error("pruneOrderVisits failed:", e));
   // Once a week the oldest products stop being „Ново“.
   await retireNewProducts(db)
     .then((n) => n > 0 && revalidateTag(CATALOG_TAG, { expire: 0 }))

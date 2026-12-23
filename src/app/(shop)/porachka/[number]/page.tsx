@@ -7,6 +7,7 @@ import { after, connection } from "next/server";
 import { Suspense } from "react";
 import { payOnDelivery, payOrder } from "@/actions/payment";
 import { OrderProgress } from "@/components/account/OrderProgress";
+import { OrderVisit } from "@/components/OrderVisit";
 import { PixelPurchase } from "@/components/PixelEvents";
 import { PushToggle } from "@/components/PushToggle";
 import { StoreLocation } from "@/components/StoreLocation";
@@ -60,7 +61,7 @@ async function CashOption({ order }: { order: Order }) {
 async function Confirmation({ params, searchParams }: Props) {
   // Always as it is now, never drawn ahead of time.
   await connection();
-  const [{ number }, { plashtane }] = await Promise.all([params, searchParams]);
+  const [{ number }, { plashtane, ot }] = await Promise.all([params, searchParams]);
   const order = await db.query.orders.findFirst({ where: eq(orders.number, number), with: { items: true } });
   if (!order) notFound();
   // Put into another order of the customer: the link from its e-mail leads there.
@@ -118,6 +119,8 @@ async function Confirmation({ params, searchParams }: Props) {
 
   return (
     <div className="mx-auto max-w-2xl">
+      {/* The admin sees when the customer of an unpaid order came in, also after it was cancelled for that. */}
+      {order.payment === "card" && !paid && <OrderVisit number={order.number} from={ot === "imeil" ? "imeil" : plashtane === "otkaz" ? "stripe" : "drugo"} />}
       {!fromGroup && !unpaid && !cancelled && (
         <PixelPurchase
           number={order.number}

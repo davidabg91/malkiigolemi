@@ -10,6 +10,7 @@ import { econtTrackingUrl } from "./econt";
 import { formatPrice } from "./format";
 import { sendMail } from "./mail";
 import { escapeHtml, mailCompany, mailContacts, mailFacts, mailLayout, mailLink, mailProducts, mailSmall, mailSteps, mailText, mailTotals } from "./mail-layout";
+import { noteOrderEvent } from "./order-events";
 import { notifyAdminsNewOrder } from "./push";
 import { DELIVERY_METHODS, site, STORE, WITHDRAWAL_DAYS } from "./site";
 
@@ -242,6 +243,8 @@ export async function sendOrderPlaced(orderId: number) {
   await notifyAdminsNewOrder(orderId);
 }
 
+export const orderAwaitingSubject = (number: string) => `Поръчка ${number} чака да я довършиш`;
+
 /**
  * A card order whose payment page ran out: the link to its page, where it can be paid by card or (not to a locker)
  * changed to paying on delivery.
@@ -256,17 +259,25 @@ export function orderAwaitingMail(o: MailOrder): Mail {
     ["Срок", `Ако не я довършиш до 24 часа от поръчването, поръчката се отказва автоматично и не дължиш нищо.`],
   ])}`;
   return {
-    subject: `Поръчка ${o.number} чака да я довършиш`,
-    html: mailLayout("Остава една стъпка", body, { icon: "card", under: orderNumber(o), preheader: text, cta: orderPage(o, "Довърши поръчката"), footer: shortFooter() }),
+    subject: orderAwaitingSubject(o.number),
+    // The mark on the link tells the admin that the customer came from this e-mail (components/OrderVisit.tsx).
+    html: mailLayout("Остава една стъпка", body, { icon: "card", under: orderNumber(o), preheader: text, cta: { href: `${orderPage(o).href}?ot=imeil`, label: "Довърши поръчката" }, footer: shortFooter() }),
   };
 }
 
-/** Sends it to the customer. Never throws. */
+/** The same e-mail as the customer of this order gets it, for the admin to see. */
+export async function awaitingMailOf(orderId: number): Promise<Mail | undefined> {
+  const o = await loadOrder(orderId);
+  return o && orderAwaitingMail(o);
+}
+
+/** Sends it to the customer, and writes down for the admin whether it went out. Never throws. */
 export async function sendOrderAwaiting(orderId: number) {
   const o = await loadOrder(orderId).catch(() => undefined);
   if (!o?.email) return;
   const mail = orderAwaitingMail(o);
-  await sendMail(o.email, mail.subject, mail.html);
+  const sent = await sendMail(o.email, mail.subject, mail.html);
+  await noteOrderEvent(orderId, sent ? "mail_sent" : "mail_failed");
 }
 
 /**

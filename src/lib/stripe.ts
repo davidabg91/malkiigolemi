@@ -26,7 +26,7 @@ export function stripe() {
 const syncLedger = () => import("./stripe-ledger").then((m) => m.syncStripePayments());
 
 /** The first payment page stays open this long; then the customer gets an e-mail with a link (lib/card-orders.ts). */
-const PAY_WITHIN_MINUTES = 60;
+export const PAY_WITHIN_MINUTES = 60;
 /** An order still unpaid this long after it was placed is cancelled. */
 export const PAY_DEADLINE_HOURS = 24;
 
@@ -78,7 +78,7 @@ export async function createCheckout(orderId: number, opts: { last?: boolean } =
     metadata,
     payment_intent_data: { description: `Поръчка ${order.number}`, metadata },
     success_url: `${site.url}/porachka/${order.number}?plashtane=uspeshno`,
-    cancel_url: `${site.url}/porachka/${order.number}`,
+    cancel_url: `${site.url}/porachka/${order.number}?plashtane=otkaz`,
   });
 
   // Only while the order still waits for its card: it may have been paid, cancelled or changed to cash meanwhile.
