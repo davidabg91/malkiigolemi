@@ -1,5 +1,5 @@
 import { desc, eq, inArray } from "drizzle-orm";
-import { AlertCircle, ArrowLeft, Check, CreditCard, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, Package, PackageCheck, Phone, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, CreditCard, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, PackageCheck, Phone, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -14,6 +14,7 @@ import { AdminSkeleton, Panel, td, th } from "@/components/admin/bits";
 import { BoxNowParcel, type ExistingParcel } from "@/components/admin/BoxNowParcel";
 import { EcontWaybill, type ExistingWaybill } from "@/components/admin/EcontWaybill";
 import { FlagBanner, FlagPanel } from "@/components/admin/Flag";
+import { OrderCarrier, OrderThumb, PaymentBadge, PaymentLine } from "@/components/admin/OrderBits";
 import { ProductVisual } from "@/components/product/PackShot";
 import { ShareButton } from "@/components/ShareButton";
 import { StatusPill } from "@/components/StatusPill";
@@ -28,7 +29,7 @@ import { courierName } from "@/lib/couriers";
 import { econtMode, econtTrackingUrl, parseEvents } from "@/lib/econt";
 import { getEcontSettings, missingSenderFields } from "@/lib/econt-settings";
 import { defaultWaybill, waybillBlocker } from "@/lib/shipments";
-import { isAwaitingPayment, PAY_DEADLINE_HOURS, shownStatus, stripePaymentUrl } from "@/lib/stripe";
+import { isAwaitingPayment, PAY_DEADLINE_HOURS, shownStatus } from "@/lib/stripe";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice, formatTimestamp } from "@/lib/format";
 import { DELIVERY_METHODS, orderStatusLabel, site } from "@/lib/site";
@@ -177,20 +178,38 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
         </div>
       )}
 
-      <header className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{order.name.trim() || order.number}</h1>
-        <StatusPill status={shownStatus(order)} delivery={order.delivery} />
-        {order.readyAt && order.status !== "cancelled" && order.status !== "delivered" && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#cdebd3] px-3 py-1 text-sm font-semibold text-[#0f3d26]">
-            <PackageCheck className="h-4 w-4" aria-hidden />
-            Готова за взимане
-          </span>
-        )}
-        <p className="w-full text-ink-soft">
+      {/* At a glance: who, with which courier, and whether the money is here. */}
+      <header className="mb-5">
+        <div className="flex items-center justify-between gap-3 sm:justify-start sm:gap-6">
+          {/* The line before the logo is cut off when a long name pushes the logo to a row of its own. */}
+          <div className="-ml-3 flex min-w-0 flex-wrap items-center gap-y-2 overflow-hidden py-0.5">
+            <h1 className="min-w-0 break-words px-3 font-display text-xl font-bold leading-tight tracking-tight sm:text-3xl">{order.name.trim() || order.number}</h1>
+            <span className="-ml-px flex min-h-8 items-center border-l border-ink/30 px-3">
+              <OrderCarrier order={order} large />
+            </span>
+          </div>
+          <PaymentBadge order={order} large />
+        </div>
+        <p className="mt-1.5 text-ink-soft">
           {order.name.trim() && `${order.number} · `}
           {formatDate(order.createdAt)}
-          {order.source === "facebook" && " · от Facebook групата"}
         </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <StatusPill status={shownStatus(order)} delivery={order.delivery} />
+          {order.readyAt && order.status !== "cancelled" && order.status !== "delivered" && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#cdebd3] px-2.5 py-1 text-xs font-semibold text-[#0f3d26]">
+              <PackageCheck className="h-3.5 w-3.5" aria-hidden />
+              Готова за взимане
+            </span>
+          )}
+          {fromGroup && <span className="rounded-full bg-[#e2ecfb] px-2.5 py-1 text-xs font-semibold text-[#1b3f7a]">От Facebook групата</span>}
+          {order.delivery !== "store" && (
+            <span className="font-medium">
+              {DELIVERY_METHODS.find((d) => d.id === order.delivery)?.label ?? order.delivery}
+              {order.city && ` · ${order.city}`}
+            </span>
+          )}
+        </div>
       </header>
       <FbOutboxMarker pending={waiting.length} stamp={goStamp} />
 
@@ -218,13 +237,11 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
       <div className="grid items-start gap-6 xl:grid-cols-[1.6fr_1fr]">
         <Panel>
           <div className="overflow-x-auto p-1">
-            <table className="w-full text-[0.95rem] sm:min-w-[30rem]">
+            <table className="w-full text-[0.95rem]">
               <thead>
                 <tr>
-                  <th className={th}>Продукт</th>
-                  <th className={`${th} hidden text-right sm:table-cell`}>Цена</th>
-                  <th className={`${th} hidden text-right sm:table-cell`}>Бр</th>
-                  <th className={`${th} text-right`}>Общо</th>
+                  <th className={`${th} pb-1`}>Продукт</th>
+                  <th className={`${th} pb-1 text-right`}>Общо</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -240,17 +257,10 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                               label={lineName(i.name, i.color)}
                               large={<ProductVisual product={v} size={900} className="h-[min(70vh,40rem)] w-full max-w-full object-contain" />}
                             >
-                              <span
-                                className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl"
-                                style={{ background: `color-mix(in srgb, ${v.color} 12%, #f1e4dc)` }}
-                              >
-                                <ProductVisual product={v} size={112} className="h-[88%] w-[88%]" />
-                              </span>
+                              <OrderThumb product={v} className="h-16 w-16 rounded-xl" />
                             </ZoomPicture>
                           ) : (
-                            <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl" style={{ background: "#f1ede2" }}>
-                              <Package className="h-6 w-6 text-ink-soft" aria-hidden />
-                            </span>
+                            <OrderThumb product={undefined} className="h-16 w-16 rounded-xl" />
                           )}
                           <div className="min-w-0">
                             {v ? (
@@ -270,9 +280,9 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                             )}
                             {i.deliveryTime && <p className="mt-1 text-xs font-semibold text-tomato">Срок за доставка: {i.deliveryTime}</p>}
                             <p className="text-xs text-ink-soft">Арт. № {i.sku}</p>
-                            {/* On a phone the price and pieces go under the name instead of their own columns. */}
-                            <p className="mt-0.5 text-sm tabular-nums sm:hidden">
-                              {formatPrice(i.price)} × {i.qty} бр
+                            {/* More than one piece stands out: that is what is missed when the parcel is packed. */}
+                            <p className="mt-0.5 tabular-nums">
+                              {formatPrice(i.price)} × <span className={i.qty > 1 ? "font-bold" : undefined}>{i.qty} бр</span>
                             </p>
                             {i.fbPostId != null && postOf.get(i.fbPostId) && (
                               <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs">
@@ -304,54 +314,38 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                           </div>
                         </div>
                       </td>
-                      <td className={`${td} hidden text-right tabular-nums sm:table-cell`}>{formatPrice(i.price)}</td>
-                      <td className={`${td} hidden text-right tabular-nums sm:table-cell`}>{i.qty}</td>
-                      <td className={`${td} text-right font-semibold tabular-nums`}>{formatPrice(i.price * i.qty)}</td>
+                      <td className={`${td} whitespace-nowrap text-right font-bold tabular-nums`}>{formatPrice(i.price * i.qty)}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
-          <dl className="space-y-2 border-t border-line p-5 text-[0.95rem]">
-            <div className="flex justify-between">
-              <dt className="text-ink-soft">Продукти</dt>
-              <dd className="tabular-nums">{formatPrice(order.subtotal)}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-ink-soft">Доставка</dt>
-              <dd className="tabular-nums">{order.shipping === 0 ? "Безплатно" : formatPrice(order.shipping)}</dd>
-            </div>
-            {order.discount > 0 && (
-              <div className="flex justify-between text-forest">
-                <dt>Отстъпка с {order.pointsUsed} точки</dt>
-                <dd className="font-semibold tabular-nums">−{formatPrice(order.discount)}</dd>
+          <div className="border-t border-line px-5 py-4">
+            <dl className="space-y-1 text-[0.95rem]">
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-soft">Продукти</dt>
+                <dd className="tabular-nums">{formatPrice(order.subtotal)}</dd>
               </div>
-            )}
-            <div className="flex justify-between text-lg font-bold">
-              <dt>{order.payment === "card" ? "Общо (с карта)" : order.delivery === "store" ? "Общо (в магазина)" : "Общо (наложен платеж)"}</dt>
-              <dd className="tabular-nums">{formatPrice(order.total)}</dd>
-            </div>
-            {order.payment === "card" && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-sm">
-                <dt className="text-ink-soft">Плащане с карта</dt>
-                <dd className="flex items-center gap-2">
-                  {order.refundedAt ? (
-                    <span className="rounded-full bg-sand px-2.5 py-0.5 font-semibold">Върнато {formatDate(order.refundedAt)}</span>
-                  ) : order.paidAt ? (
-                    <span className="rounded-full bg-lime/60 px-2.5 py-0.5 font-semibold">Платено {formatDate(order.paidAt)}</span>
-                  ) : (
-                    <span className="rounded-full bg-tomato px-2.5 py-0.5 font-semibold text-white">Не е платено</span>
-                  )}
-                  {order.stripePaymentIntent && (
-                    <a href={stripePaymentUrl(order.stripePaymentIntent)} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
-                      в Stripe
-                    </a>
-                  )}
-                </dd>
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-soft">Доставка</dt>
+                <dd className="tabular-nums">{order.shipping === 0 ? "Безплатно" : formatPrice(order.shipping)}</dd>
               </div>
-            )}
-          </dl>
+              {order.discount > 0 && (
+                <div className="flex justify-between gap-3 text-forest">
+                  <dt>Отстъпка с {order.pointsUsed} точки</dt>
+                  <dd className="font-semibold tabular-nums">−{formatPrice(order.discount)}</dd>
+                </div>
+              )}
+              <div className="flex justify-between gap-3 text-lg font-bold">
+                <dt>{order.payment === "card" ? "Общо (с карта)" : order.delivery === "store" ? "Общо (в магазина)" : "Общо (наложен платеж)"}</dt>
+                <dd className="whitespace-nowrap tabular-nums">{formatPrice(order.total)}</dd>
+              </div>
+            </dl>
+            <div className="mt-3">
+              <PaymentLine order={order} />
+            </div>
+          </div>
           {isEditableOrder(order) && <OrderSplitForm orderId={order.id} lines={order.items.map((i) => ({ id: i.id, name: i.name, qty: i.qty, color: i.color }))} />}
         </Panel>
 
