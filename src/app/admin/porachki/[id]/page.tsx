@@ -186,11 +186,11 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
           <div className="min-w-0 flex-1">
             <p className="text-base font-semibold">Чака плащане с карта — не я изпращай още</p>
             <p className="mt-1">
-              Щом клиентът плати{order.delivery === "box" ? "" : ` или избере плащане ${order.delivery === "store" ? "в магазина" : "при доставка"}`}, поръчката минава при новите и идва известие. Довършва я от{" "}
+              Щом клиентът плати или избере плащане {order.delivery === "store" ? "в магазина" : "при доставка"}, поръчката минава при новите и идва известие. Довършва я от{" "}
               <Link href={`/porachka/${order.number}`} className="font-semibold underline underline-offset-2">
                 своята страница
               </Link>
-              .
+              , там може да смени и куриера. Ако ти се обади по телефона, можеш да го избереш вместо него от същото място.
             </p>
             <UnpaidStory order={order} />
           </div>

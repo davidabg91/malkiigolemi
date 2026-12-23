@@ -31,16 +31,19 @@ export async function checkoutExpired(session: Stripe.Checkout.Session) {
   await cancelUnpaid(order.id);
 }
 
+type Move = { to: Pick<Order, "delivery" | "courier" | "officeCode" | "officeName" | "city" | "address">; note: string };
+
 /**
- * Changes an unpaid card order to paying on delivery, at that delivery price. False when it cannot be done: it has
+ * Changes an unpaid card order to paying on delivery, at that delivery price; with `move` also to another courier or
+ * place. False when it cannot be done: it has
  * been paid or changed meanwhile, or Stripe did not confirm that its payment page is closed.
  */
-export async function switchToCash(order: Order, shipping: number): Promise<boolean> {
+export async function switchToCash(order: Order, shipping: number, move?: Move): Promise<boolean> {
   const sessionId = order.stripeSessionId;
   // First the order, then the page: otherwise Stripe's word about the closed page could come while it is still by card.
   const changed = await db
     .update(orders)
-    .set({ payment: "cod", shipping, total: order.subtotal + shipping - order.discount, stripeSessionId: null })
+    .set({ payment: "cod", shipping, total: Math.max(0, order.subtotal + shipping - order.discount), stripeSessionId: null, ...(move && { ...move.to, note: move.note }) })
     .where(and(eq(orders.id, order.id), awaitingPaymentSql(), sessionId ? eq(orders.stripeSessionId, sessionId) : isNull(orders.stripeSessionId)))
     .returning({ id: orders.id });
   if (!changed.length) return false;
@@ -52,9 +55,10 @@ export async function switchToCash(order: Order, shipping: number): Promise<bool
     // Stripe refuses to close a page that has run out already (fine) or that has just been paid.
     const session = await stripe().checkout.sessions.retrieve(sessionId).catch(() => null);
     if (session?.status === "expired") return true;
+    const { payment, total, delivery, courier, officeCode, officeName, city, address, note } = order;
     await db
       .update(orders)
-      .set({ payment: order.payment, shipping: order.shipping, total: order.total, stripeSessionId: sessionId })
+      .set({ payment, shipping: order.shipping, total, stripeSessionId: sessionId, ...(move && { delivery, courier, officeCode, officeName, city, address, note }) })
       .where(eq(orders.id, order.id));
     if (session) await recordPayment(session);
     return false;

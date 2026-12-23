@@ -10,6 +10,7 @@ import { OrderProgress } from "@/components/account/OrderProgress";
 import { OrderVisit } from "@/components/OrderVisit";
 import { PixelPurchase } from "@/components/PixelEvents";
 import { PushToggle } from "@/components/PushToggle";
+import { CashElsewhere } from "@/components/order/CashElsewhere";
 import { OrderHero } from "@/components/order/OrderHero";
 import { ShipmentCard } from "@/components/order/ShipmentCard";
 import { CourierLogo } from "@/components/couriers/CourierLogos";
@@ -80,8 +81,9 @@ async function Confirmation({ params, searchParams }: Props) {
   const justPaid = await syncPayment(order);
   const paid = Boolean(order.paidAt) || justPaid;
   const unpaid = awaitsCardPayment(order) && !justPaid;
-  // To a locker only paid parcels go.
-  const cashToo = unpaid && isAwaitingPayment(order) && order.delivery !== "box";
+  // To a locker only paid parcels go: from there cash on delivery comes together with another place.
+  const canChange = unpaid && isAwaitingPayment(order);
+  const cashToo = canChange && order.delivery !== "box";
   const delivery = DELIVERY_METHODS.find((d) => d.id === order.delivery);
   const pickup = order.delivery === "store";
   const fromGroup = order.source === "facebook";
@@ -197,8 +199,8 @@ async function Confirmation({ params, searchParams }: Props) {
                           ? "Не успяхме да сменим начина на плащане. Опитай отново след малко или ни се обади."
                           : cashToo
                             ? `Плати с карта или избери да платиш ${pickup ? "в магазина" : "при доставка"}, за да подготвим поръчката.`
-                            : order.delivery === "box"
-                              ? "Плати с карта, за да подготвим поръчката. До автомат се изпращат само платени поръчки."
+                            : canChange
+                              ? "Плати с карта или избери да платиш при доставка, за да подготвим поръчката."
                               : "Плати с карта, за да подготвим поръчката."}
                   </p>
                   <div className="mt-5 grid max-w-md gap-3">
@@ -214,6 +216,16 @@ async function Confirmation({ params, searchParams }: Props) {
                       </Suspense>
                     )}
                   </div>
+                  {canChange && (
+                    <div className="mt-3">
+                      <CashElsewhere
+                        number={order.number}
+                        fromBox={order.delivery === "box"}
+                        shippingNow={order.shipping}
+                        now={{ courier: isCourierId(order.courier) ? order.courier : null, city: pickup ? "" : order.city, address: order.delivery === "address" ? order.address : "" }}
+                      />
+                    </div>
+                  )}
                   {order.status === "new" && (
                     <p className="mt-5 flex items-start gap-2.5 rounded-2xl bg-[#fff1ea] px-4 py-3 text-sm text-[#5a1d08]">
                       <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />

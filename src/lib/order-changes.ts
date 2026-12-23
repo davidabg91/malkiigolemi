@@ -6,7 +6,8 @@ import { type Order, type OrderItem, orderItems, orders } from "@/db/schema";
 import { BoxNowError } from "./boxnow";
 import { cancelBoxNowParcel } from "./boxnow-shipments";
 import { savedOffice } from "./courier-offices";
-import { courierName, getCouriersForDelivery } from "./couriers";
+import { type CourierId, courierName, getCouriersForDelivery } from "./couriers";
+import { getActiveCouriersConfig } from "./couriers-server";
 import { quoteShipping } from "./delivery-quote";
 import { EcontError } from "./econt";
 import { normalizePhone } from "./flags";
@@ -68,13 +69,15 @@ export function fullPlaceOf(o: Pick<Order, "delivery" | "courier" | "officeName"
   return `${o.delivery === "box" ? `Автомат на ${courier}` : o.delivery === "office" ? `Офис на ${courier}` : `До адрес ${"сз".includes(courier[0].toLowerCase()) ? "със" : "с"} ${courier}`}: ${where}`;
 }
 
-/** Checks the choice against the real lists and says what the order would become. `lines`: all that travels in it. */
-async function plan(order: Order, lines: (WeighedLine & { productId: number | null })[], c: DeliveryChange) {
+type Lines = (WeighedLine & { productId: number | null })[];
+
+/** Checks the choice against the real lists: the place as an order keeps it, or what is wrong with it. */
+function placeFor(c: DeliveryChange, payment: "card" | "cod") {
   const fail = (error: string, field?: Failure["field"]): Failure => ({ ok: false, error, field });
   const pickup = c.delivery === "store";
   if (!pickup && !getCouriersForDelivery(c.delivery).some((x) => x.id === c.courier)) return fail("Избери куриер.", "courier");
   // The shop's own rule, as at the checkout.
-  if (c.delivery === "box" && order.payment !== "card") return fail("До автомат се изпращат само поръчки, платени с карта.", "courier");
+  if (c.delivery === "box" && payment !== "card") return fail("До автомат се изпращат само поръчки, платени с карта.", "courier");
   const office = savedOffice(c.delivery, c.courier, c.officeCode);
   if ((c.delivery === "office" || c.delivery === "box") && !office) return fail(c.delivery === "box" ? "Избери автомат от списъка." : "Избери офис от списъка.", "office");
   if (c.delivery === "address" && c.city.trim().length < 2) return fail("Въведи населено място.", "city");
@@ -88,12 +91,46 @@ async function plan(order: Order, lines: (WeighedLine & { productId: number | nu
     city: pickup ? STORE.city : (office?.city ?? c.city.trim()),
     address: pickup ? STORE.address : (office?.address ?? c.address.trim()),
   };
+  return { ok: true as const, to };
+}
+
+async function priceTo(to: Extract<ReturnType<typeof placeFor>, { ok: true }>["to"], payment: "card" | "cod", subtotal: number, lines: Lines) {
+  const free = await freeOffersOfProducts(lines.map((l) => l.productId));
+  return (await quoteShipping({ ...to, payment, subtotal, items: lines, free })).shipping;
+}
+
+/**
+ * An order whose payment by card was never finished, sent another way and paid on receiving it: what the customer
+ * chose on the order's page (a locker takes prepaid parcels only, so from there another place is needed).
+ */
+export async function cashDelivery(order: Order, c: DeliveryChange) {
+  const place = placeFor(c, "cod");
+  if (!place.ok) return place;
+  if (c.courier && c.delivery !== "store" && !(await getActiveCouriersConfig())[c.courier as CourierId]) return { ok: false as const, error: "Този куриер в момента не се предлага. Избери друг.", field: "courier" as const };
+  const lines = await db.query.orderItems.findMany({ where: eq(orderItems.orderId, order.id), with: { product: { columns: { name: true, description: true } } } });
+  const shipping = await priceTo(place.to, "cod", order.subtotal, lines);
+  const paying = c.delivery === "store" ? "в магазина" : "при получаване";
+  return {
+    ok: true as const,
+    to: place.to,
+    shipping,
+    total: Math.max(0, order.subtotal + shipping - order.discount),
+    note: addNote(order.note, `Сменено от страницата на поръчката на ${formatTimestamp(new Date())}: ${placeOf(order)}, с карта → ${placeOf(place.to)}, плащане ${paying}.`),
+  };
+}
+
+/** What the order would become with another delivery. `lines`: all that travels in it. */
+async function plan(order: Order, lines: Lines, c: DeliveryChange) {
+  const pickup = c.delivery === "store";
+  const payment = order.payment === "card" ? "card" : "cod";
+  const place = placeFor(c, payment);
+  if (!place.ok) return place;
+  const { to } = place;
   if (to.delivery === order.delivery && to.courier === order.courier && to.officeCode === order.officeCode && to.city === order.city && to.address === order.address) {
-    return fail("Това е сегашната доставка на поръчката.");
+    return { ok: false as const, error: "Това е сегашната доставка на поръчката." };
   }
 
-  const free = await freeOffersOfProducts(lines.map((l) => l.productId));
-  const { shipping: price } = await quoteShipping({ ...to, payment: order.payment === "card" ? "card" : "cod", subtotal: order.subtotal, items: lines, free });
+  const price = await priceTo(to, payment, order.subtotal, lines);
   const sums = (shipping: number, due = 0): DeliverySums => ({ shipping, due, total: Math.max(0, order.subtotal + shipping - order.discount) });
   if (order.payment === "card") {
     // What was paid by card stays paid, whatever the new delivery costs. Only a dearer one leaves something to

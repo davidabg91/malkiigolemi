@@ -147,8 +147,8 @@ export function CourierOfficePicker({
   };
 
   const handleSelectOffice = (o: CourierOffice) => {
+    // Its address stays out of the address field, which is the customer's own (the server reads the office's from the list).
     onOfficeChange(o);
-    onAddressChange(o.address);
     setOfficeDropdownOpen(false);
     setOfficeSearch("");
   };
