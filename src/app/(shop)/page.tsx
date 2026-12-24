@@ -1,6 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { BandHeading } from "@/components/home/BandHeading";
+import { BandHeading } from "@/components/BandHeading";
 import { Benefits } from "@/components/home/Benefits";
 import { Bento } from "@/components/home/Bento";
 import { BrandMarquee } from "@/components/home/BrandMarquee";

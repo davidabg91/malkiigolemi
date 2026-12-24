@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ProductAdminActions } from "@/components/admin/ProductAdminActions";
 import { ViewCount } from "@/components/admin/ProductViews";
+import { BandHeading } from "@/components/BandHeading";
 import { BackLink } from "@/components/product/BackLink";
 import { CardDelivery, FastTruck } from "@/components/product/CardDelivery";
 import { PixelViewContent } from "@/components/PixelEvents";
@@ -20,7 +21,7 @@ import { RecentlyViewed } from "@/components/product/Recent";
 import { ShareButton } from "@/components/ShareButton";
 import { Reviews } from "@/components/product/Reviews";
 import { ratingLabel, Stars } from "@/components/product/Stars";
-import { Breadcrumbs, SectionHeading } from "@/components/ui";
+import { Breadcrumbs } from "@/components/ui";
 import { getSession } from "@/lib/auth";
 import { deliveryState } from "@/lib/availability";
 import { FREE_DELIVERY_CARD, freeDeliveriesOf, freeDeliveryLine, freeDeliveryNames, freeDeliveryWhere, freeDeliveryWith } from "@/lib/free-delivery";
@@ -296,7 +297,7 @@ async function Content({ params }: Pick<Props, "params">) {
           {/* On a phone right after the price and the delivery, before the long texts; on a computer across the page, under them. */}
           {others.length > 0 && (
             <section aria-labelledby="related-heading" className="min-w-0 py-6 lg:order-last lg:col-span-2 lg:pb-0 lg:pt-20">
-              <SectionHeading id="related-heading" title="Може да ти хареса още" />
+              <BandHeading id="related-heading" lead="Може да ти" title="хареса още" />
               <Carousel label="Подобни продукти">
                 {others.map((p) => (
                   <ProductCard key={p.id} product={p} />

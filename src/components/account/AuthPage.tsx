@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { PageTitle } from "@/components/BandHeading";
 import { getSession, safeNext } from "@/lib/auth";
 import { enabledProviders, isProvider } from "@/lib/oauth";
 import { LoginForm, RegisterForm } from "./AuthForms";
@@ -40,8 +41,8 @@ export function AuthPage({
           <AuthPerksSide side="left" />
         </Suspense>
         <div className="mx-auto w-full max-w-md rounded-tile bg-paper p-7 shadow-soft sm:p-9">
-          <h1 className="font-display text-2xl font-semibold tracking-tight">{title}</h1>
-          <p className="mb-6 mt-2 text-ink-soft">{text}</p>
+          <PageTitle>{title}</PageTitle>
+          <p className="mb-6 mt-3 text-ink-soft">{text}</p>
           <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-sand" aria-hidden />}>
             <Form mode={mode} searchParams={searchParams} />
           </Suspense>

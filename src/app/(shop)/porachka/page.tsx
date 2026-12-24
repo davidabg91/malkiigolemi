@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { PageTitle } from "@/components/BandHeading";
 import { CheckoutForm, type CheckoutDefaults } from "@/components/checkout/CheckoutForm";
 import { HidePhoneBar } from "@/components/layout/PhoneBar";
 import { Breadcrumbs } from "@/components/ui";
@@ -58,7 +59,7 @@ export default function Page() {
     <div className="container-shop pt-6 sm:pt-8">
       <HidePhoneBar />
       <Breadcrumbs items={[{ label: "Количка", href: "/kolichka" }, { label: "Поръчка" }]} />
-      <h1 className="mb-8 mt-4 font-display text-3xl font-semibold tracking-tight sm:text-[2.6rem]">Завърши поръчката</h1>
+      <PageTitle className="mb-6 mt-5 sm:mb-8">Завърши поръчката</PageTitle>
       <Suspense fallback={<div className="h-96 animate-pulse rounded-tile bg-sand" aria-hidden />}>
         <Form />
       </Suspense>

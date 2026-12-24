@@ -1,5 +1,4 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { CATEGORY_ICONS } from "./category-icons";
 
 const base =
@@ -116,32 +115,6 @@ export function LogoArt({ className = "", festive = false, large = false }: { cl
       loading="eager"
       decoding="async"
     />
-  );
-}
-
-export function SectionHeading({
-  eyebrow,
-  title,
-  action,
-  id,
-}: {
-  id?: string;
-  eyebrow?: string;
-  title: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="mb-6 flex items-end justify-between gap-4 sm:mb-8">
-      <div>
-        {eyebrow && (
-          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-forest">{eyebrow}</p>
-        )}
-        <h2 id={id} className="font-display text-2xl font-semibold leading-tight tracking-tight sm:text-[2rem]">
-          {title}
-        </h2>
-      </div>
-      {action}
-    </div>
   );
 }
 

@@ -1,6 +1,7 @@
 import { Clock, Mail, MapPin, Phone, Store } from "lucide-react";
 import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
+import { PageTitle } from "@/components/BandHeading";
 import { GroupLink } from "@/components/group/GroupLink";
 import { ShareButton } from "@/components/ShareButton";
 import { Breadcrumbs, btn, FacebookIcon, ShopMark } from "@/components/ui";
@@ -14,7 +15,7 @@ export function InfoPage({ title, lead, children }: { title: string; lead?: stri
         <Breadcrumbs items={[{ label: title }]} />
         <ShareButton title={`${title} · ${site.name}`} className="-mt-2 shrink-0" />
       </div>
-      <h1 className="mt-4 font-display text-3xl font-semibold leading-tight tracking-tight sm:text-[2.6rem]">{title}</h1>
+      <PageTitle className="mt-5">{title}</PageTitle>
       {lead && <p className="mt-4 text-lg text-ink-soft">{lead}</p>}
       <div className="mt-8 space-y-5 leading-relaxed text-ink-soft [&_h2]:mt-10 [&_h2]:font-display [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-ink [&_li]:ml-5 [&_li]:list-disc [&_strong]:text-ink [&_ul]:space-y-2">
         {children}
@@ -144,8 +145,10 @@ export function NotFoundView() {
       <p className="flex items-center font-display text-[5.5rem] font-bold leading-none text-forest-deep sm:text-[8rem]">
         4<ShopMark className="mx-2 h-[0.78em] w-[0.78em] text-cyan-500" />4
       </p>
-      <h1 className="mt-6 font-display text-2xl font-semibold">Тази страница я няма на рафта</h1>
-      <p className="mt-2 max-w-md text-ink-soft">Може да е преместена или продуктът вече да не се предлага.</p>
+      <PageTitle center className="mt-6 w-full">
+        Тази страница я няма на рафта
+      </PageTitle>
+      <p className="mt-4 max-w-md text-ink-soft">Може да е преместена или продуктът вече да не се предлага.</p>
       <div className="mt-7 flex flex-wrap justify-center gap-3">
         <Link href="/" className={btn.primary}>
           Към началото

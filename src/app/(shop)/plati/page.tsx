@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageTitle } from "@/components/BandHeading";
 import { HidePhoneBar } from "@/components/layout/PhoneBar";
 import { StorePayForm } from "@/components/pay/StorePayForm";
 import { ShareButton } from "@/components/ShareButton";
@@ -12,8 +13,8 @@ export default function Page() {
   return (
     <div className="container-shop max-w-md pb-6 pt-8 sm:pt-12">
       <HidePhoneBar />
-      <h1 className="text-center font-display text-3xl font-semibold leading-tight tracking-tight">Плащане в магазина</h1>
-      <p className="mt-2 text-center text-ink-soft">{STORE.address}</p>
+      <PageTitle center>Плащане в магазина</PageTitle>
+      <p className="mt-4 text-center text-ink-soft">{STORE.address}</p>
       <div className="mt-6">
         {stripeConfigured() ? (
           <StorePayForm />

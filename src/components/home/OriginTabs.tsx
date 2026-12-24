@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Carousel } from "@/components/product/Carousel";
 import { ProductCard } from "@/components/product/ProductCard";
 import type { ProductCardData } from "@/lib/queries";
-import { BandHeading } from "./BandHeading";
+import { BandHeading } from "@/components/BandHeading";
 
 type Tab = { id: string; label: string; /** Address of the flag's picture. */ flag: string | null; blurb: string; products: ProductCardData[] };
 

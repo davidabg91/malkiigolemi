@@ -136,7 +136,7 @@ function AdminAccountButton({ alerts, reload, tab }: { alerts: AdminAlerts; relo
             style={{ transformOrigin: tab ? "bottom right" : "top right" }}
             // In the phone's bar it opens upwards and is as wide as the bar.
             className={`absolute z-50 rounded-3xl border border-line bg-paper p-2 text-left shadow-lift ${
-              tab ? "inset-x-0 bottom-[calc(100%+0.8rem)] max-h-[calc(100dvh-9rem)] overflow-y-auto overscroll-contain" : "right-0 top-full mt-3 w-80"
+              tab ? "phone-panel inset-x-0 bottom-[calc(100%+0.8rem)] max-h-[calc(100dvh-9rem)] overflow-y-auto overscroll-contain" : "right-0 top-full mt-3 w-80"
             }`}
           >
             {/* The bubble's tail, pointing at the icon. */}
