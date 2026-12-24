@@ -84,8 +84,8 @@ export async function recordBatch(visitor: string, raw: unknown) {
         hour,
         visitor,
         type: e.t,
-        // The statistics are anonymous: which order's page it was stays out of them.
-        path: e.p.replace(/^\/porachka\/.+/, "/porachka/…"),
+        // The statistics are anonymous: which order's page it was stays out of them, and so does whose letter.
+        path: e.p.replace(/^\/(porachka|otpisvane)\/.+/, "/$1/…"),
         kind: pageKind(e.p),
         label: e.l?.trim() || null,
         productId: e.t === "cart_add" ? (e.id ?? null) : null,
@@ -325,7 +325,7 @@ export async function getVisitStats(periodId: VisitPeriodId) {
       .slice(0, 12),
     clicks: clicks.map((c) => ({ label: c.label ?? "—", value: Number(c.n), visitors: Number(c.visitors) })),
     searches: searches.map((s) => ({ label: s.label ?? "", value: Number(s.n) })),
-    sources: sources.map((s) => ({ label: s.source ?? "", value: Number(s.n) })),
+    sources: sources.map((s) => ({ label: s.source === "pismo" ? "седмичното писмо" : (s.source ?? ""), value: Number(s.n) })),
     devices: devices.map((d) => ({ device: d.device ?? "desktop", visitors: Number(d.visitors) })),
     funnel,
   };

@@ -34,7 +34,7 @@ async function Steps({ order }: { order: Order }) {
               {(time || s.times > 1) && (
                 <p className="mt-0.5 text-xs opacity-75">{s.times > 1 ? `${s.times} пъти${time ? `, последно ${time}` : ""}` : time}</p>
               )}
-              {s.mail && <MailPreview orderId={order.id} to={order.email} subject={orderAwaitingSubject(order.number)} label={s.mail === "sent" ? "Виж имейла" : "Виж как ще изглежда"} />}
+              {s.mail && <MailPreview src={`/api/admin/order-mail/${order.id}`} to={order.email} subject={orderAwaitingSubject(order.number)} label={s.mail === "sent" ? "Виж имейла" : "Виж как ще изглежда"} />}
             </div>
           </li>
         );

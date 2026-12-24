@@ -174,6 +174,35 @@ export async function productThumbJpeg(src: string): Promise<Buffer | null> {
   }
 }
 
+/** The pictures in the weekly letter, twice the size they are shown at. */
+export const MAIL_PHOTO_SHAPES = { card: { width: 560, height: 560 }, hero: { width: 900, height: 900 } } as const;
+export type MailPhotoShape = keyof typeof MAIL_PHOTO_SHAPES;
+
+/**
+ * The product whole, whatever the shape of its photo: many have a price or a name written near the edge, which a crop
+ * would cut through. Around a photo its own blurred copy fills the frame, around a cut-out the background of the cards.
+ */
+export async function productMailJpeg(src: string, shape: MailPhotoShape): Promise<Buffer | null> {
+  const bytes = await productPhotoBytes(src);
+  if (!bytes) return null;
+  const { width, height } = MAIL_PHOTO_SHAPES[shape];
+  const background = "#efefed";
+  const cutOut = /\.(png|avif)$/i.test(src);
+  const edge = cutOut ? Math.round(height * 0.05) : 0;
+  try {
+    const whole = await sharp(bytes)
+      .rotate()
+      .resize({ width: width - 2 * edge, height: height - 2 * edge, fit: "inside" })
+      .toBuffer();
+    const behind = cutOut
+      ? sharp({ create: { width, height, channels: 3, background } })
+      : sharp(await sharp(bytes).rotate().resize({ width, height, fit: "cover" }).flatten({ background }).blur(28).toBuffer());
+    return await behind.composite([{ input: whole }]).jpeg({ quality: 80, mozjpeg: true }).toBuffer();
+  } catch {
+    return null;
+  }
+}
+
 /** Whether an address is one `saveImage` gives, rather than something typed in or sent by hand. */
 export const isStoredPhoto = (url: string) => LOCAL_URL.test(url) || BLOB_URL.test(url);
 

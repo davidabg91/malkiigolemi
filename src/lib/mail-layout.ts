@@ -11,9 +11,13 @@ import { COMPANY, site } from "./site";
 
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-const C = { page: "#f1e4dc", panel: "#faf4f0", line: "#eadfd7", ink: "#160f0d", soft: "#655851", dark: "#2e2320", light: "#f8ece4", gold: "#c0884f", link: "#8a5524" };
-const FONT = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const TABLE = `role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"`;
+export const MAIL_COLORS = { page: "#f1e4dc", panel: "#faf4f0", line: "#eadfd7", ink: "#160f0d", soft: "#655851", dark: "#2e2320", light: "#f8ece4", gold: "#c0884f", link: "#8a5524" };
+const C = MAIL_COLORS;
+export const MAIL_FONT = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const FONT = MAIL_FONT;
+export const MAIL_TABLE = `role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"`;
+
+const TABLE = MAIL_TABLE;
 
 /** The round white icons drawn by scripts/mail-icons.mjs. */
 export type MailIcon = "check" | "card" | "box" | "truck" | "store" | "home" | "cancel" | "undo" | "bell" | "clock" | "phone" | "note";
@@ -139,19 +143,33 @@ export const mailSmall = (html: string) => `<p style="margin:0 0 12px;${FONT};fo
 /** The trader, at the foot of every letter to a customer. */
 export const mailCompany = () => mailSmall(`${escapeHtml(COMPANY.name)}, ЕИК ${escapeHtml(COMPANY.eik)}<br>${escapeHtml(COMPANY.address)}`);
 
-/** The whole letter; `body` is ready HTML. */
-export function mailLayout(title: string, body: string, { stage = "placed", icon, under, lead, preheader, cta, footer = "" }: MailOptions = {}) {
+/**
+ * The page every letter stands on: the beige background, the logo, and under it `rows` (ready <tr>s of a table 580 wide).
+ * `css` is added to the few rules for phones, `above` stands over the logo, which leads to `home`.
+ */
+export function mailPage(title: string, rows: string, { preheader, css = "", above = "", home = site.url }: { preheader?: string; css?: string; above?: string; home?: string } = {}) {
   const url = escapeHtml(site.url);
-  const { from, ink } = STAGE_LOOK[stage];
   return `<!doctype html>
 <html lang="bg" xmlns="http://www.w3.org/1999/xhtml"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escapeHtml(title)}</title>
-<style>:root{color-scheme:light}@media (max-width:480px){.side{padding-left:18px!important;padding-right:18px!important}.page{padding-left:10px!important;padding-right:10px!important}.title{font-size:27px!important}.step{font-size:11.5px!important;letter-spacing:-.01em}}</style></head>
+<style>:root{color-scheme:light}@media (max-width:480px){.side{padding-left:18px!important;padding-right:18px!important}.page{padding-left:10px!important;padding-right:10px!important}.title{font-size:27px!important}.step{font-size:11.5px!important;letter-spacing:-.01em}${css}}</style></head>
 <body style="margin:0;padding:0;background:${C.page};-webkit-text-size-adjust:100%">
 ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;color:${C.page}">${escapeHtml(preheader)}${"&#847;&zwnj;&nbsp;".repeat(40)}</div>` : ""}
 <table ${TABLE} bgcolor="${C.page}" style="background:${C.page}"><tr><td align="center" class="page" style="padding:24px 16px 36px">
 <table role="presentation" width="580" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:580px">
-<tr><td align="center" style="padding:0 0 18px"><a href="${url}" style="text-decoration:none"><img src="${url}/mail-logo.png" width="220" height="62" alt="${escapeHtml(site.name)}" style="display:block;border:0;width:220px;height:62px;${FONT};font-size:18px;font-weight:700;color:${C.ink}"></a></td></tr>
-<tr><td align="center" bgcolor="${from}" class="side" style="background:${from};border-radius:28px 28px 0 0;padding:32px 44px ${icon ? 34 : 22}px">
+${above}<tr><td align="center" style="padding:0 0 18px"><a href="${escapeHtml(home)}" style="text-decoration:none"><img src="${url}/mail-logo.png" width="220" height="62" alt="${escapeHtml(site.name)}" style="display:block;border:0;width:220px;height:62px;${FONT};font-size:18px;font-weight:700;color:${C.ink}"></a></td></tr>
+${rows}
+</table>
+</td></tr></table>
+</body></html>`;
+}
+
+/** The whole letter; `body` is ready HTML. */
+export function mailLayout(title: string, body: string, { stage = "placed", icon, under, lead, preheader, cta, footer = "" }: MailOptions = {}) {
+  const url = escapeHtml(site.url);
+  const { from, ink } = STAGE_LOOK[stage];
+  return mailPage(
+    title,
+    `<tr><td align="center" bgcolor="${from}" class="side" style="background:${from};border-radius:28px 28px 0 0;padding:32px 44px ${icon ? 34 : 22}px">
 ${icon ? `<img src="${url}/mail/${icon}.png" width="64" height="64" alt="" style="display:block;border:0;width:64px;height:64px;margin:0 0 16px">` : ""}
 ${under ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px"><tr><td bgcolor="#ffffff" style="background:#ffffff;border-radius:999px;padding:6px 16px;${FONT};font-size:14px;line-height:1.4;font-weight:700;color:${ink}">${escapeHtml(under)}</td></tr></table>` : ""}
 <h1 class="title" style="margin:0;${FONT};font-size:32px;line-height:1.15;font-weight:800;letter-spacing:-.02em;color:${ink}">${escapeHtml(title)}</h1>
@@ -162,10 +180,9 @@ ${icon ? "" : `<tr><td bgcolor="${from}" style="background:${from};font-size:0;l
 <tr><td bgcolor="#ffffff" class="side" style="background:#ffffff;border-radius:0 0 28px 28px;padding:28px 34px 32px;${FONT};font-size:16px;line-height:1.6;color:${C.ink}">
 ${body}
 </td></tr>
-${footer ? `<tr><td align="center" class="side" style="padding:26px 30px 0">${footer}</td></tr>` : ""}
-</table>
-</td></tr></table>
-</body></html>`;
+${footer ? `<tr><td align="center" class="side" style="padding:26px 30px 0">${footer}</td></tr>` : ""}`,
+    { preheader },
+  );
 }
 
 /** How to reach the shop, above the small print of the letters to customers; not `friendly` speaks as "Вие". */

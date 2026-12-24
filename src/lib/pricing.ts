@@ -5,20 +5,21 @@ import { db } from "@/db";
 import { products, promotions } from "@/db/schema";
 import { FREE_DELIVERY_COURIERS, freeOffers, type FreeDelivery } from "./free-delivery";
 
-/**
- * The biggest live promotion percent for the product in the current row, or NULL.
- * "Live" is decided by SQLite's clock at query time, so promotions switch themselves on and off.
- */
-export const promoPercent = sql<number | null>`(
-  select max(pr.percent) from promotions pr
+/** The live promotions of the product in the current row. "Live" is decided by SQLite's clock at query time. */
+const livePromotions = sql`from promotions pr
   where pr.enabled = 1
     and pr.starts_at <= unixepoch() and pr.ends_at > unixepoch()
     and (
       exists (select 1 from promotion_products pp where pp.promotion_id = pr.id and pp.product_id = ${products.id})
       or pr.category_id = ${products.categoryId}
       or pr.category_id = (select c.parent_id from categories c where c.id = ${products.categoryId})
-    )
-)`;
+    )`;
+
+/** The biggest live promotion percent for the product in the current row, or NULL; promotions switch themselves on and off. */
+export const promoPercent = sql<number | null>`(select max(pr.percent) ${livePromotions})`;
+
+/** When that promotion ends, in seconds, or NULL. */
+export const promoEndsAt = sql<number | null>`(select pr.ends_at ${livePromotions} order by pr.percent desc, pr.ends_at desc limit 1)`;
 
 /** Price after a live promotion, in cents. */
 export const effectivePrice = sql<number>`(case when ${promoPercent} is null then ${products.price}

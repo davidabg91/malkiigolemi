@@ -1,10 +1,11 @@
 "use client";
 
 import { Mail, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
-/** A button that opens the e-mail to the customer over the page, as the customer sees it. The letter is only looked at: its links do nothing here. */
-export function MailPreview({ orderId, to, subject, label }: { orderId: number; to: string; subject: string; label: string }) {
+/** A button that opens an e-mail to customers over the page, as they see it; `src` gives its HTML. The letter is only looked at: its links do nothing here. */
+export function MailPreview({ src, to, subject, label }: { src: string; to: string; subject: string; label: string }) {
+  const heading = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   // The letter is downloaded when it is opened for the first time.
   const [opened, setOpened] = useState(false);
@@ -27,13 +28,13 @@ export function MailPreview({ orderId, to, subject, label }: { orderId: number; 
         onClick={(e) => {
           if (e.target === dialog.current) dialog.current?.close();
         }}
-        aria-labelledby={`mail-preview-${orderId}`}
+        aria-labelledby={heading}
         className="m-0 h-dvh max-h-none w-full max-w-none flex-col bg-paper p-0 text-ink open:flex backdrop:bg-ink/60 sm:m-auto sm:h-[90dvh] sm:max-w-2xl sm:rounded-3xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-6">
           <div className="min-w-0">
             <p className="break-words text-sm text-ink-soft">До {to}</p>
-            <h2 id={`mail-preview-${orderId}`} className="font-display text-lg font-semibold leading-snug">
+            <h2 id={heading} className="font-display text-lg font-semibold leading-snug">
               {subject}
             </h2>
           </div>
@@ -44,7 +45,7 @@ export function MailPreview({ orderId, to, subject, label }: { orderId: number; 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {opened && (
             <iframe
-              src={`/api/admin/order-mail/${orderId}`}
+              src={src}
               title={`Имейлът „${subject}“`}
               // No scripts and no links; the same origin only so that its height can be measured.
               sandbox="allow-same-origin"

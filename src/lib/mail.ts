@@ -64,6 +64,80 @@ export async function sendMail(to: string, subject: string, html: string, replyT
   }
 }
 
+/** A letter to one of many readers: with the text for programs that show no HTML, and headers of its own. */
+export type BulkMail = { to: string; subject: string; html: string; text: string; headers: Record<string, string> };
+/**
+ * sent: the mail server took it. refused: it will not take this address. later: it took nothing now (a limit, a login, no
+ * connection), so the same letter can be tried again. unsure: the line broke while the letter was on its way, so it may
+ * have been taken, and trying again could bring it twice.
+ */
+export type BulkResult = { state: "sent" | "refused" | "later" | "unsure"; detail?: string };
+
+/** What a failed send means; nodemailer sets `responseCode` only when the server itself answered. */
+export function readMailError(e: unknown): BulkResult {
+  const err = (e ?? {}) as { message?: string; response?: string; responseCode?: number; code?: string; command?: string; syscall?: string };
+  const detail = (err.response || err.message || String(e)).split("\n")[0].slice(0, 300);
+  if (err.command === "RCPT TO" && err.responseCode && err.responseCode >= 500) return { state: "refused", detail };
+  // The address itself cannot be written on an envelope.
+  if (err.command === "API" && err.code === "EENVELOPE") return { state: "refused", detail };
+  const neverLeft = err.responseCode || err.syscall === "connect" || ["EAUTH", "EDNS", "ETLS", "EENVELOPE", "EMESSAGE"].includes(err.code ?? "") || /^(Connection timeout|Greeting never received)/.test(err.message ?? "");
+  return { state: neverLeft ? "later" : "unsure", detail };
+}
+
+/**
+ * Opens the mail server for a portion of letters. `ready` logs in without sending, so that a wrong password or a server
+ * that does not answer is known before the first address is touched. Nothing here throws.
+ */
+export function openBulkMail(): { ready: () => Promise<BulkResult>; send: (mail: BulkMail) => Promise<BulkResult>; close: () => void } {
+  const from = mailSender();
+  const cfg = smtp();
+  const key = process.env.RESEND_API_KEY;
+  if (!cfg) {
+    return {
+      ready: async () => (from && key ? { state: "sent" } : { state: "later", detail: "Пощата на сайта не е настроена." }),
+      send: async ({ to, subject, html, text, headers }) => {
+        try {
+          const res = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ from, to, subject, html, text, headers, reply_to: site.email }),
+            signal: AbortSignal.timeout(20_000),
+          });
+          if (res.ok) return { state: "sent" };
+          const detail = `${res.status} ${(await res.text().catch(() => "")).slice(0, 200)}`;
+          return { state: res.status === 422 ? "refused" : "later", detail };
+        } catch (e) {
+          return { state: "unsure", detail: e instanceof Error ? e.message : String(e) };
+        }
+      },
+      close: () => {},
+    };
+  }
+  const post = nodemailer.createTransport({
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.port === 465,
+    auth: { user: cfg.user, pass: cfg.pass },
+    // Short, because a server that hangs would otherwise hold the whole portion.
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 30_000,
+  });
+  return {
+    ready: () =>
+      post.verify().then(
+        () => ({ state: "sent" as const }),
+        (e) => ({ state: "later" as const, detail: readMailError(e).detail }),
+      ),
+    send: (mail) =>
+      post.sendMail({ from, replyTo: site.email, ...mail }).then(
+        () => ({ state: "sent" as const }),
+        (e) => readMailError(e),
+      ),
+    close: () => post.close(),
+  };
+}
+
 /** The sender customers see, e.g. "Поръчки за малки и големи <porachki@malkiigolemi.com>". */
 export const mailSender = () => process.env.MAIL_FROM || process.env.SMTP_USER || "";
 

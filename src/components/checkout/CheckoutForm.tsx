@@ -272,6 +272,7 @@ export function CheckoutForm({ defaults, cardHere = false }: { defaults: Checkou
         city: finalCity,
         address: finalAddress,
         note: text("note"),
+        noLetter: fd.get("noLetter") === "on",
         saveAsDefault: defaults.signedIn && saveAsDefault,
         usePoints: Boolean(defaults.loyalty) && usePoints,
         payment: effectivePayment,
@@ -316,6 +317,11 @@ export function CheckoutForm({ defaults, cardHere = false }: { defaults: Checkou
             <Field label="Телефон" name="phone" type="tel" required autoComplete="tel" inputMode="tel" placeholder="0877 915 191" defaultValue={defaults.phone} error={errors.phone} />
             <Field label="Имейл" name="email" type="email" required autoComplete="email" defaultValue={defaults.email} error={errors.email} />
           </div>
+          {/* ЗЕС чл. 261, ал. 2: the chance to refuse the letter has to be right here, where the address is given. */}
+          <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm text-ink-soft">
+            <input type="checkbox" name="noLetter" className="mt-0.5 h-5 w-5 shrink-0 accent-[#2e2320]" />
+            <span>Не искам да получавам по имейл седмичното писмо с нови продукти и промоции</span>
+          </label>
         </fieldset>
 
         <fieldset className="min-w-0 rounded-tile bg-paper p-6 shadow-soft sm:p-8">

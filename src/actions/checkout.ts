@@ -13,6 +13,7 @@ import { currentPushDeviceId } from "@/lib/push";
 import { formatPrice, unitPriceFor } from "@/lib/format";
 import { sendOrderPlaced } from "@/lib/order-mail";
 import { orderNumber } from "@/lib/orders";
+import { letterBehind, optOut, personOf } from "@/lib/letters";
 import { getLoyaltySettings, pointsBalance, redeemable, syncOrderPoints } from "@/lib/loyalty";
 import { freeDeliveryColumns, pricedColumns } from "@/lib/pricing";
 import { freeOffers } from "@/lib/free-delivery";
@@ -49,6 +50,8 @@ const input = z.object({
   /** Signed-in customers can keep these delivery details as their default. */
   saveAsDefault: z.boolean().optional(),
   payment: z.enum(["cod", "card"]).default("cod"),
+  /** Ticked „Не искам седмичното писмо“ (lib/letters.ts). */
+  noLetter: z.boolean().optional(),
   /** Signed-in customers can pay part of the goods with loyalty points. */
   usePoints: z.boolean().optional(),
   /** The delivery price the customer was looking at, in cents: the order is not taken at another price unseen. */
@@ -203,6 +206,10 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
   const pushDeviceId = await currentPushDeviceId();
   // Only with the customer's consent to advertising cookies (see lib/meta-capi.ts).
   const adConsent = await adSignals();
+  // Whether the weekly letter brought this order, and whose address asked not to get it. Before the transaction, and
+  // never a reason to lose the order.
+  const letterId = await letterBehind(data.email).catch(() => null);
+  const noLetterFor = data.noLetter ? await personOf(data.email) : null;
   const number = orderNumber();
 
   let orderId = 0;
@@ -243,10 +250,12 @@ export async function placeOrder(raw: CheckoutInput): Promise<CheckoutResult> {
           pointsUsed,
           total: subtotal + shipping - discount,
           adConsent,
+          letterId,
         })
         .returning({ id: orders.id });
       orderId = order.id;
       await tx.insert(orderItems).values(lines.map((l, i) => ({ ...l, orderId: order.id, stockTaken: taken[i] })));
+      if (noLetterFor) await optOut(noLetterFor, "checkout", tx);
       // Writes the "used points" line in the customer's history.
       if (pointsUsed > 0) await syncOrderPoints(tx, order.id);
     });

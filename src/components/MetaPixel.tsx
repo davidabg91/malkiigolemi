@@ -7,6 +7,9 @@ import { btn } from "@/components/ui";
 import { META_PIXEL_ID } from "@/lib/consent";
 import { CONSENT_EVENT, CONSENT_OPEN_EVENT, loadPixel, pixelEvent, readConsent, saveConsent, useConsentAsking } from "@/lib/pixel";
 
+/** The page's address holds the reader's own key to the weekly letter, and the pixel tells Meta the address. */
+const isPrivate = (path: string) => path.startsWith("/otpisvane/");
+
 /**
  * The cookie banner and the Meta pixel behind it. Nothing of Meta's loads until the visitor presses
  * „Приемам“; „Отказвам“ is just as easy, and the footer's „Бисквитки“ opens the choice again.
@@ -22,7 +25,7 @@ export function MetaPixel() {
     const read = () => {
       const c = readConsent();
       setConsent(c);
-      if (c === "1") loadPixel();
+      if (c === "1" && !isPrivate(location.pathname)) loadPixel();
     };
     read();
     const open = () => setAsking(true);
@@ -36,7 +39,9 @@ export function MetaPixel() {
 
   // One page view per page, once the pixel is allowed.
   useEffect(() => {
-    if (consent === "1") pixelEvent("PageView");
+    if (consent !== "1" || isPrivate(pathname)) return;
+    loadPixel();
+    pixelEvent("PageView");
   }, [consent, pathname]);
 
   const shown = Boolean(META_PIXEL_ID) && consent !== undefined && (consent === null || asking);
