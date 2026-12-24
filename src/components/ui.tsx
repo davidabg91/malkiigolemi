@@ -94,11 +94,11 @@ export function Logo({ className = "", light = false, festive = false, header = 
   );
 }
 
-/** The height of public/logo-xmas.webp, which is 900 wide. */
-const LOGO_XMAS_H = 289;
+/** The height of the Christmas logo when it is 1036 wide, as the ordinary one is in `width` and `height` below. */
+const LOGO_XMAS_H = 325;
 
 /**
- * The official store logo. The files are small copies of logo.png and logo-xmas.webp (scripts/small-logos.mjs);
+ * The official store logo. The files are made from the originals in scripts/logo (scripts/small-logos.mjs);
  * `width` and `height` are the originals', which only give the browser the shape.
  */
 export function LogoArt({ className = "", festive = false, large = false }: { className?: string; festive?: boolean; large?: boolean }) {
@@ -107,10 +107,10 @@ export function LogoArt({ className = "", festive = false, large = false }: { cl
     <img
       src={festive ? "/logo-xmas-640.webp" : "/logo-640.webp"}
       // Across three quarters of a phone's screen the small copy is not sharp enough on the finest screens.
-      srcSet={large ? (festive ? "/logo-xmas-640.webp 640w, /logo-xmas.webp 900w" : "/logo-640.webp 640w, /logo.webp 1036w") : undefined}
+      srcSet={large ? (festive ? "/logo-xmas-640.webp 640w, /logo-xmas.webp 1080w" : "/logo-640.webp 640w, /logo.webp 1080w") : undefined}
       sizes={large ? "(width < 48rem) min(75vw, 20rem), 15rem" : undefined}
       alt="Поръчки за малки и големи"
-      width={festive ? 900 : 1036}
+      width={1036}
       height={festive ? LOGO_XMAS_H : 291}
       className={`select-none object-contain ${className}`}
       loading="eager"
