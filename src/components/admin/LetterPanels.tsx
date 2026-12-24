@@ -296,8 +296,8 @@ export function LetterRules({ audience, perDay, all, kept }: { audience: LetterA
   const [who, setWho] = useState(audience);
   const [error, setError] = useState<string>();
   const options = [
+    { id: "kept", label: `Без отказаните и неплатените (${kept})`, hint: "По-сигурно: само хора, които имат поръчка, която не е отказана и не чака плащане." },
     { id: "all", label: `Всички, които са поръчвали (${all})`, hint: "И неплатените, и отказаните поръчки. По-рисково: законът пуска реклама без изрично съгласие само до хора, които наистина са купили." },
-    { id: "kept", label: `Без отказаните и неплатените (${kept})`, hint: "По-сигурно: само хора с приета поръчка." },
   ] as const;
   return (
     <form

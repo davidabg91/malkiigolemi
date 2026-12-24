@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, max, ne, not, notInArray, or, sql } from "drizzle-orm";
+import { cacheLife, cacheTag } from "next/cache";
 import { createHmac, randomBytes } from "node:crypto";
 import { db } from "@/db";
 import { letterOptouts, letters, letterSends, orders, settings, type Letter } from "@/db/schema";
@@ -46,6 +47,17 @@ export async function getLetterSettings(from: Pick<typeof db, "select"> = db): P
   } catch {
     return parseLetterSettings(null);
   }
+}
+
+/** Saving whom the letter goes to drops this, so the privacy page says the same at once. */
+export const LETTER_TAG = "letter";
+
+/** Whom it goes to, for the privacy page. */
+export async function letterAudience(): Promise<LetterAudience> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(LETTER_TAG);
+  return (await getLetterSettings()).audience;
 }
 
 /** Changes only the given settings, so that two screens saved at once do not undo each other. */
