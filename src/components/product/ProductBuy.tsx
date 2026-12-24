@@ -3,12 +3,12 @@
 import { Check, Minus, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { SmilingBag, TabBadge } from "@/components/layout/PhoneBar";
 import { discountPercent, formatPrice } from "@/lib/format";
 import { isSoldOut, leftOf } from "@/lib/on-hand";
 import { choiceTitle, choiceWord, colorChoices, ownColorPrice, priceRange } from "@/lib/product-colors";
-import { useConsentAsking } from "@/lib/pixel";
 import type { ProductCardData } from "@/lib/queries";
-import { useCart } from "@/lib/store";
+import { cartTotals, useCart, useHydrated } from "@/lib/store";
 import { WishlistButton } from "./AddToCart";
 import { ChoiceMark } from "./ColorTag";
 
@@ -19,8 +19,9 @@ import { ChoiceMark } from "./ColorTag";
  *
  * What ran out (lib/on-hand.ts) cannot be added: a colour is crossed out, the whole product has a grey button.
  *
- * On a phone the heart and the button also stand along the bottom of the screen whenever the ones in the page are out
- * of sight. `delivery` is the box saying when the product arrives, which stands by the price as on the cards.
+ * On a phone the heart and the button are not in the page but in the capsule along the bottom of the screen, with the
+ * cart beside them: there it takes the place of the bar with the favourites, the cart and the profile (PhoneBar.tsx).
+ * `delivery` is the box saying when the product arrives, which stands by the price as on the cards.
  */
 export function ProductBuy({ product, delivery }: { product: ProductCardData; delivery: ReactNode }) {
   const colors = colorChoices(product);
@@ -31,13 +32,11 @@ export function ProductBuy({ product, delivery }: { product: ProductCardData; de
   const [qty, setQty] = useState(1);
   const [done, setDone] = useState(false);
   const [missing, setMissing] = useState(false);
-  const [inSight, setInSight] = useState(true);
-  // The cookie banner can lie over the buttons in the page, so the bar under it stays until it is answered.
-  const asking = useConsentAsking((s) => s.asking);
-  const away = inSight && !asking;
   const add = useCart((s) => s.add);
   const openCart = useCart((s) => s.setOpen);
-  const row = useRef<HTMLDivElement>(null);
+  const hydrated = useHydrated();
+  const items = useCart((s) => s.items);
+  const { count } = cartTotals(hydrated ? items : []);
   const choice = useRef<HTMLFieldSetElement>(null);
 
   const own = ownColorPrice(product, color);
@@ -58,21 +57,10 @@ export function ProductBuy({ product, delivery }: { product: ProductCardData; de
   const amount = left === null ? qty : Math.max(1, Math.min(qty, left));
 
   useEffect(() => {
-    if (!row.current) return;
-    const watch = new IntersectionObserver(
-      (seen) => {
-        const on = seen[seen.length - 1].isIntersecting;
-        setInSight(on);
-        document.documentElement.dataset.buyBar = on ? "away" : "";
-      },
-      { threshold: 0.9 },
-    );
-    watch.observe(row.current);
-    // Tells the rest of the page that the bar is there: the header scrolls away, and the chat button, the messages and
-    // the footer keep clear of it (globals.css). Set from here, because a page that was left stays in the document.
+    // Tells the rest of the page that the capsule is there: the header scrolls away, and the chat button, the messages
+    // and the footer keep clear of it (globals.css). Set from here, because a page that was left stays in the document.
     document.documentElement.dataset.buyBar = "";
     return () => {
-      watch.disconnect();
       delete document.documentElement.dataset.buyBar;
     };
   }, []);
@@ -207,13 +195,18 @@ export function ProductBuy({ product, delivery }: { product: ProductCardData; de
         )}
       </div>
 
-      <div ref={row} className="buy-row mt-4">
-        {buttons}
+      <div className="mt-4 max-lg:hidden">
+        <div className="buy-row">{buttons}</div>
       </div>
 
-      {/* Out of the way (and out of reach of the keyboard) while the same buttons are seen in the page. */}
-      <div className="buy-bar lg:hidden" data-away={away || undefined} inert={away}>
-        <div className="buy-row">{buttons}</div>
+      <div className="phone-capsule buy-bar lg:hidden">
+        <div className="buy-row">
+          {buttons}
+          <button type="button" onClick={() => openCart(true)} className="buy-cart" aria-label={`Кошница, ${count} продукта`}>
+            <SmilingBag />
+            <TabBadge n={count} />
+          </button>
+        </div>
       </div>
     </>
   );

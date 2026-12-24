@@ -6,29 +6,13 @@ import Link from "next/link";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { adminAlertsAction } from "@/actions/admin-alerts";
 import type { AdminAlerts } from "@/lib/admin-alerts";
+import { TabBadge } from "./PhoneBar";
 
 const iconBtn = "relative grid h-[2.4rem] w-[2.4rem] shrink-0 place-items-center md:h-12 md:w-12 rounded-full text-ink transition raised hover:brightness-[0.97] active:scale-95";
 
-/**
- * The header's profile icon. For an admin it also carries what is waiting in the admin panel: the icon
- * turns red with a count, and a click opens a small bubble listing new orders, shop payments, withdrawals and Facebook claims.
- */
-export function AccountButton({ alerts: initial }: { alerts: AdminAlerts | null }) {
-  if (!initial) {
-    return (
-      <Link href="/profil" className={iconBtn} aria-label="Моят профил">
-        <User className="h-[22px] w-[22px]" strokeWidth={2} />
-      </Link>
-    );
-  }
-  return <AdminAccountButton initial={initial} />;
-}
-
-function AdminAccountButton({ initial }: { initial: AdminAlerts }) {
+/** What waits in the admin panel, kept up to date for the profile button in the header and the one in the phone's bar. */
+export function useAdminAlerts(initial: AdminAlerts | null) {
   const [alerts, setAlerts] = useState(initial);
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
-  const rootRef = useRef<HTMLDivElement>(null);
 
   // A new value from the server (after a refresh) wins over the last one fetched here.
   const [synced, setSynced] = useState(initial);
@@ -44,7 +28,9 @@ function AdminAccountButton({ initial }: { initial: AdminAlerts }) {
   const reload = useEffectEvent(load);
 
   // The header stays mounted between pages, so the counts are refreshed when the tab comes back and every two minutes.
+  const isAdmin = initial !== null;
   useEffect(() => {
+    if (!isAdmin) return;
     const onVisible = () => document.visibilityState === "visible" && reload();
     document.addEventListener("visibilitychange", onVisible);
     const timer = window.setInterval(() => document.visibilityState === "visible" && reload(), 120_000);
@@ -52,7 +38,35 @@ function AdminAccountButton({ initial }: { initial: AdminAlerts }) {
       document.removeEventListener("visibilitychange", onVisible);
       window.clearInterval(timer);
     };
-  }, []);
+  }, [isAdmin]);
+
+  return { alerts, reload: load };
+}
+
+/**
+ * The profile button, in the header or (`tab`) in the phone's bar. For an admin it also carries what is waiting in the
+ * admin panel: a red count, and a click opens a small bubble listing new orders, shop payments, withdrawals and Facebook claims.
+ */
+export function AccountButton({ alerts, reload, tab = false }: { alerts: AdminAlerts | null; reload: () => void; tab?: boolean }) {
+  if (alerts) return <AdminAccountButton alerts={alerts} reload={reload} tab={tab} />;
+  return tab ? (
+    <Link href="/profil" className="phone-tab" aria-label="Моят профил">
+      <span className="phone-tab-icon">
+        <UserRound strokeWidth={2.1} aria-hidden />
+      </span>
+      Профил
+    </Link>
+  ) : (
+    <Link href="/profil" className={iconBtn} aria-label="Моят профил">
+      <User className="h-[22px] w-[22px]" strokeWidth={2} />
+    </Link>
+  );
+}
+
+function AdminAccountButton({ alerts, reload, tab }: { alerts: AdminAlerts; reload: () => void; tab: boolean }) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const onKey = useEffectEvent((e: KeyboardEvent) => e.key === "Escape" && setOpen(false));
   const onDown = useEffectEvent((e: PointerEvent) => {
@@ -78,20 +92,30 @@ function AdminAccountButton({ initial }: { initial: AdminAlerts }) {
   ];
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className={tab ? "contents" : "relative"}>
       <button
         type="button"
         onClick={() => {
           setOpen((v) => !v);
-          if (!open) load();
+          if (!open) reload();
         }}
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={hot ? `Профил и админ известия: ${alerts.total}` : "Профил и админ панел"}
-        className={iconBtn}
+        className={tab ? "phone-tab" : iconBtn}
       >
-        <UserRound className="h-[22px] w-[22px]" strokeWidth={2} />
-        {hot && (
+        {tab ? (
+          <>
+            <span className="phone-tab-icon">
+              <UserRound strokeWidth={2.1} aria-hidden />
+              <TabBadge n={alerts.total} />
+            </span>
+            Профил
+          </>
+        ) : (
+          <UserRound className="h-[22px] w-[22px]" strokeWidth={2} />
+        )}
+        {hot && !tab && (
           <span className="pointer-events-none absolute -right-1 -top-1 grid place-items-center">
             <span className="absolute h-5 w-5 rounded-full bg-tomato/60 motion-safe:animate-ping" aria-hidden />
             <span className="relative grid h-5 min-w-5 place-items-center rounded-full bg-tomato px-1 text-[0.68rem] font-bold leading-none text-white shadow-sm tabular-nums">
@@ -105,16 +129,18 @@ function AdminAccountButton({ initial }: { initial: AdminAlerts }) {
         {open && (
           <motion.div
             id={panelId}
-            initial={{ opacity: 0, y: -6, scale: 0.97 }}
+            initial={{ opacity: 0, y: tab ? 6 : -6, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            exit={{ opacity: 0, y: tab ? 4 : -4, scale: 0.98 }}
             transition={{ duration: 0.16, ease: "easeOut" }}
-            style={{ transformOrigin: "top right" }}
-            // On phones the icon sits mid-header, so the bubble spans the screen instead of hanging off its left edge.
-            className="fixed inset-x-4 top-[4.9rem] z-50 rounded-3xl border border-line bg-paper p-2 shadow-lift sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-3 sm:w-80"
+            style={{ transformOrigin: tab ? "bottom right" : "top right" }}
+            // In the phone's bar it opens upwards and is as wide as the bar.
+            className={`absolute z-50 rounded-3xl border border-line bg-paper p-2 text-left shadow-lift ${
+              tab ? "inset-x-0 bottom-[calc(100%+0.8rem)] max-h-[calc(100dvh-9rem)] overflow-y-auto overscroll-contain" : "right-0 top-full mt-3 w-80"
+            }`}
           >
             {/* The bubble's tail, pointing at the icon. */}
-            <span className="absolute -top-[7px] right-4 hidden h-3.5 w-3.5 rotate-45 sm:block rounded-tl-[4px] border-l border-t border-line bg-paper" aria-hidden />
+            {!tab && <span className="absolute -top-[7px] right-4 h-3.5 w-3.5 rotate-45 rounded-tl-[4px] border-l border-t border-line bg-paper" aria-hidden />}
 
             <div className="flex items-center justify-between gap-3 px-3 pb-2 pt-2.5">
               <p className="font-display text-[0.95rem] font-semibold">Известия</p>

@@ -14,10 +14,11 @@ import { formatPrice } from "@/lib/format";
 import { setIsAdmin } from "@/lib/admin-flag";
 import { GROUP, site } from "@/lib/site";
 import { cartTotals, useCart, useHydrated, useWishlist } from "@/lib/store";
-import { AccountButton } from "./AccountButton";
+import { AccountButton, useAdminAlerts } from "./AccountButton";
 import { AdminViewsLoader } from "@/components/admin/ProductViews";
 import { ShareButton } from "@/components/ShareButton";
 import { CategoryMenu } from "./CategoryMenu";
+import { PhoneBar } from "./PhoneBar";
 import { QuickLinks } from "./QuickLinks";
 import { SearchBox } from "./SearchBox";
 
@@ -79,6 +80,7 @@ export function HeaderClient({ tree, emptyLinks, isAdmin, adminAlerts = null, ha
   const openCart = useCart((s) => s.setOpen);
   const wishCount = useWishlist((s) => s.items.length);
   const { count, subtotal } = cartTotals(hydrated ? items : []);
+  const { alerts, reload } = useAdminAlerts(adminAlerts);
 
   useLockScroll(drawer);
 
@@ -261,14 +263,16 @@ export function HeaderClient({ tree, emptyLinks, isAdmin, adminAlerts = null, ha
   const iconBtn = "relative grid h-[2.4rem] w-[2.4rem] shrink-0 place-items-center md:h-12 md:w-12 rounded-full text-ink transition raised hover:brightness-[0.97] active:scale-95";
 
   return (
-    <header className="sticky top-0 z-40 site-header" ref={megaRef}>
+    <>
+    <header className="sticky top-0 z-40 site-header" ref={megaRef} style={{ "--logo-shape": hat ? 0.3212 : 0.281 } as React.CSSProperties}>
       <div className="container-shop">
-        <div className="site-header-row flex h-[4.25rem] items-center gap-1 max-sm:-mx-1 sm:gap-4 md:h-[5.5rem]">
-          <button type="button" className={`${plainBtn} -ml-2 max-sm:w-10 lg:hidden`} onClick={() => setDrawer(true)} aria-label="Отвори менюто">
-            <Menu className="h-7 w-7" strokeWidth={2.4} />
+        {/* On a phone only the menu button and the large logo in the middle; what is the visitor's own is in PhoneBar. */}
+        <div className="site-header-row relative flex items-center max-md:justify-center md:h-[5.5rem] md:gap-4">
+          <button type="button" className={`${plainBtn} max-md:absolute max-md:-left-2 md:-ml-2 lg:hidden`} onClick={() => setDrawer(true)} aria-label="Отвори менюто">
+            <Menu className="h-8 w-8 md:h-7 md:w-7" strokeWidth={2.4} />
           </button>
 
-          <span className="group/logo min-w-0 max-md:flex-1">
+          <span className="site-header-logo group/logo min-w-0">
             <Logo header festive={hat} />
           </span>
 
@@ -324,8 +328,8 @@ export function HeaderClient({ tree, emptyLinks, isAdmin, adminAlerts = null, ha
             {site.phone}
           </a>
 
-          <div className="ml-auto flex items-center gap-2 md:ml-0">
-            <AccountButton alerts={adminAlerts} />
+          <div className="flex items-center gap-2 max-md:hidden">
+            <AccountButton alerts={alerts} reload={reload} />
             <Link href="/lyubimi" className={iconBtn} aria-label={`Любими продукти (${hydrated ? wishCount : 0})`}>
               <Heart className="h-[22px] w-[22px]" strokeWidth={2} />
               <CountBadge n={hydrated ? wishCount : 0} />
@@ -660,5 +664,7 @@ export function HeaderClient({ tree, emptyLinks, isAdmin, adminAlerts = null, ha
           document.body,
         )}
     </header>
+    <PhoneBar wishes={hydrated ? wishCount : 0} count={count} onCart={() => openCart(true)} alerts={alerts} reload={reload} />
+    </>
   );
 }

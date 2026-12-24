@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { btn } from "@/components/ui";
 import { META_PIXEL_ID } from "@/lib/consent";
-import { CONSENT_EVENT, CONSENT_OPEN_EVENT, loadPixel, pixelEvent, readConsent, saveConsent, useConsentAsking } from "@/lib/pixel";
+import { CONSENT_EVENT, CONSENT_OPEN_EVENT, loadPixel, pixelEvent, readConsent, saveConsent } from "@/lib/pixel";
 
 /** The page's address holds the reader's own key to the weekly letter, and the pixel tells Meta the address. */
 const isPrivate = (path: string) => path.startsWith("/otpisvane/");
@@ -45,7 +45,6 @@ export function MetaPixel() {
   }, [consent, pathname]);
 
   const shown = Boolean(META_PIXEL_ID) && consent !== undefined && (consent === null || asking);
-  useEffect(() => useConsentAsking.setState({ asking: shown }), [shown]);
 
   if (!shown) return null;
 
