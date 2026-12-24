@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Flame, Pause, Play } from "lucide-react";
+import { ArrowRight, Pause, Play } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CardAddButton } from "@/components/product/AddToCart";
@@ -10,6 +10,7 @@ import { ProductCard, ProductStamp } from "@/components/product/ProductCard";
 import { btn } from "@/components/ui";
 import { discountPercent, formatPrice } from "@/lib/format";
 import type { ProductCardData } from "@/lib/queries";
+import { BandHeading } from "./BandHeading";
 
 /** From this many promotions on, the row moves by itself; with fewer, every product is shown once and stands still. */
 const MOVING_FROM = 6;
@@ -262,46 +263,37 @@ export function PromoRibbon({ products }: { products: ProductCardData[] }) {
   return (
     <section aria-labelledby="promo-heading" className="relative -mx-4 overflow-hidden sm:-mx-6 xl:-mx-8">
       {/* Section Header */}
-      <div className="container-shop mb-4 flex items-end justify-between gap-4">
-        <div>
-          <div className="mb-2 flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-tomato/10 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-tomato">
-              <Flame className="h-3.5 w-3.5 fill-current" />
-              Само тази седмица
-            </span>
-            {moving && (
-              <span className="hidden items-center gap-1.5 text-xs text-ink-soft sm:inline-flex">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Промо лента
-              </span>
-            )}
-          </div>
-          <h2 id="promo-heading" className="font-display text-2xl font-semibold leading-tight tracking-tight sm:text-[2rem]">
-            Промоции на седмицата
-          </h2>
-        </div>
+      <div className="container-shop">
+        <BandHeading
+          id="promo-heading"
+          eyebrow="Само тази седмица"
+          title="Промоции"
+          action={
+            <div className="flex items-center gap-3">
+              {moving && (
+                <button
+                  type="button"
+                  onClick={() => setIsPaused((v) => !v)}
+                  className="hidden items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink-soft transition hover:bg-sand hover:text-ink md:inline-flex"
+                  aria-label={isPaused ? "Пусни лентата" : "Спри лентата"}
+                >
+                  {isPaused ? <Play className="h-3.5 w-3.5 fill-current" /> : <Pause className="h-3.5 w-3.5 fill-current" />}
+                  <span>{isPaused ? "Пусни" : "Пауза"}</span>
+                </button>
+              )}
 
-        <div className="flex items-center gap-3">
-          {moving && (
-            <button
-              type="button"
-              onClick={() => setIsPaused((v) => !v)}
-              className="hidden items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink-soft transition hover:bg-sand hover:text-ink md:inline-flex"
-              aria-label={isPaused ? "Пусни лентата" : "Спри лентата"}
-            >
-              {isPaused ? <Play className="h-3.5 w-3.5 fill-current" /> : <Pause className="h-3.5 w-3.5 fill-current" />}
-              <span>{isPaused ? "Пусни" : "Пауза"}</span>
-            </button>
-          )}
-
-          <Link
-            href="/promo"
-            className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-forest hover:underline sm:text-base"
-          >
-            <span>Всички промоции</span>
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
+              <Link
+                href="/promo"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-forest hover:underline sm:text-base"
+              >
+                <span>
+                  Всички<span className="max-sm:sr-only"> промоции</span>
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          }
+        />
       </div>
 
       {products.length === 1 ? (

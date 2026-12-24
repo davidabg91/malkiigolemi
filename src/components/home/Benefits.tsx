@@ -1,6 +1,6 @@
 import { BadgePercent, Headset, PackageCheck, ShieldCheck, Truck } from "lucide-react";
 import { SnowCap } from "@/components/season/SnowCap";
-import { SectionHeading } from "@/components/ui";
+import { BandHeading } from "./BandHeading";
 
 const BENEFITS = [
   { icon: Truck, title: "Доставка за 24 часа", text: "Изпращаме в деня на поръчката до офис, адрес или автомат." },
@@ -17,7 +17,7 @@ const BENEFITS = [
 export function Benefits() {
   return (
     <section aria-labelledby="why-heading">
-      <SectionHeading id="why-heading" eyebrow="Поръчки за малки и големи" title="Пазаруване без изненади" />
+      <BandHeading id="why-heading" lead="Пазаруване" title="без изненади" />
       <ul className="snowy-rows grid grid-cols-2 gap-2.5 max-sm:-mx-1 sm:gap-4 lg:grid-cols-5">
         {BENEFITS.map(({ icon: Icon, title, text }, i) => (
           <li key={title} className="snowy grid first:col-span-2 lg:first:col-span-1">
