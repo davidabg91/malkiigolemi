@@ -201,8 +201,9 @@
  */
 @media (width < 48rem) {
   .cat-row {
-    gap: calc(0.5rem - var(--p, 0) * 0.1rem);
-    padding-bottom: calc(0.9rem - var(--p, 0) * 0.3rem);
+    gap: calc(0.72rem - var(--p, 0) * 0.12rem);
+    padding-inline: 1.1rem;
+    padding-bottom: calc(0.95rem - var(--p, 0) * 0.25rem);
   }
   /*
    * The logo, large in the middle at the top of the page, gives its room back in the same way. What the header loses
@@ -224,44 +225,61 @@
   }
   .cat-chip {
     --h: calc(2.75rem - var(--p, 0) * 0.3rem);
+    --lean: -13deg;
+    position: relative;
+    isolation: isolate;
     height: var(--h);
-    padding-inline: calc(0.95rem - var(--p, 0) * 0.1rem);
-    gap: 0.5rem;
-    border-radius: 999px;
+    padding-inline: calc(1.05rem - var(--p, 0) * 0.1rem);
+    gap: 0.65rem;
+    border: 0;
+    /* Only for the snow, which is drawn after the corners; the leaning shape is behind. */
+    border-radius: 0.8rem;
+    background: none;
+    box-shadow: none;
+    color: #4b2519;
     font-size: calc(0.9rem - var(--p, 0) * 0.05rem);
-    font-weight: 600;
     letter-spacing: -0.012em;
+    /* White glass with an orange edge below, as the capsule at the bottom of the screen. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      transform: skewX(var(--lean));
+      border-radius: 0.8rem;
+      background: linear-gradient(180deg, #fffdfc 0%, #f9f0eb 100%);
+      box-shadow: 0 0 0 1px #ffffff, 0 0.2rem 0 0.5px #fb850d, 0 0.45rem 0.7rem -0.2rem rgb(120 80 60 / 0.36);
+    }
     &:has(.cat-chip-mark) {
-      padding-left: 0.34rem;
+      padding-left: 0;
+    }
+    /* The top edge of a leaning shape is a little to the right. */
+    .snow-cap {
+      transform: translateX(calc(var(--h) * 0.115));
     }
   }
 }
-/* A round stamp with a sign or a very short word in it, as on a price tag. */
+/* The coloured start of such a button with a sign or a very short word in it, red and orange by turns. */
 .cat-chip-mark {
-  --mark: calc(var(--h) - 0.8rem);
   display: grid;
-  height: var(--mark);
-  min-width: var(--mark);
+  height: 100%;
+  min-width: 2.7rem;
   flex-shrink: 0;
   place-items: center;
-  border-radius: 999px;
-  padding-inline: 0.36rem;
-  background: linear-gradient(180deg, #463833 0%, #211816 100%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
+  transform: skewX(var(--lean));
+  border-radius: 0.8rem 0.25rem 0.25rem 0.8rem;
+  padding: 0.12rem 0.55rem 0;
+  background: linear-gradient(150deg, #f5382d 0%, #c9150f 100%);
   color: #ffffff;
-  font-size: 0.8rem;
-  font-weight: 800;
+  font-size: 1.02rem;
+  font-weight: 900;
   line-height: 1;
   letter-spacing: -0.045em;
-  &[data-tone="red"] {
-    background: linear-gradient(180deg, #ee2a22 0%, #c21612 100%);
-  }
-  &[data-tone="orange"] {
-    background: linear-gradient(180deg, #ff9a26 0%, #e86f00 100%);
+  .cat-chip:nth-child(even) > & {
+    background: linear-gradient(150deg, #ff9f26 0%, #ea6d00 100%);
   }
   &[data-short] {
-    padding-inline: 0;
-    font-size: 1.02rem;
+    font-size: 1.35rem;
   }
   @media (width >= 48rem) {
     display: none;

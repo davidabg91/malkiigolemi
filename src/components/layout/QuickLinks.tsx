@@ -7,8 +7,9 @@ import { SnowCap } from "@/components/season/SnowCap";
 import { AtOnce, FreeTruck, Hot, SaleTag, Storefront, UpToFive } from "@/components/shop-icons";
 
 /**
- * A button in the header row. On a phone it is a low capsule with a small coloured sign made of letters („%“, „24ч“)
- * before its name, no drawn icon; the sizes are in globals.css (`.cat-chip`) and follow the scroll position (`--p`).
+ * A button in the header row. On a phone it leans like the shop's headings: white, with a red or orange field at its
+ * start that holds a sign made of letters („%“, „24ч“), no drawn icon and nothing black; the shape and the sizes are
+ * in globals.css (`.cat-chip`) and follow the scroll position (`--p`).
  * On a tablet it is a raised card with the icon above the name, and on a computer the buttons share the whole row,
  * lower, with the icon before the name.
  */
@@ -124,18 +125,18 @@ type QuickLink = {
   Icon: ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: boolean }>;
   className?: string;
   twoLines?: boolean;
-  /** The sign before the name on a phone and its colour (`.cat-chip-mark`). */
-  mark?: { text: string; tone: "red" | "dark" | "orange" };
+  /** The sign before the name on a phone (`.cat-chip-mark`). */
+  mark?: string;
 };
 
 /** What there is besides the categories, which have the button and the home page's tiles to themselves. */
 const LINKS: QuickLink[] = [
-  { href: "/promo", label: "Промоции", Icon: SaleTag, className: `${chipIcon} text-tomato`, mark: { text: "%", tone: "red" } },
-  { href: "/novi", label: "Нови", Icon: NewSign, className: "-my-0.5 h-9 w-11 shrink-0 max-md:hidden", mark: { text: "new", tone: "dark" } },
-  { href: "/nalichni", label: "Налични веднага", Icon: AtOnce, twoLines: true, mark: { text: "24ч", tone: "orange" } },
-  { href: "/nai-tarseni", label: "Най-търсени", Icon: Hot, mark: { text: "топ", tone: "dark" } },
-  { href: "/bezplatna-dostavka", label: "Безплатна доставка", Icon: FreeTruck, twoLines: true, mark: { text: "0€", tone: "red" } },
-  { href: "/do-5-evro", label: "До 5 €", Icon: UpToFive, mark: { text: "€", tone: "orange" } },
+  { href: "/promo", label: "Промоции", Icon: SaleTag, className: `${chipIcon} text-tomato`, mark: "%" },
+  { href: "/novi", label: "Нови", Icon: NewSign, className: "-my-0.5 h-9 w-11 shrink-0 max-md:hidden", mark: "new" },
+  { href: "/nalichni", label: "Налични веднага", Icon: AtOnce, twoLines: true, mark: "24ч" },
+  { href: "/nai-tarseni", label: "Най-търсени", Icon: Hot, mark: "топ" },
+  { href: "/bezplatna-dostavka", label: "Безплатна доставка", Icon: FreeTruck, twoLines: true, mark: "0€" },
+  { href: "/do-5-evro", label: "До 5 €", Icon: UpToFive, mark: "€" },
   { href: "/produkti", label: "Всички продукти", Icon: Storefront, twoLines: true },
 ];
 
@@ -167,8 +168,8 @@ export function QuickLinks({ empty }: { empty: string[] }) {
         {links.map(({ href, label, Icon, className, twoLines, mark }) => (
           <Link key={href} href={href} className={chip}>
             {mark && (
-              <span className="cat-chip-mark" data-tone={mark.tone} data-short={mark.text.length === 1 || undefined} aria-hidden>
-                {mark.text}
+              <span className="cat-chip-mark" data-short={mark.length === 1 || undefined} aria-hidden>
+                {mark}
               </span>
             )}
             <Icon className={className ?? chipIcon} strokeWidth={1.75} aria-hidden />
