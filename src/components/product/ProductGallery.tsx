@@ -37,6 +37,7 @@ const strip = "no-scrollbar flex h-full w-full snap-x snap-mandatory overflow-x-
  * The product's photos on its page. With more than one they are swiped (or moved with the arrows on a computer),
  * a counter on the photo says how many there are, and a row of small ones under it opens any of them. A click
  * opens the photo full screen. `children` lie over the photo: the badges, the stamp, the free delivery banner.
+ * On a phone the photo's upper right corner is for the heart (page.tsx), as on the product cards.
  */
 export function ProductGallery({ label, slides, children }: { label: string; slides: Slide[]; children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -79,7 +80,7 @@ export function ProductGallery({ label, slides, children }: { label: string; sli
           ))}
         </div>
 
-        <div className="pointer-events-none absolute right-3 top-3 z-[1] flex items-center gap-2 sm:right-4 sm:top-4">
+        <div className="pointer-events-none absolute right-[4.15rem] top-3 z-[1] flex h-[2.9rem] items-center gap-2 lg:right-4 lg:top-4 lg:h-auto">
           {many && (
             <span aria-hidden className="flex h-10 items-center gap-1.5 rounded-full bg-paper/85 px-3.5 text-sm font-semibold tabular-nums text-ink shadow-soft backdrop-blur">
               <Images className="h-[18px] w-[18px]" />

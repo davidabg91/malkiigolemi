@@ -12,6 +12,7 @@ import { Carousel } from "@/components/product/Carousel";
 import { Description } from "@/components/product/Description";
 import { ProductVisual } from "@/components/product/PackShot";
 import { Badges, PhotoFoot, ProductCard, ProductStamp } from "@/components/product/ProductCard";
+import { WishlistButton } from "@/components/product/AddToCart";
 import { ProductBuy } from "@/components/product/ProductBuy";
 import { Explore } from "@/components/product/Explore";
 import { ProductGallery } from "@/components/product/ProductGallery";
@@ -187,6 +188,7 @@ async function Content({ params }: Pick<Props, "params">) {
               <div className="absolute left-3 top-3 origin-top-left lg:left-5 lg:top-5 lg:scale-110">
                 <Badges product={cardData} />
               </div>
+              <WishlistButton product={cardData} className="photo-heart absolute right-3 top-3 z-[2] lg:hidden" />
               <PhotoFoot product={product} large>
                 <ProductStamp className="bottom-3 right-3 h-6 px-1.5 py-1 sm:bottom-4 sm:right-4 sm:h-7" />
               </PhotoFoot>
