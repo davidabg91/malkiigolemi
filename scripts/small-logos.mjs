@@ -1,12 +1,18 @@
-// Small copies of the logo and the icons for the pages themselves: the originals are kept for print, share
-// pictures and e-mails, but they weigh 75-350 KB each and every page used to download them.
+// The logo and the icons in the sizes the pages need. The originals of the two logos are in scripts/logo: 2072 and
+// 2578 wide, on nothing, with clean edges. logo.png is for share pictures, e-mails and the offline page.
 // Run by hand after the logo changes: node scripts/small-logos.mjs
 import { writeFileSync } from "node:fs";
 import sharp from "sharp";
 
 const webp = { quality: 82, alphaQuality: 90, effort: 6 };
-await sharp("public/logo.png").resize({ width: 640 }).webp(webp).toFile("public/logo-640.webp");
-await sharp("public/logo-xmas.webp").resize({ width: 640 }).webp(webp).toFile("public/logo-xmas-640.webp");
+// The words on the red and orange labels blur when the colours are kept at half size, hence smartSubsample.
+const sharpWebp = { quality: 90, alphaQuality: 100, smartSubsample: true, effort: 6 };
+for (const name of ["logo", "logo-xmas"]) {
+  // 1080 is three quarters of the screen of the finest phones, 640 is for everything else.
+  await sharp(`scripts/logo/${name}.webp`).resize({ width: 1080 }).webp(sharpWebp).toFile(`public/${name}.webp`);
+  await sharp(`scripts/logo/${name}.webp`).resize({ width: 640 }).webp(sharpWebp).toFile(`public/${name}-640.webp`);
+}
+await sharp("scripts/logo/logo.webp").resize(1036, 291, { fit: "fill" }).png({ palette: true, quality: 95, effort: 10 }).toFile("public/logo.png");
 await sharp("public/logo-emblem.png").resize({ width: 256 }).webp(webp).toFile("public/logo-emblem-256.webp");
 await sharp("public/xmas-cone.webp").resize({ width: 400 }).webp(webp).toFile("public/xmas-cone-400.webp");
 for (const size of [48, 96]) await sharp("public/favicon.png").resize(size, size).png({ palette: true, quality: 90 }).toFile(`public/favicon-${size}.png`);

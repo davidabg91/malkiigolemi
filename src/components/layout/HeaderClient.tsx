@@ -264,7 +264,7 @@ export function HeaderClient({ tree, emptyLinks, isAdmin, adminAlerts = null, ha
 
   return (
     <>
-    <header className="sticky top-0 z-40 site-header" ref={megaRef} style={{ "--logo-shape": hat ? 0.3212 : 0.281 } as React.CSSProperties}>
+    <header className="sticky top-0 z-40 site-header" ref={megaRef} style={{ "--logo-shape": hat ? 0.3134 : 0.281 } as React.CSSProperties}>
       <div className="container-shop">
         {/* On a phone only the menu button and the large logo in the middle; what is the visitor's own is in PhoneBar. */}
         <div className="site-header-row relative flex items-center max-md:justify-center md:h-[5.5rem] md:gap-4">
