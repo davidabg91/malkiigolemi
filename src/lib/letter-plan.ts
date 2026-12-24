@@ -23,8 +23,11 @@ export const LETTER_ORDER_DAYS = 7;
 /** With fewer products than this the letter is not worth sending, and waits for more. */
 export const LETTER_LEAST_PRODUCTS = 3;
 
-/** all: every order whatever became of it; kept: without the cancelled and the unpaid ones. */
-export const LETTER_AUDIENCES = ["all", "kept"] as const;
+/**
+ * kept: whoever has an order that is neither cancelled nor waiting for its payment; all: every order whatever became of
+ * it. The owner chose "kept" (24.12.2026): the law lets a shop write unasked only to those who have really bought.
+ */
+export const LETTER_AUDIENCES = ["kept", "all"] as const;
 export type LetterAudience = (typeof LETTER_AUDIENCES)[number];
 
 /** What the admin chose for the next letter. A list that is null is chosen by itself. */
@@ -47,7 +50,7 @@ export type LetterSettings = {
   subject: string;
 };
 
-export const DEFAULT_LETTER: LetterSettings = { enabled: false, enabledAt: 0, audience: "all", perDay: LETTER_PER_DAY, picks: NO_PICKS, subject: "" };
+export const DEFAULT_LETTER: LetterSettings = { enabled: false, enabledAt: 0, audience: "kept", perDay: LETTER_PER_DAY, picks: NO_PICKS, subject: "" };
 export const LETTER_SUBJECT_LENGTH = 90;
 
 const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((n): n is number => Number.isInteger(n) && n > 0))].slice(0, 200) : null);
@@ -60,7 +63,7 @@ export function parseLetterSettings(raw: unknown): LetterSettings {
   return {
     enabled: v.enabled === true,
     enabledAt: Number(v.enabledAt) || 0,
-    audience: v.audience === "kept" ? "kept" : "all",
+    audience: v.audience === "all" ? "all" : "kept",
     perDay: perDay >= LETTER_PER_DAY_LIMITS[0] && perDay <= LETTER_PER_DAY_LIMITS[1] ? perDay : LETTER_PER_DAY,
     picks: { promo: ids(picks.promo), fresh: ids(picks.fresh), not: ids(picks.not) ?? [] },
     subject: typeof v.subject === "string" ? v.subject.replace(/\s+/g, " ").trim().slice(0, LETTER_SUBJECT_LENGTH) : "",

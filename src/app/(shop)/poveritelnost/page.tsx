@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { CompanyDetails, InfoPage } from "@/components/InfoPage";
 import { CANCELLED_KEEP_DAYS } from "@/lib/cancelled-orders";
 import { LETTER_ORDER_DAYS } from "@/lib/letter-plan";
+import { letterAudience } from "@/lib/letters";
 import { pageMeta } from "@/lib/page-meta";
 import { AUTHORITIES, COMPANY, site } from "@/lib/site";
 import { META_PIXEL_ID } from "@/lib/consent";
@@ -14,7 +15,8 @@ export const metadata: Metadata = pageMeta({
 
 const a = "font-medium text-ink underline underline-offset-2";
 
-export default function Page() {
+export default async function Page() {
+  const audience = await letterAudience();
   // The advertising part only applies once the Meta pixel is switched on (NEXT_PUBLIC_META_PIXEL_ID).
   const ads = Boolean(META_PIXEL_ID);
   return (
@@ -157,8 +159,11 @@ export default function Page() {
 
       <h2 id="pismo">Седмично писмо с нови продукти и промоции</h2>
       <p>
-        Веднъж седмично изпращаме рекламно писмо до хората, които са оставили имейл при поръчка в магазина, също и когато поръчката е отказана или не е
-        платена. Пишем само на адреси, получени по този начин.
+        Веднъж седмично изпращаме рекламно писмо до хората, които са оставили имейл при поръчка в магазина
+        {audience === "all"
+          ? ", също и когато поръчката е отказана или не е платена"
+          : ". Ако всичките ти поръчки са отказани или чакат плащане, не ти пишем"}
+        . Ползваме само адреси, получени по този начин.
       </p>
       <ul>
         <li>

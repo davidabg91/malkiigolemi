@@ -1,12 +1,12 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
 import { assertAdmin } from "@/lib/auth";
 import { LETTER_AUDIENCES, LETTER_PER_DAY_LIMITS, LETTER_SUBJECT_LENGTH, letterAddress } from "@/lib/letter-plan";
 import { TRIAL_TOKEN } from "@/lib/letter-mail";
 import { letterPool, isReduced } from "@/lib/letter-products";
-import { getLetterSettings, nextLetter, saveLetterSettings, unsubscribeAddress } from "@/lib/letters";
+import { getLetterSettings, LETTER_TAG, nextLetter, saveLetterSettings, unsubscribeAddress } from "@/lib/letters";
 import { mailConfigured, openBulkMail } from "@/lib/mail";
 
 /** Админ → Седмично писмо. Every change is saved at once: there is no form to forget to save. */
@@ -54,6 +54,7 @@ export async function saveLetterRules(rules: { audience: string; perDay: number 
   const parsed = z.object({ audience: z.enum(LETTER_AUDIENCES), perDay: z.number().int().min(least).max(most) }).safeParse(rules);
   if (!parsed.success) return { error: `Писмата на ден са число от ${least} до ${most}.` };
   await saveLetterSettings(parsed.data);
+  updateTag(LETTER_TAG);
   refresh();
   return {};
 }
