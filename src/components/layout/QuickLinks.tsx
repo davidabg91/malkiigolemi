@@ -7,13 +7,14 @@ import { SnowCap } from "@/components/season/SnowCap";
 import { AtOnce, FreeTruck, Hot, SaleTag, Storefront, UpToFive } from "@/components/shop-icons";
 
 /**
- * A button in the header row: a raised card with the icon above its name. On a phone its size follows the
- * scroll position (`.cat-chip` and `--p` in globals.css), so the sticky header leaves more of the screen to
- * the products. On a computer the buttons share the whole row, lower, with the icon before the name.
+ * A button in the header row. On a phone it is a low capsule with a small coloured sign made of letters („%“, „24ч“)
+ * before its name, no drawn icon; the sizes are in globals.css (`.cat-chip`) and follow the scroll position (`--p`).
+ * On a tablet it is a raised card with the icon above the name, and on a computer the buttons share the whole row,
+ * lower, with the icon before the name.
  */
 const chip =
-  "cat-chip group flex h-[4.9rem] min-w-[6.25rem] max-w-[8rem] shrink-0 flex-col items-center justify-center gap-1.5 rounded-[1.15rem] px-2.5 text-center text-[0.84rem] font-bold leading-[1.1] text-ink transition-[filter,scale] duration-200 raised hover:brightness-[0.97] active:scale-95 lg:h-14 lg:min-w-0 lg:max-w-none lg:flex-1 lg:flex-row lg:gap-1.5 lg:px-1.5 lg:text-left lg:text-[0.78rem] xl:gap-2.5 xl:px-2 xl:text-[0.92rem]";
-const chipIcon = "cat-chip-icon h-8 w-8 shrink-0 lg:max-xl:h-7 lg:max-xl:w-7";
+  "cat-chip flex shrink-0 items-center justify-center text-center font-bold leading-[1.1] text-ink transition-[filter,scale] duration-200 raised hover:brightness-[0.97] active:scale-95 md:h-[4.9rem] md:min-w-[6.25rem] md:max-w-[8rem] md:flex-col md:gap-1.5 md:rounded-[1.15rem] md:px-2.5 md:text-[0.84rem] lg:h-14 lg:min-w-0 lg:max-w-none lg:flex-1 lg:flex-row lg:gap-1.5 lg:px-1.5 lg:text-left lg:text-[0.78rem] xl:gap-2.5 xl:px-2 xl:text-[0.92rem]";
+const chipIcon = "h-8 w-8 shrink-0 max-md:hidden lg:max-xl:h-7 lg:max-xl:w-7";
 
 /** How far the page must be scrolled for the buttons to reach their small size, in pixels. */
 const SHRINK_OVER = 150;
@@ -117,16 +118,24 @@ function NewSign({ className }: { className?: string }) {
   );
 }
 
-type QuickLink = { href: string; label: string; Icon: ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: boolean }>; className?: string; twoLines?: boolean };
+type QuickLink = {
+  href: string;
+  label: string;
+  Icon: ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: boolean }>;
+  className?: string;
+  twoLines?: boolean;
+  /** The sign before the name on a phone and its colour (`.cat-chip-mark`). */
+  mark?: { text: string; tone: "red" | "dark" | "orange" };
+};
 
 /** What there is besides the categories, which have the button and the home page's tiles to themselves. */
 const LINKS: QuickLink[] = [
-  { href: "/promo", label: "Промоции", Icon: SaleTag, className: `${chipIcon} text-tomato` },
-  { href: "/novi", label: "Нови", Icon: NewSign, className: "cat-chip-sign -my-0.5 h-9 w-11 shrink-0" },
-  { href: "/nalichni", label: "Налични веднага", Icon: AtOnce, twoLines: true },
-  { href: "/nai-tarseni", label: "Най-търсени", Icon: Hot },
-  { href: "/bezplatna-dostavka", label: "Безплатна доставка", Icon: FreeTruck, twoLines: true },
-  { href: "/do-5-evro", label: "До 5 €", Icon: UpToFive },
+  { href: "/promo", label: "Промоции", Icon: SaleTag, className: `${chipIcon} text-tomato`, mark: { text: "%", tone: "red" } },
+  { href: "/novi", label: "Нови", Icon: NewSign, className: "-my-0.5 h-9 w-11 shrink-0 max-md:hidden", mark: { text: "new", tone: "dark" } },
+  { href: "/nalichni", label: "Налични веднага", Icon: AtOnce, twoLines: true, mark: { text: "24ч", tone: "orange" } },
+  { href: "/nai-tarseni", label: "Най-търсени", Icon: Hot, mark: { text: "топ", tone: "dark" } },
+  { href: "/bezplatna-dostavka", label: "Безплатна доставка", Icon: FreeTruck, twoLines: true, mark: { text: "0€", tone: "red" } },
+  { href: "/do-5-evro", label: "До 5 €", Icon: UpToFive, mark: { text: "€", tone: "orange" } },
   { href: "/produkti", label: "Всички продукти", Icon: Storefront, twoLines: true },
 ];
 
@@ -155,10 +164,15 @@ export function QuickLinks({ empty }: { empty: string[] }) {
         // Centred on a computer; "safe" keeps the first buttons reachable when the row is wider than the screen.
         className="cat-row no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-3 pb-4 pt-1 sm:-mx-2 sm:px-2 md:justify-center-safe"
       >
-        {links.map(({ href, label, Icon, className, twoLines }) => (
+        {links.map(({ href, label, Icon, className, twoLines, mark }) => (
           <Link key={href} href={href} className={chip}>
+            {mark && (
+              <span className="cat-chip-mark" data-tone={mark.tone} data-short={mark.text.length === 1 || undefined} aria-hidden>
+                {mark.text}
+              </span>
+            )}
             <Icon className={className ?? chipIcon} strokeWidth={1.75} aria-hidden />
-            <span className={twoLines ? "w-min" : "whitespace-nowrap"}>{label}</span>
+            <span className={`whitespace-nowrap ${twoLines ? "md:w-min md:whitespace-normal" : ""}`}>{label}</span>
             <SnowCap thin />
           </Link>
         ))}
