@@ -1,15 +1,16 @@
 import { ArrowUpRight, Clock, Mail, MapPin, Phone, Smartphone } from "lucide-react";
 import Link from "next/link";
+import { GroupLink } from "@/components/group/GroupLink";
 import { ConsentLink } from "@/components/MetaPixel";
 import { SnowToggle } from "@/components/season/Snow";
 import { ShareButton } from "@/components/ShareButton";
 import { FacebookIcon, Logo } from "@/components/ui";
 import { getSeason } from "@/lib/season-settings";
-import { COMPANY, site, STORE } from "@/lib/site";
+import { COMPANY, GROUP, site, STORE } from "@/lib/site";
 import { META_PIXEL_ID } from "@/lib/consent";
 
 export const INFO_PAGES = [
-  { href: "/facebook", label: "Facebook общност" },
+  { href: "/facebook", label: "Facebook група" },
   { href: "/za-nas", label: "За нас" },
   { href: "/kontakti", label: "Контакти" },
   { href: "/dostavka", label: "Доставка и плащане" },
@@ -31,15 +32,10 @@ export async function Footer() {
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-cream/70">
             Официален онлайн магазин на Facebook общността „Поръчки за малки и големи“. Любими продукти за цялото семейство с бърза и сигурна доставка.
           </p>
-          <a
-            href={site.facebookUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur transition hover:bg-white/20"
-          >
+          <GroupLink className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur transition hover:bg-white/20">
             <FacebookIcon className="h-4 w-4 text-[#f0bd80]" />
-            <span>Facebook група (30 000+ членове)</span>
-          </a>
+            <span>Групата ни: {GROUP.members} членове</span>
+          </GroupLink>
           <ShareButton
             url="/"
             title={site.title}
@@ -71,14 +67,7 @@ export async function Footer() {
           <ul className="space-y-3 text-cream/80">
             <li className="flex gap-3">
               <FacebookIcon className="mt-0.5 h-5 w-5 shrink-0 text-[#f0bd80]" aria-hidden />
-              <a
-                href={site.facebookUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-[#f0bd80] hover:text-white"
-              >
-                Facebook група
-              </a>
+              <GroupLink className="font-semibold text-[#f0bd80] hover:text-white">Facebook група</GroupLink>
             </li>
             <li className="flex gap-3">
               <Phone className="mt-0.5 h-5 w-5 shrink-0 text-[#f0bd80]" aria-hidden />

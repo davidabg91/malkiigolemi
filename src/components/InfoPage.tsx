@@ -1,6 +1,7 @@
 import { Clock, Mail, MapPin, Phone, Store } from "lucide-react";
 import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
+import { GroupLink } from "@/components/group/GroupLink";
 import { ShareButton } from "@/components/ShareButton";
 import { Breadcrumbs, btn, FacebookIcon, ShopMark } from "@/components/ui";
 import { formatPrice } from "@/lib/format";
@@ -101,8 +102,8 @@ export function DeliveryTable() {
 }
 
 export function ContactCards() {
-  const items: { icon: ComponentType<{ className?: string }>; label: string; value: string; href?: string; external?: boolean }[] = [
-    { icon: FacebookIcon, label: "Facebook група", value: "Поръчки за малки и големи", href: site.facebookUrl, external: true },
+  const items: { icon: ComponentType<{ className?: string }>; label: string; value: string; href?: string; external?: boolean; group?: boolean }[] = [
+    { icon: FacebookIcon, label: "Facebook група", value: site.facebookGroupName, group: true },
     { icon: Phone, label: "Телефон", value: site.phone, href: site.phoneHref },
     { icon: Mail, label: "Имейл", value: site.email, href: `mailto:${site.email}` },
     { icon: Store, label: "Магазин", value: STORE.address, href: STORE.mapsUrl, external: true },
@@ -111,13 +112,15 @@ export function ContactCards() {
   ];
   return (
     <ul className="grid gap-3 sm:grid-cols-2">
-      {items.map(({ icon: Icon, label, value, href, external }) => (
+      {items.map(({ icon: Icon, label, value, href, external, group }) => (
         <li key={label} className="!ml-0 !list-none rounded-card bg-paper p-5 shadow-soft">
           <span className="grid h-11 w-11 place-items-center rounded-2xl bg-sand text-cyan-700">
             <Icon className="h-5 w-5" />
           </span>
           <p className="mt-4 text-sm">{label}</p>
-          {href ? (
+          {group ? (
+            <GroupLink className="font-semibold text-ink hover:text-cyan-700 hover:underline">{value}</GroupLink>
+          ) : href ? (
             <a
               href={href}
               target={external ? "_blank" : undefined}

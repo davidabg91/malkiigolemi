@@ -1,6 +1,7 @@
 import { Truck } from "lucide-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { GroupLink } from "@/components/group/GroupLink";
 import { FacebookIcon } from "@/components/ui";
 import { getAdminAlerts } from "@/lib/admin-alerts";
 import { getSession } from "@/lib/auth";
@@ -8,7 +9,7 @@ import { OrderByLine } from "@/components/season/OrderByLine";
 import { getCategoryTree } from "@/lib/queries";
 import { getEmptyQuickLinks } from "@/lib/quick-links";
 import { getSeason } from "@/lib/season-settings";
-import { FREE_SHIPPING_FROM, site } from "@/lib/site";
+import { FREE_SHIPPING_FROM, GROUP } from "@/lib/site";
 import { HeaderClient, type MenuCategory } from "./HeaderClient";
 
 /**
@@ -53,17 +54,10 @@ export async function Header() {
             </p>
             {season.orderBy && season.orderByLabel && <OrderByLine orderBy={season.orderBy} label={season.orderByLabel} />}
           </div>
-          <a
-            href={site.facebookUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Официална Facebook група на Поръчки за малки и големи"
-            className="glass-pill hidden items-center gap-1.5 whitespace-nowrap transition hover:brightness-[0.97] md:flex"
-          >
+          <GroupLink className="glass-pill hidden items-center gap-1.5 whitespace-nowrap transition hover:brightness-[0.97] md:flex">
             <FacebookIcon className="h-3.5 w-3.5" />
-            <span>Нашата общност:</span>
-            <span>Facebook група</span>
-          </a>
+            <span>Групата ни: {GROUP.members} членове</span>
+          </GroupLink>
         </div>
       </div>
       <Suspense fallback={<HeaderClient tree={menu} emptyLinks={emptyLinks} isAdmin={false} hat={season.hat} />}>

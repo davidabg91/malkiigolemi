@@ -1,8 +1,8 @@
-import { ArrowUpRight } from "lucide-react";
+import { GroupLink } from "@/components/group/GroupLink";
 import { FacebookIcon } from "@/components/ui";
-import { site } from "@/lib/site";
+import { GROUP } from "@/lib/site";
 
-/** The way to the Facebook group, in one sentence; the whole story is on /facebook. */
+/** The Facebook group in one sentence; its button opens the window about it. */
 export function FacebookSection() {
   return (
     <section
@@ -17,19 +17,13 @@ export function FacebookSection() {
           <h2 id="fb-community-heading" className="font-display text-xl font-semibold leading-tight text-ink">
             Групата ни във Facebook
           </h2>
-          <p className="mt-1 text-sm leading-snug text-ink-soft">Над 30 000 членове. Там тръгнахме и там показваме новите стоки.</p>
+          <p className="mt-1 text-sm leading-snug text-ink-soft">Публична, с {GROUP.members} членове, от {GROUP.since} Оттам тръгна магазинът.</p>
         </div>
       </div>
       <div className="mt-4">
-        <a
-          href={site.facebookUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex h-11 items-center gap-2 rounded-full bg-[#1467d6] px-5 text-sm font-semibold text-white transition hover:bg-[#1259bd]"
-        >
-          Към групата
-          <ArrowUpRight className="h-4 w-4" aria-hidden />
-        </a>
+        <GroupLink className="inline-flex h-11 items-center gap-2 rounded-full bg-[#1467d6] px-5 text-sm font-semibold text-white transition hover:bg-[#1259bd]">
+          Виж групата
+        </GroupLink>
       </div>
     </section>
   );

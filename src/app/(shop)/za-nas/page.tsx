@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
+import { GroupLink } from "@/components/group/GroupLink";
 import { InfoPage } from "@/components/InfoPage";
 import { FacebookIcon } from "@/components/ui";
 import { pageMeta } from "@/lib/page-meta";
-import { site, STORE } from "@/lib/site";
+import { GROUP, site, STORE } from "@/lib/site";
 
 export const metadata: Metadata = pageMeta({
   title: "За нас",
-  description: "Кои сме ние: онлайн магазинът на Facebook групата „Поръчки за малки и големи“ с над 30 000 членове и физически магазин в Плевен.",
+  description: `Кои сме ние: онлайн магазинът на Facebook групата „Поръчки за малки и големи“ с ${GROUP.members} членове и физически магазин в Плевен.`,
   path: "/za-nas",
 });
 
@@ -28,17 +29,12 @@ export default function Page() {
             </span>
             <div>
               <p className="font-semibold text-ink">Нашата Facebook група</p>
-              <p className="text-xs text-ink-soft">Над 30 000+ реални членове и ежедневни поръчки</p>
+              <p className="text-xs text-ink-soft">Публична, с {GROUP.members} членове, от {GROUP.since}</p>
             </div>
           </div>
-          <a
-            href={site.facebookUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1467d6] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#1259bd]"
-          >
-            <span>Посетете групата</span>
-          </a>
+          <GroupLink className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#1467d6] px-4 text-sm font-semibold text-white transition hover:bg-[#1259bd]">
+            Виж групата
+          </GroupLink>
         </div>
       </div>
 
