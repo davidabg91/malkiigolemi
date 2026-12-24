@@ -8,6 +8,7 @@ import { courierName, isCourierId } from "./couriers";
 import { boxnowTrackingUrl } from "./boxnow";
 import { econtTrackingUrl } from "./econt";
 import { formatPrice } from "./format";
+import type { MailPhotoShape } from "./images";
 import { sendMail } from "./mail";
 import { escapeHtml, mailCompany, mailContacts, mailFacts, mailHeading, mailLayout, mailLink, mailParcel, mailProducts, mailSmall, mailSteps, mailText, mailTotals } from "./mail-layout";
 import { noteOrderEvent } from "./order-events";
@@ -29,6 +30,14 @@ export type MailOrder = Pick<
 export type Mail = { subject: string; html: string };
 
 /**
+ * A product's picture for the e-mails, served by app/mail-photo: small and square next to a line of an order, or in the
+ * shape of the shop's cards for the weekly letter. The mark changes with the photo, so a mail program never shows a kept
+ * copy of an older one.
+ */
+export const mailPhoto = (id: number, image: string | null, shape: "" | MailPhotoShape = "") =>
+  image ? `${site.url}/mail-photo/${id}${shape && `-${shape}`}.jpg?v=${createHash("sha1").update(image).digest("hex").slice(0, 8)}` : null;
+
+/**
  * Each product's small picture and page, by product id. The picture is there for a hidden product too, the page
  * only while customers can open it.
  */
@@ -46,8 +55,7 @@ export async function productLinks(ids: (number | null)[]): Promise<Map<number, 
     rows.map((p) => [
       p.id,
       {
-        // The mark changes with the photo, so a mail program never shows a kept copy of an older one.
-        photo: p.image ? `${site.url}/mail-photo/${p.id}.jpg?v=${createHash("sha1").update(p.image).digest("hex").slice(0, 8)}` : null,
+        photo: mailPhoto(p.id, p.image),
         href: p.active && p.category !== false && p.parent !== false ? `${site.url}/produkt/${p.slug}` : null,
       },
     ]),

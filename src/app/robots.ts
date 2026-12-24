@@ -5,7 +5,7 @@ import { site } from "@/lib/site";
 // because a page blocked here can still turn up in Google without a description.
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: [{ userAgent: "*", allow: "/", disallow: ["/admin", "/api/"] }],
+    rules: [{ userAgent: "*", allow: "/", disallow: ["/admin", "/api/", "/pismo/"] }],
     sitemap: `${site.url}/sitemap.xml`,
     host: site.url,
   };

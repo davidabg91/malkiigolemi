@@ -1,5 +1,5 @@
 import { and, desc, eq, ne, not, notInArray, sql } from "drizzle-orm";
-import { Euro, Package, ReceiptText } from "lucide-react";
+import { Euro, Mail, Package, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminSkeleton, PageTitle, Panel, td, th } from "@/components/admin/bits";
@@ -13,12 +13,14 @@ import { mailConfigured, mailSender } from "@/lib/mail";
 import { requireAdmin } from "@/lib/auth";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { awaitingPaymentSql, shownStatus } from "@/lib/stripe";
-import { formatDate, formatPrice } from "@/lib/format";
+import { dayMonth, formatDate, formatPrice } from "@/lib/format";
+import { nextLetterDay } from "@/lib/letter-plan";
+import { letterStats, getLetterSettings } from "@/lib/letters";
 
 async function AdminDashboard() {
   const session = await requireAdmin();
 
-  const [[stats], [catalog], recent, flags] = await Promise.all([
+  const [[stats], [catalog], recent, flags, letter, letters] = await Promise.all([
     db
       .select({
         fresh: sql<number>`coalesce(sum(case when ${orders.status} = 'new' then 1 else 0 end), 0)`,
@@ -35,7 +37,10 @@ async function AdminDashboard() {
       .where(eq(products.active, true)),
     db.select().from(orders).where(ne(orders.status, "merged")).orderBy(desc(orders.createdAt)).limit(8),
     getFlagIndex(),
+    getLetterSettings(),
+    letterStats(),
   ]);
+  const lastLetter = letters.find((l) => l.sent > 0);
 
   const cards = [
     { label: "Нови поръчки", value: String(stats.fresh), icon: ReceiptText, href: "/admin/porachki?status=new", accent: stats.fresh > 0 },
@@ -107,11 +112,25 @@ async function AdminDashboard() {
           )}
         </Panel>
 
-        <Panel className="p-5">
-          <h2 className="font-display text-lg font-semibold">Имейли</h2>
-          <MailTest configured={mailConfigured()} from={mailSender()} to={site.email} />
-          {mailConfigured() && <MailSamples defaultTo={session.email} />}
-        </Panel>
+        <div className="space-y-6">
+          <Link href="/admin/pismo" className="flex items-start gap-4 rounded-card bg-paper p-5 shadow-soft transition hover:shadow-lift">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-sand text-forest">
+              <Mail className="h-5 w-5" strokeWidth={1.75} aria-hidden />
+            </span>
+            <span className="min-w-0">
+              <span className="block font-display text-lg font-semibold">Седмично писмо</span>
+              <span className="mt-0.5 block text-sm text-ink-soft">
+                {letter.enabled ? `Включено. Следващото е на ${dayMonth(nextLetterDay(new Date(), letter.enabledAt, letters[0]?.day ?? null))}.` : "Спряно. Виж как изглежда и го включи."}
+                {lastLetter && ` Последното: ${lastLetter.sent} писма, ${lastLetter.orders} ${lastLetter.orders === 1 ? "поръчка" : "поръчки"}.`}
+              </span>
+            </span>
+          </Link>
+          <Panel className="p-5">
+            <h2 className="font-display text-lg font-semibold">Имейли</h2>
+            <MailTest configured={mailConfigured()} from={mailSender()} to={site.email} />
+            {mailConfigured() && <MailSamples defaultTo={session.email} />}
+          </Panel>
+        </div>
       </div>
     </>
   );

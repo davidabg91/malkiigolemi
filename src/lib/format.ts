@@ -47,6 +47,11 @@ export function formatDay(d: Date | number) {
   return fullDayFmt.format(d);
 }
 
+/** A day of this year, e.g. "29 декември"; also from a calendar day "2026-12-29". */
+export function dayMonth(d: Date | string) {
+  return dayFmt.format(typeof d === "string" ? new Date(`${d}T12:00:00Z`) : d);
+}
+
 /** A near date the way people say it: "днес, 09:40", "утре, 08:40", "21 декември, 18:05". */
 export function dayAndTime(d: Date, now: Date) {
   const day = dayFmt.format(d);

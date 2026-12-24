@@ -297,9 +297,11 @@ export const orders = sqliteTable(
      * fillOrderSearchKeys (db/order-search.ts) fills it before each search.
      */
     searchKey: text("search_key"),
+    /** The weekly letter (letters.id) whose link the customer had opened in the days before ordering (lib/letters.ts). */
+    letterId: integer("letter_id"),
     createdAt: createdAt(),
   },
-  (t) => [index("orders_user_idx").on(t.userId), index("orders_fb_name_idx").on(t.fbName), index("orders_intent_idx").on(t.stripePaymentIntent), index("orders_merged_idx").on(t.mergedIntoId)],
+  (t) => [index("orders_letter_idx").on(t.letterId), index("orders_user_idx").on(t.userId), index("orders_fb_name_idx").on(t.fbName), index("orders_intent_idx").on(t.stripePaymentIntent), index("orders_merged_idx").on(t.mergedIntoId)],
 );
 
 export const orderItems = sqliteTable(
@@ -849,6 +851,71 @@ export const events = sqliteTable(
   (t) => [index("events_day_idx").on(t.day), index("events_type_day_idx").on(t.type, t.day)],
 );
 
+/**
+ * The weekly letter with new products and discounts (Админ → Седмично писмо, lib/letters.ts): one row for each Tuesday
+ * it went out. The day is unique, so a job that runs twice cannot begin a second one.
+ */
+export const letters = sqliteTable("letters", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  /** The Tuesday in Bulgaria, "2026-12-29". */
+  day: text("day").notNull().unique(),
+  subject: text("subject").notNull(),
+  /** The subject was typed by the admin, so it stays as it is while the letter goes out. */
+  subjectByHand: integer("subject_by_hand", { mode: "boolean" }).notNull().default(false),
+  /** The products in it, in their order. Their prices are read again before each portion, so nobody gets an old one. */
+  promoIds: text("promo_ids", { mode: "json" }).$type<number[]>().notNull().default([]),
+  freshIds: text("fresh_ids", { mode: "json" }).$type<number[]>().notNull().default([]),
+  /** Whoever sends now holds the letter until then, so that two jobs at once do not both send. */
+  lockedUntil: integer("locked_until", { mode: "timestamp" }),
+  /** Why the last portion stopped early, for the admin; null when all is well. */
+  problem: text("problem"),
+  finishedAt: integer("finished_at", { mode: "timestamp" }),
+  createdAt: createdAt(),
+});
+
+/**
+ * waiting: not sent yet; sending: handed to the mail server, whose answer has not come (when it never comes it stays so
+ * and is not tried again: better one letter less than the same one twice); sent; failed: the address was refused;
+ * skipped: unsubscribed meanwhile, or the week ended first.
+ */
+export const LETTER_SEND_STATUSES = ["waiting", "sending", "sent", "failed", "skipped"] as const;
+export const letterSends = sqliteTable(
+  "letter_sends",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    letterId: integer("letter_id")
+      .notNull()
+      .references(() => letters.id, { onDelete: "cascade" }),
+    /** Whose it is: a keyed hash of the e-mail address (personOf in lib/letters.ts), which cannot be turned back into it. */
+    person: text("person").notNull(),
+    /** The address itself, only until the letter is sent; a refused one stays a month for the admin to see. */
+    email: text("email"),
+    /** The secret part of this person's links in this letter: opening a product and unsubscribing. */
+    token: text("token").notNull().unique(),
+    status: text("status", { enum: LETTER_SEND_STATUSES }).notNull().default("waiting"),
+    /** What the mail server said when it refused. */
+    error: text("error"),
+    sentAt: integer("sent_at", { mode: "timestamp" }),
+    /** The last time a link in the letter was opened, and how many times. */
+    clickedAt: integer("clicked_at", { mode: "timestamp" }),
+    clicks: integer("clicks").notNull().default(0),
+    /** When the person unsubscribed from this letter. */
+    leftAt: integer("left_at", { mode: "timestamp" }),
+  },
+  (t) => [uniqueIndex("letter_sends_person_idx").on(t.letterId, t.person), index("letter_sends_status_idx").on(t.letterId, t.status), index("letter_sends_who_idx").on(t.person)],
+);
+
+/**
+ * Who does not want the weekly letter, for good: a new order does not bring them back. Kept as the same hash as in
+ * letterSends, so no address is kept for it.
+ */
+export const letterOptouts = sqliteTable("letter_optouts", {
+  person: text("person").primaryKey(),
+  /** Where they said so: in the letter, on the order form, or to the shop, which wrote it down in the admin. */
+  source: text("source", { enum: ["letter", "checkout", "admin"] }).notNull(),
+  createdAt: createdAt(),
+});
+
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
@@ -875,3 +942,5 @@ export type FbMessage = typeof fbMessages.$inferSelect;
 export type FbRun = typeof fbRuns.$inferSelect;
 export type Promotion = typeof promotions.$inferSelect;
 export type Review = typeof reviews.$inferSelect;
+export type Letter = typeof letters.$inferSelect;
+export type LetterSend = typeof letterSends.$inferSelect;
