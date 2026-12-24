@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Carousel } from "@/components/product/Carousel";
 import { ProductCard } from "@/components/product/ProductCard";
 import type { ProductCardData } from "@/lib/queries";
+import { BandHeading } from "./BandHeading";
 
 type Tab = { id: string; label: string; /** Address of the flag's picture. */ flag: string | null; blurb: string; products: ProductCardData[] };
 
@@ -25,14 +26,9 @@ export function OriginTabs({ tabs }: { tabs: Tab[] }) {
 
   return (
     <section aria-labelledby="origin-heading">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4 sm:mb-8">
-        <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-forest">По произход</p>
-          <h2 id="origin-heading" className="font-display text-2xl font-semibold leading-tight tracking-tight sm:text-[2rem]">
-            Любими продукти от различни държави
-          </h2>
-        </div>
-        <div role="tablist" aria-label="Произход" className="no-scrollbar flex max-w-full overflow-x-auto rounded-full bg-sand p-1">
+      <div className="flex flex-wrap items-end justify-between gap-x-4">
+        <BandHeading id="origin-heading" lead="Любими продукти" title="от различни държави" />
+        <div role="tablist" aria-label="Произход" className="no-scrollbar mb-6 flex max-w-full overflow-x-auto rounded-full bg-sand p-1 sm:mb-8">
           {tabs.map((t) => (
             <button
               key={t.id}

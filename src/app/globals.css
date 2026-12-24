@@ -831,6 +831,61 @@
   border-radius: calc(var(--radius-tile) - 2px);
   box-shadow: inset 0 0 14px 1px rgb(255 255 255 / 0.85);
 }
+/*
+ * The headings of the home page's sections (components/home/BandHeading): slanted capitals after the owner's
+ * picture, the last line on a red band that rises to the right, with an orange edge below it as under the phone's
+ * capsule. All sizes follow the font size of the heading.
+ */
+.band-heading {
+  min-width: 0;
+  font-size: clamp(1.2rem, 6.4vw, 1.75rem);
+  line-height: 1;
+  white-space: nowrap;
+  text-transform: uppercase;
+  color: var(--color-ink);
+}
+@media (min-width: 640px) {
+  .band-heading {
+    font-size: 2.25rem;
+  }
+}
+.band-eyebrow,
+.band-lead {
+  display: block;
+  padding-left: 0.42em;
+}
+.band-eyebrow {
+  margin-bottom: 0.36em;
+  font-size: 0.64em;
+  letter-spacing: 0.005em;
+}
+.band-lead {
+  margin-bottom: 0.14em;
+}
+.band {
+  --slant: 0.36em;
+  position: relative;
+  isolation: isolate;
+  display: inline-block;
+  padding: 0.37em 0.8em 0.32em 0.64em;
+  margin-bottom: 0.16em;
+  color: #fff;
+}
+.band::before,
+.band::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(var(--slant) 9%, 100% 0, calc(100% - var(--slant)) 100%, 0 95%);
+  background: linear-gradient(100deg, #e5281f, #c9150f);
+}
+.band::after {
+  z-index: -2;
+  background: #ff9a1f;
+  transform: translate(0.2em, 0.17em);
+}
+
 /* The small tiles of „Пазаруване без изненади“: the same light glass, and dark icons with a golden line. */
 .benefit-tile {
   border: 1.5px solid rgb(255 255 255 / 0.95);

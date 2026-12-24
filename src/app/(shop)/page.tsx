@@ -1,5 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { BandHeading } from "@/components/home/BandHeading";
 import { Benefits } from "@/components/home/Benefits";
 import { Bento } from "@/components/home/Bento";
 import { BrandMarquee } from "@/components/home/BrandMarquee";
@@ -12,7 +13,7 @@ import { Snowy } from "@/components/season/Snowy";
 import { Carousel } from "@/components/product/Carousel";
 import { ProductVisual } from "@/components/product/PackShot";
 import { ProductCard } from "@/components/product/ProductCard";
-import { btn, SectionHeading } from "@/components/ui";
+import { btn } from "@/components/ui";
 import { formatPrice } from "@/lib/format";
 import { getCategoryShowcase, getCategoryTree, getHomeData } from "@/lib/queries";
 import { getMostWanted } from "@/lib/recommend";
@@ -53,7 +54,7 @@ export default async function HomePage() {
 
       {wanted.length > 0 && (
         <section aria-labelledby="wanted-heading">
-          <SectionHeading id="wanted-heading" eyebrow="Какво разглеждат клиентите" title="Най-търсени" />
+          <BandHeading id="wanted-heading" eyebrow="Какво разглеждат клиентите" title="Най-търсени" />
           <Carousel label="Най-търсени продукти">
             {wanted.map((p) => (
               <ProductCard key={p.id} product={p} />
@@ -106,13 +107,16 @@ export default async function HomePage() {
 
       {home.fresh.length > 0 && (
         <section aria-labelledby="new-heading">
-          <SectionHeading
+          <BandHeading
             id="new-heading"
             eyebrow="Току-що пристигнали"
             title="Ново в магазина"
             action={
               <Link href="/novi" className={seeAll}>
-                Всички нови <ArrowRight className="h-4 w-4" />
+                <span>
+                  Всички<span className="max-sm:sr-only"> нови</span>
+                </span>
+                <ArrowRight className="h-4 w-4" />
               </Link>
             }
           />
