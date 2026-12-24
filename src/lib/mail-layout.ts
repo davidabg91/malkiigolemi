@@ -145,6 +145,8 @@ export const mailCompany = () => mailSmall(`${escapeHtml(COMPANY.name)}, ЕИК 
 
 /**
  * The page every letter stands on: the beige background, the logo, and under it `rows` (ready <tr>s of a table 580 wide).
+ * The logo brings its own light plate for dark mode (scripts/mail-logo.mjs). Letters sent before it still show
+ * public/mail-logo.png, so that file stays.
  * `css` is added to the few rules for phones, `above` stands over the logo, which leads to `home`.
  */
 export function mailPage(title: string, rows: string, { preheader, css = "", above = "", home = site.url }: { preheader?: string; css?: string; above?: string; home?: string } = {}) {
@@ -156,7 +158,7 @@ export function mailPage(title: string, rows: string, { preheader, css = "", abo
 ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;color:${C.page}">${escapeHtml(preheader)}${"&#847;&zwnj;&nbsp;".repeat(40)}</div>` : ""}
 <table ${TABLE} bgcolor="${C.page}" style="background:${C.page}"><tr><td align="center" class="page" style="padding:24px 16px 36px">
 <table role="presentation" width="580" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:580px">
-${above}<tr><td align="center" style="padding:0 0 18px"><a href="${escapeHtml(home)}" style="text-decoration:none"><img src="${url}/mail-logo.png" width="220" height="62" alt="${escapeHtml(site.name)}" style="display:block;border:0;width:220px;height:62px;${FONT};font-size:18px;font-weight:700;color:${C.ink}"></a></td></tr>
+${above}<tr><td align="center" style="padding:0 0 12px"><a href="${escapeHtml(home)}" style="text-decoration:none"><img src="${url}/mail/logo.png" width="256" height="82" alt="${escapeHtml(site.name)}" style="display:block;border:0;width:256px;height:82px;${FONT};font-size:18px;font-weight:700;color:${C.ink}"></a></td></tr>
 ${rows}
 </table>
 </td></tr></table>
