@@ -22,6 +22,12 @@ export const site = {
 } as const;
 
 /**
+ * The Facebook group as Facebook shows it to anyone on its page „Относно“: 17 526 members on 24.12.2026, created on
+ * 27.07.2020, public. Said everywhere from here. Keep `members` below the real number, so that whoever checks finds more.
+ */
+export const GROUP = { members: "над 17 000", since: "юли 2020 г.", seen: "декември 2026 г." } as const;
+
+/**
  * The trader behind the shop, as the law asks it to be shown (ЗЕТ чл. 4, ЗЗП чл. 47): footer, contacts,
  * terms, privacy policy and the withdrawal confirmation all read it from here.
  */

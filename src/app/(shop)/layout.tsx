@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { ChatMount } from "@/components/chat/ChatMount";
+import { GroupWindow } from "@/components/group/GroupWindow";
 import { CartDrawer } from "@/components/layout/CartDrawer";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
@@ -40,6 +41,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
       </main>
       <Footer />
       <CartDrawer />
+      <GroupWindow />
       <Suspense fallback={null}>
         <ChatMount />
       </Suspense>

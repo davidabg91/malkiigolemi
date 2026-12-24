@@ -7,11 +7,12 @@ import { useEffect, useEffectEvent, useRef, useState, useTransition } from "reac
 import { createPortal } from "react-dom";
 import { reorderCategories } from "@/actions/admin";
 import type { AdminAlerts } from "@/lib/admin-alerts";
+import { GroupLink } from "@/components/group/GroupLink";
 import { CategoryIcon, FacebookIcon, Logo } from "@/components/ui";
 import { arrayMove } from "@/lib/array-move";
 import { formatPrice } from "@/lib/format";
 import { setIsAdmin } from "@/lib/admin-flag";
-import { site } from "@/lib/site";
+import { GROUP, site } from "@/lib/site";
 import { cartTotals, useCart, useHydrated, useWishlist } from "@/lib/store";
 import { AccountButton } from "./AccountButton";
 import { AdminViewsLoader } from "@/components/admin/ProductViews";
@@ -634,15 +635,13 @@ export function HeaderClient({ tree, emptyLinks, isAdmin, adminAlerts = null, ha
                     </ul>
                   </div>
                   <div className="border-t border-line p-4 space-y-2">
-                    <a
-                      href={site.facebookUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <GroupLink
+                      onOpen={() => setDrawer(false)}
                       className="flex items-center justify-center gap-2.5 rounded-2xl bg-[#1467d6] px-4 py-3 text-center text-sm font-semibold text-white shadow-sm transition hover:bg-[#1259bd]"
                     >
                       <FacebookIcon className="h-4 w-4" />
-                      <span>Facebook общност ({site.facebookGroupName})</span>
-                    </a>
+                      <span>Групата ни: {GROUP.members} членове</span>
+                    </GroupLink>
                     <a href={site.phoneHref} className="flex items-center justify-center gap-2.5 rounded-2xl bg-sand py-2.5 text-sm font-semibold text-ink">
                       <Phone className="h-4 w-4 text-forest" aria-hidden />
                       {site.phone}
