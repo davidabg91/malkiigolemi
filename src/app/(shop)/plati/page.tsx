@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HidePhoneBar } from "@/components/layout/PhoneBar";
 import { StorePayForm } from "@/components/pay/StorePayForm";
 import { ShareButton } from "@/components/ShareButton";
 import { site, STORE } from "@/lib/site";
@@ -10,6 +11,7 @@ export const metadata: Metadata = { title: "Плащане в магазина",
 export default function Page() {
   return (
     <div className="container-shop max-w-md pb-6 pt-8 sm:pt-12">
+      <HidePhoneBar />
       <h1 className="text-center font-display text-3xl font-semibold leading-tight tracking-tight">Плащане в магазина</h1>
       <p className="mt-2 text-center text-ink-soft">{STORE.address}</p>
       <div className="mt-6">

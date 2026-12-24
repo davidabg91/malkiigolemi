@@ -202,17 +202,40 @@
 @media (width < 48rem) {
   .cat-row {
     gap: calc(0.55rem - var(--p, 0) * 0.15rem);
-    padding-bottom: calc(1rem - var(--p, 0) * 0.4rem);
+    padding-bottom: calc(0.8rem - var(--p, 0) * 0.2rem);
+  }
+  /*
+   * The logo, large in the middle at the top of the page, gives its room back in the same way. What the header loses
+   * in height it leaves as a margin, so that the page under it moves with the finger and not faster.
+   */
+  .site-header {
+    --logo-full: min(75vw, 20rem);
+    --logo-less: calc(var(--logo-full) * 0.44);
+    margin-bottom: calc(var(--p, 0) * (1.9rem + var(--logo-less) * var(--logo-shape)));
+  }
+  .site-header-logo {
+    width: calc(var(--logo-full) - var(--p, 0) * var(--logo-less));
+  }
+  .site-header-row {
+    height: calc((var(--logo-full) - var(--p, 0) * var(--logo-less)) * var(--logo-shape) + 0.6rem);
+  }
+  .site-topbar-row {
+    font-size: clamp(0.8rem, 3.6vw, 0.95rem);
   }
   .cat-chip {
     /* At the top of the page exactly four buttons fill the row; the rest are a swipe away. */
     --quarter: calc((100vw - 1.5rem - 3 * 0.55rem) / 4);
     height: calc(4.85rem - var(--p, 0) * 1.7rem);
     min-width: calc(min(var(--quarter), 7.5rem) - var(--p, 0) * 1.1rem);
-    padding-inline: calc(0.3rem + var(--p, 0) * 0.3rem);
+    padding-inline: calc(0.05rem + var(--p, 0) * 0.55rem);
     gap: calc(0.3rem - var(--p, 0) * 0.15rem);
     border-radius: calc(1.1rem - var(--p, 0) * 0.3rem);
-    font-size: calc(0.8rem - var(--p, 0) * 0.1rem);
+    /* The longest name fills its quarter on any phone. */
+    font-size: calc(min(3.2vw, 0.88rem) * (1 - var(--p, 0)) + 0.7rem * var(--p, 0));
+    /* No thin edge of the fifth in sight at the top of the page. */
+    &:nth-child(5) {
+      margin-left: calc((1 - var(--p, 0)) * 0.25rem);
+    }
   }
   .cat-chip-icon {
     width: calc(2.35rem - var(--p, 0) * 1.25rem);
@@ -577,51 +600,161 @@
   }
 }
 
-/* The same two buttons along the bottom of a phone's screen. */
-.buy-bar {
+/*
+ * ── The capsule along the bottom of a phone's screen ─────────────────────────────────────────────
+ * One pill of milky glass with an orange edge under it, as in the owner's picture. On a product's page it holds the
+ * heart, „Добави в количката“ and the cart (`.buy-bar`, ProductBuy.tsx), everywhere else the favourites, the cart and
+ * the profile (`.phone-bar`, PhoneBar.tsx). `--bar` is the room it takes, for whatever else floats down there.
+ */
+.phone-capsule {
   position: fixed;
-  inset: auto 0 0;
-  z-index: 20;
-  padding: 0.55rem 0.75rem calc(0.55rem + env(safe-area-inset-bottom));
-  background: rgb(255 255 255 / 0.97);
-  box-shadow: 0 -1px 0 rgb(120 80 60 / 0.12), 0 -10px 24px -12px rgb(90 55 40 / 0.35);
-  transition: translate 0.25s var(--ease-out-soft);
-  &[data-away] {
-    translate: 0 110%;
-    box-shadow: none;
+  z-index: 30;
+  inset-inline: 3.75vw;
+  bottom: calc(0.95rem + env(safe-area-inset-bottom));
+  max-width: 30rem;
+  height: 4.25rem;
+  margin-inline: auto;
+  border: 1px solid #ffffff;
+  border-radius: 2.15rem;
+  background: linear-gradient(180deg, #fffdfc 0%, #f9f0eb 100%);
+  box-shadow: 0 0.36rem 0 #fb850d, 0 0.9rem 1.6rem -0.3rem rgb(90 55 40 / 0.4), 0 -0.4rem 1.4rem -0.4rem rgb(120 80 60 / 0.22);
+}
+.phone-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+@media (width >= 48rem) {
+  .phone-bar {
+    display: none;
   }
-  .buy-row {
-    --h: 3rem;
-    max-width: 34rem;
-    margin-inline: auto;
+}
+:is([data-buy-bar], [data-no-phone-bar]) .phone-bar {
+  display: none;
+}
+@media (width < 48rem) {
+  html:not([data-no-phone-bar]) {
+    --bar: 5.6rem;
   }
 }
 @media (width < 64rem) {
-  [data-buy-bar] {
-    --bar: 4.1rem;
-    .chat-button {
-      bottom: calc(var(--bar) + 0.75rem);
-    }
-    .install-card,
-    .consent-card {
-      bottom: calc(var(--bar) + 0.6rem + env(safe-area-inset-bottom));
-    }
-    .site-footer {
-      padding-bottom: calc(var(--bar) + env(safe-area-inset-bottom));
-    }
-    [data-sonner-toaster] {
-      margin-bottom: var(--bar);
-    }
+  html[data-buy-bar] {
+    --bar: 5.6rem;
+  }
+  .chat-button {
+    bottom: calc(var(--bar, 0.5rem) + 1rem);
+  }
+  .install-card,
+  .consent-card {
+    bottom: calc(var(--bar, 0.15rem) + 0.6rem + env(safe-area-inset-bottom));
+  }
+  .site-footer {
+    padding-bottom: calc(var(--bar, 0rem) + env(safe-area-inset-bottom));
+  }
+  [data-sonner-toaster] {
+    margin-bottom: var(--bar, 0rem);
   }
 }
-/* With the bar below, the header does not follow the page on a phone: the screen is left to the product. */
+/* A product's page is left to the product: there the header does not follow it on a phone. */
 @media (width < 48rem) {
   [data-buy-bar] .site-header {
     position: relative;
   }
-  /* The chat button would lie on the red one in the page: it waits until that one is out of sight. */
-  [data-buy-bar="away"] .chat-button {
-    visibility: hidden;
+}
+.phone-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--color-ink);
+  transition: scale 0.15s;
+  &:active {
+    scale: 0.94;
+  }
+  /* A thin line between two of them, fading at both ends. */
+  &:not(:first-child)::before,
+  div > &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 22%;
+    height: 58%;
+    width: 1px;
+    background: linear-gradient(transparent, rgb(90 65 52 / 0.55) 25%, rgb(90 65 52 / 0.55) 75%, transparent);
+  }
+}
+.phone-tab-icon {
+  position: relative;
+  svg {
+    width: 1.8rem;
+    height: 1.8rem;
+  }
+}
+.phone-tab-badge {
+  position: absolute;
+  left: 62%;
+  top: -0.45rem;
+  display: grid;
+  place-items: center;
+  height: 1.4rem;
+  min-width: 1.4rem;
+  padding-inline: 0.35rem;
+  border-radius: 999px;
+  background: var(--color-tomato);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.buy-bar .buy-row {
+  --h: 3.1rem;
+  height: 100%;
+  gap: 0.15rem;
+  padding-inline: 0.4rem;
+  .buy-heart,
+  .buy-cart {
+    position: relative;
+    display: grid;
+    width: 3rem;
+    height: var(--h);
+    flex-shrink: 0;
+    place-items: center;
+    border: 0;
+    background: none;
+    color: var(--color-ink);
+    transition: scale 0.15s;
+    &:active {
+      scale: 0.92;
+    }
+    svg {
+      width: 1.75rem;
+      height: 1.75rem;
+    }
+  }
+  .buy-button {
+    font-size: clamp(0.86rem, 4.1vw, 1.08rem);
+    padding: 0 calc(var(--h) + 0.3rem) 0 0.7rem;
+    &:disabled {
+      padding-inline: 0.7rem;
+    }
+  }
+  /* The narrowest phones have room for the words or for the "+", not for both. */
+  @media (width < 21.5rem) {
+    .buy-button {
+      padding-inline: 0.5rem;
+    }
+    .buy-plus {
+      display: none;
+    }
+  }
+  .phone-tab-badge {
+    left: 54%;
+    top: 0;
   }
 }
 

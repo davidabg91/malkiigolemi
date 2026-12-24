@@ -75,16 +75,17 @@ export function Logo({ className = "", light = false, festive = false, header = 
       className={`group/logo inline-flex items-center transition-transform duration-300 hover:scale-[1.02] ${className}`}
     >
       <span className="relative inline-flex min-w-0">
-        {/* In the phone header the logo takes the room the buttons leave, whatever the phone's width. */}
+        {/* In the phone header the logo is as wide as .site-header-logo says (globals.css). */}
         <LogoArt
           festive={festive}
+          large={header}
           className={
             festive
               ? header
-                ? "h-auto w-full max-w-[13.5rem] md:h-[4.75rem] md:w-auto md:max-w-none"
+                ? "h-auto w-full md:h-[4.75rem] md:w-auto md:max-w-none"
                 : "h-[3.9rem] w-auto"
               : header
-                ? "h-auto w-full max-w-[11.5rem] md:h-14 md:w-auto md:max-w-none"
+                ? "h-auto w-full md:h-14 md:w-auto md:max-w-none"
                 : "h-11 w-auto sm:h-14"
           }
         />
@@ -100,11 +101,14 @@ const LOGO_XMAS_H = 289;
  * The official store logo. The files are small copies of logo.png and logo-xmas.webp (scripts/small-logos.mjs);
  * `width` and `height` are the originals', which only give the browser the shape.
  */
-export function LogoArt({ className = "", festive = false }: { className?: string; festive?: boolean }) {
+export function LogoArt({ className = "", festive = false, large = false }: { className?: string; festive?: boolean; large?: boolean }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a small fixed logo, sized by the caller
     <img
       src={festive ? "/logo-xmas-640.webp" : "/logo-640.webp"}
+      // Across three quarters of a phone's screen the small copy is not sharp enough on the finest screens.
+      srcSet={large ? (festive ? "/logo-xmas-640.webp 640w, /logo-xmas.webp 900w" : "/logo-640.webp 640w, /logo.webp 1036w") : undefined}
+      sizes={large ? "(width < 48rem) min(75vw, 20rem), 15rem" : undefined}
       alt="Поръчки за малки и големи"
       width={festive ? 900 : 1036}
       height={festive ? LOGO_XMAS_H : 291}
