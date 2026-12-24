@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { CancelOrderButton } from "@/components/account/CancelOrderButton";
 import { OrderProgress } from "@/components/account/OrderProgress";
+import { BandHeading } from "@/components/BandHeading";
 import { ShipmentCard } from "@/components/order/ShipmentCard";
 import { ReorderButton } from "@/components/account/Reorder";
 import { ProductVisual } from "@/components/product/PackShot";
@@ -251,9 +252,7 @@ async function Orders() {
 export default function Page() {
   return (
     <section aria-labelledby="orders-heading">
-      <h2 id="orders-heading" className="mb-4 font-display text-xl font-semibold">
-        Моите поръчки
-      </h2>
+      <BandHeading id="orders-heading" title="Моите поръчки" />
       <Suspense fallback={<div className="h-64 animate-pulse rounded-tile bg-sand" aria-hidden />}>
         <Orders />
       </Suspense>

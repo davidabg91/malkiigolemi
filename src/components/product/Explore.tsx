@@ -3,7 +3,8 @@
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { btn, SectionHeading } from "@/components/ui";
+import { BandHeading } from "@/components/BandHeading";
+import { btn } from "@/components/ui";
 import type { ProductCardData } from "@/lib/queries";
 import { useRecent } from "@/lib/store";
 import { ProductCard } from "./ProductCard";
@@ -62,7 +63,7 @@ export function Explore({ not }: { not: number[] }) {
 
   return (
     <section ref={root} aria-labelledby="explore-heading" className="max-lg:pt-6">
-      <SectionHeading id="explore-heading" title="Разгледай още от магазина" />
+      <BandHeading id="explore-heading" lead="Разгледай още" title="от магазина" />
       <ul className={productGrid} aria-busy={state === "loading"}>
         {items.map((p) => (
           <li key={p.id}>

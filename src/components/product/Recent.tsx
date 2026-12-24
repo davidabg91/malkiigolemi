@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SectionHeading } from "@/components/ui";
+import { BandHeading } from "@/components/BandHeading";
 import { askLiveCards } from "@/lib/live-cards";
 import type { ProductCardData } from "@/lib/queries";
 import { useRecent } from "@/lib/store";
@@ -39,7 +39,7 @@ export function RecentlyViewed({ current }: { current: ProductCardData }) {
 
   return (
     <section aria-labelledby="recent-heading">
-      <SectionHeading id="recent-heading" title="Последно разгледани" />
+      <BandHeading id="recent-heading" lead="Последно" title="разгледани" />
       <Carousel label="Последно разгледани продукти">
         {others.map((p) => (
           <ProductCard key={p.id} product={p} />

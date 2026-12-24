@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { logout } from "@/actions/auth";
 import { ProfileNav } from "@/components/account/ProfileNav";
+import { PageTitle } from "@/components/BandHeading";
 import { btn } from "@/components/ui";
 import { getSession } from "@/lib/auth";
 
@@ -12,9 +13,9 @@ async function Greeting() {
   if (!session) return null;
   return (
     <header className="flex flex-wrap items-end justify-between gap-4">
-      <div>
+      <div className="min-w-0 flex-1 basis-72">
         <p className="text-sm text-ink-soft">{session.email}</p>
-        <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight sm:text-[2.6rem]">Здравей, {session.name.split(" ")[0]}</h1>
+        <PageTitle className="mt-2">{`Здравей, ${session.name.split(" ")[0]}`}</PageTitle>
       </div>
       <div className="flex gap-2">
         {session.role === "admin" && (

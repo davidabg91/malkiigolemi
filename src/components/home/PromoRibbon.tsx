@@ -10,7 +10,7 @@ import { ProductCard, ProductStamp } from "@/components/product/ProductCard";
 import { btn } from "@/components/ui";
 import { discountPercent, formatPrice } from "@/lib/format";
 import type { ProductCardData } from "@/lib/queries";
-import { BandHeading } from "./BandHeading";
+import { BandHeading } from "@/components/BandHeading";
 
 /** From this many promotions on, the row moves by itself; with fewer, every product is shown once and stands still. */
 const MOVING_FROM = 6;

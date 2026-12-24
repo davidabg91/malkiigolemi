@@ -1,6 +1,6 @@
 import { BadgePercent, Headset, PackageCheck, ShieldCheck, Truck } from "lucide-react";
 import { SnowCap } from "@/components/season/SnowCap";
-import { BandHeading } from "./BandHeading";
+import { BandHeading } from "@/components/BandHeading";
 
 const BENEFITS = [
   { icon: Truck, title: "Доставка за 24 часа", text: "Изпращаме в деня на поръчката до офис, адрес или автомат." },

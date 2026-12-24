@@ -650,6 +650,10 @@
   background: linear-gradient(180deg, #fffdfc 0%, #f9f0eb 100%);
   box-shadow: 0 0.36rem 0 #fb850d, 0 0.9rem 1.6rem -0.3rem rgb(90 55 40 / 0.4), 0 -0.4rem 1.4rem -0.4rem rgb(120 80 60 / 0.22);
 }
+/* The admin's notices open upwards out of it and reach the header: while they are there, the capsule goes over it too. */
+.phone-capsule:has(.phone-panel) {
+  z-index: 45;
+}
 .phone-bar {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -832,9 +836,9 @@
   box-shadow: inset 0 0 14px 1px rgb(255 255 255 / 0.85);
 }
 /*
- * The headings of the home page's sections (components/home/BandHeading): slanted capitals after the owner's
- * picture, the last line on a red band that rises to the right, with an orange edge below it as under the phone's
- * capsule. All sizes follow the font size of the heading.
+ * The headings of the shop (components/BandHeading): slanted capitals after the owner's picture, the last line on
+ * a red band that rises to the right, with an orange edge below it as under the phone's capsule. All sizes follow
+ * the font size of the heading.
  */
 .band-heading {
   min-width: 0;
@@ -884,6 +888,24 @@
   z-index: -2;
   background: #ff9a1f;
   transform: translate(0.2em, 0.17em);
+}
+/* A page's title: as large as its longer line (`--letters`) lets it be in the room there is, then it wraps. */
+.page-title {
+  --largest: 1.8rem;
+  container-type: inline-size;
+  .band-heading {
+    font-size: clamp(1.05rem, calc(100cqi / (var(--letters) * 0.7 + 1.7)), var(--largest));
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  &.text-center .band-lead {
+    padding-left: 0;
+  }
+}
+@media (min-width: 640px) {
+  .page-title {
+    --largest: 2.5rem;
+  }
 }
 
 /* The small tiles of „Пазаруване без изненади“: the same light glass, and dark icons with a golden line. */

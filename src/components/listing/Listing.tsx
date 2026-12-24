@@ -1,6 +1,7 @@
 import { SearchX } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { PageTitle } from "@/components/BandHeading";
 import { ProductCard } from "@/components/product/ProductCard";
 import { productGrid } from "@/components/product/product-grid";
 import { ShareButton } from "@/components/ShareButton";
@@ -81,7 +82,7 @@ export function ListingHeader({
         {/* Sends the listing as it is shown now, with its filters and search words. */}
         <ShareButton title={`${title} · ${site.name}`} className="-mt-2 shrink-0" />
       </div>
-      <h1 className="mt-4 font-display text-3xl font-semibold leading-tight tracking-tight sm:text-[2.6rem]">{title}</h1>
+      <PageTitle className="mt-5">{title}</PageTitle>
       {description && <p className="mt-3 max-w-2xl text-lg text-ink-soft">{description}</p>}
       {children}
     </header>

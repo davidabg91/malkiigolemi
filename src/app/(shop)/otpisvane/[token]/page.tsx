@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { PageTitle } from "@/components/BandHeading";
 import { btn } from "@/components/ui";
 import { Unsubscribe } from "@/components/Unsubscribe";
 import { TRIAL_TOKEN } from "@/lib/letter-mail";
@@ -42,7 +43,7 @@ async function Answer({ params }: Props) {
 export default function Page({ params, searchParams }: Props) {
   return (
     <div className="container-shop max-w-xl py-10 sm:py-16">
-      <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight">Седмично писмо</h1>
+      <PageTitle>Седмично писмо</PageTitle>
       <div className="mt-6 min-h-52 rounded-card bg-paper p-6 leading-relaxed text-ink-soft shadow-soft sm:p-8">
         <Suspense fallback={<div className="h-32 animate-pulse rounded-2xl bg-sand" />}>
           <Answer params={params} searchParams={searchParams} />
