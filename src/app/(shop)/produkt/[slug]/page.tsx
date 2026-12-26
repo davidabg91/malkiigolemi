@@ -11,7 +11,7 @@ import { CardDelivery, FastTruck } from "@/components/product/CardDelivery";
 import { PixelViewContent } from "@/components/PixelEvents";
 import { Carousel } from "@/components/product/Carousel";
 import { Description } from "@/components/product/Description";
-import { ProductVisual } from "@/components/product/PackShot";
+import { PhotoBackdrop, ProductVisual } from "@/components/product/PackShot";
 import { Badges, PhotoFoot, ProductCard, ProductStamp } from "@/components/product/ProductCard";
 import { WishlistButton } from "@/components/product/AddToCart";
 import { ProductBuy } from "@/components/product/ProductBuy";
@@ -169,17 +169,20 @@ async function Content({ params }: Pick<Props, "params">) {
                   key: image ?? "pack",
                   background: full ? "#efefed" : `color-mix(in srgb, ${product.color} 4%, #efefed)`,
                   photo: (
-                    <ProductVisual
-                      product={photo}
-                      size={640}
-                      sizes="(min-width: 1024px) 620px, 100vw"
-                      priority={i === 0}
-                      className={
-                        full
-                          ? "h-full w-full object-cover transition-transform duration-500 hover:scale-105"
-                          : "h-[82%] w-[82%] animate-settle drop-shadow-[0_24px_24px_rgb(20_38_28/0.18)]"
-                      }
-                    />
+                    <>
+                      {full && image && <PhotoBackdrop src={image} />}
+                      <ProductVisual
+                        product={photo}
+                        size={640}
+                        sizes="(min-width: 1024px) 620px, 100vw"
+                        priority={i === 0}
+                        className={
+                          full
+                            ? "relative col-start-1 row-start-1 h-full w-full object-contain"
+                            : "h-[82%] w-[82%] animate-settle drop-shadow-[0_24px_24px_rgb(20_38_28/0.18)]"
+                        }
+                      />
+                    </>
                   ),
                   thumb: <ProductVisual product={photo} size={96} className={full ? "h-full w-full" : "h-[86%] w-[86%]"} />,
                   zoomed: <ProductVisual product={photo} size={1200} sizes="100vw" className="h-full w-full object-contain rounded-2xl" />,

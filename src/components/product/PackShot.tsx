@@ -278,6 +278,17 @@ export function PackShot({
   );
 }
 
+/**
+ * The same photo, blurred, behind a photo that is shown whole: it fills what a tall or a wide one leaves empty
+ * in a square frame. Both go in one grid cell. It asks for the thumbnail's copy, which is plenty for a blur.
+ */
+export function PhotoBackdrop({ src }: { src: string }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- as in ProductVisual
+    <img {...optimizedImage(src, 96)} alt="" aria-hidden loading="lazy" decoding="async" className="col-start-1 row-start-1 h-full w-full scale-125 object-cover blur-2xl" />
+  );
+}
+
 /** Uploaded photo when there is one, otherwise the illustrated pack. */
 export function ProductVisual({
   product,
