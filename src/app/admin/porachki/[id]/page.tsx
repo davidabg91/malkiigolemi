@@ -1,11 +1,13 @@
 import { asc, desc, eq, inArray } from "drizzle-orm";
-import { AlertCircle, ArrowLeft, ArrowLeftRight, Check, Combine, CreditCard, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, PackageCheck, PackageX, Phone, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowLeftRight, Check, Combine, CreditCard, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, PackageCheck, PackageX, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { setOrderCollected, setOrderStatus } from "@/actions/admin";
+import { setOrderCollected, setOrderStatus, undoCall } from "@/actions/admin";
 import { sendPickupMessage, separateArrived, setOrderReady } from "@/actions/facebook";
+import { CallButton } from "@/components/admin/CallButton";
+import { CustomerOrdersPanel, OrderTurnLink } from "@/components/admin/CustomerOrders";
 import { FbOutboxMarker } from "@/components/admin/FbOutboxMarker";
 import { SeparateButton } from "@/components/admin/OrderMerge";
 import { OpenWizard, OrderWizard, type WizardOrder } from "@/components/admin/OrderWizard";
@@ -39,6 +41,8 @@ import { isAwaitingPayment, shownStatus, stripePaymentUrl } from "@/lib/stripe";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { deletionDay } from "@/lib/cancelled-orders";
 import { formatDate, formatDay, formatPrice, formatTimestamp } from "@/lib/format";
+import { callsAbout } from "@/lib/order-events";
+import { ordersOfCustomers } from "@/lib/customer-orders";
 import { orderWeight } from "@/lib/product-weight";
 import { DELIVERY_METHODS, orderStatusLabel, site } from "@/lib/site";
 import { wasNeverPaid } from "@/lib/unpaid-story";
@@ -70,7 +74,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
   const pickup = order.delivery === "store" && order.status !== "cancelled";
   const collected = order.status === "delivered";
   const waitingInShop = !collected && (order.readyAt != null || order.status === "shipped");
-  const [[message], waiting, pickupSettings, goStamp, notThere, deletedOn] = await Promise.all([
+  const [[message], waiting, pickupSettings, goStamp, notThere, deletedOn, calls, customers] = await Promise.all([
     db.select().from(fbMessages).where(eq(fbMessages.orderId, order.id)).orderBy(desc(fbMessages.id)).limit(1),
     pendingFbMessages(1),
     pickup ? getFbOrderSettings() : null,
@@ -78,7 +82,18 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
     // Opened again after it was cancelled, when some of its goods had been sold on the site meanwhile.
     order.status === "new" || order.status === "confirmed" ? shortLines(order.id) : [],
     order.status === "cancelled" ? deletionDay(order.id) : null,
+    callsAbout([order.id]),
+    ordersOfCustomers([order]),
   ]);
+  const called = calls.get(order.id) ?? null;
+  // The customer's orders before and after this one, with what was in them.
+  const customer = customers.get(order.id)!;
+  const customerIds = [...customer.earlier, ...customer.later].map((o) => o.id);
+  const goodsOf = new Map<number, string>();
+  if (customerIds.length) {
+    const rows = await db.select({ orderId: orderItems.orderId, name: orderItems.name, color: orderItems.color, qty: orderItems.qty }).from(orderItems).where(inArray(orderItems.orderId, customerIds)).orderBy(asc(orderItems.id));
+    for (const r of rows) goodsOf.set(r.orderId, [goodsOf.get(r.orderId), `${lineName(r.name, r.color)} × ${r.qty}`].filter(Boolean).join(", "));
+  }
 
   // The products' pictures. Hand-typed Facebook items have no product, and a product may have been deleted since.
   const productIds = order.items.map((i) => i.productId).filter((v): v is number => v != null);
@@ -138,9 +153,9 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
 
   return (
     <>
-      <Link href="/admin/porachki" className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-ink-soft hover:text-ink">
+      <Link href={fromGroup ? "/admin/porachki?ot=fb" : "/admin/porachki"} className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-ink-soft hover:text-ink">
         <ArrowLeft className="h-4 w-4" />
-        Всички поръчки
+        {fromGroup ? "Поръчки от Facebook и бота" : "Поръчки от сайта"}
       </Link>
 
       {flag && (
@@ -249,6 +264,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
             </span>
           )}
         </div>
+        <OrderTurnLink orders={customer} />
       </header>
       <FbOutboxMarker pending={waiting.length} stamp={goStamp} />
 
@@ -317,7 +333,8 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
       )}
       {open && <OrderWizard main={{ ...wizardOrder(order), office: savedOffice(order.delivery, order.courier, order.officeCode), card: order.payment === "card", fixed: deliveryBlocker }} others={others.map((o) => ({ ...wizardOrder(o), blocker: o.blocker }))} />}
 
-      <div className="grid items-start gap-6 xl:grid-cols-[1.6fr_1fr]">
+      {/* The customer's other orders come last on a phone and under the goods on a wide screen. */}
+      <div className="grid items-start gap-6 xl:grid-cols-[1.6fr_1fr] xl:grid-rows-[auto_1fr]">
         <Panel>
           <div className="overflow-x-auto p-1">
             <table className="w-full text-[0.95rem]">
@@ -485,7 +502,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
           {isEditableOrder(order) && <OrderSplitForm orderId={order.id} lines={order.items.map((i) => ({ id: i.id, name: i.name, qty: i.qty, color: i.color }))} />}
         </Panel>
 
-        <div className="space-y-6">
+        <div className="space-y-6 xl:row-span-2">
           {pickup && pickupSettings && (
             <Panel className="p-5">
               <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
@@ -751,11 +768,15 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
               )}
               {/* An order gathered from Facebook comments may have neither. */}
               {order.phone && (
-                <li className="flex gap-3">
-                  <Phone className="mt-0.5 h-4 w-4 shrink-0 text-forest" aria-hidden />
-                  <a href={`tel:${order.phone.replace(/\s/g, "")}`} className="hover:underline">
-                    {order.phone}
-                  </a>
+                <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <CallButton id={order.id} phone={order.phone} called={called} />
+                  {called && (
+                    <form action={undoCall.bind(null, order.id)}>
+                      <button type="submit" className="min-h-11 px-1 text-xs font-medium text-ink-soft underline underline-offset-2 hover:text-ink" title="Маха последното „Звъняно“">
+                        По грешка е, махни
+                      </button>
+                    </form>
+                  )}
                 </li>
               )}
               {order.email && (
@@ -785,6 +806,8 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
             <FlagPanel flag={flag} mark={flagOrderContact.bind(null, order.id)} clear={flag ? removeFlag.bind(null, flag.id) : undefined} />
           </Panel>
         </div>
+
+        <CustomerOrdersPanel orders={customer} goods={goodsOf} />
       </div>
     </>
   );

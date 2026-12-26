@@ -59,6 +59,18 @@ export function dayAndTime(d: Date, now: Date) {
   return `${near ?? day}, ${hourFmt.format(d).replace(/[^\d:].*$/, "")}`;
 }
 
+/** "2-ра поръчка", "7-ма поръчка", "11-та поръчка". */
+export function nthOrder(n: number) {
+  const last = n % 100 > 10 && n % 100 < 20 ? 0 : n % 10;
+  return `${n}-${last === 1 ? "ва" : last === 2 ? "ра" : last === 7 || last === 8 ? "ма" : "та"} поръчка`;
+}
+
+/** The address that dials a phone number as people write it; of two numbers the first. Null for what cannot be dialled. */
+export function phoneHref(phone: string) {
+  const first = phone.split(/[,;/]|\sи\s/).find((p) => p.replace(/\D/g, "").length >= 5);
+  return first ? `tel:${first.replace(/[^+\d]/g, "")}` : null;
+}
+
 const stampFmt = new Intl.DateTimeFormat("bg-BG", {
   timeZone: "Europe/Sofia",
   day: "2-digit",

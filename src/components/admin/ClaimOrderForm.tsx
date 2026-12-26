@@ -51,7 +51,7 @@ export function ClaimOrderForm({ claimId, qty, prefill, colors = [] }: { claimId
       <p role="status" className="inline-flex flex-wrap items-center gap-2 text-sm font-semibold text-forest">
         <Check className="h-4 w-4" aria-hidden />
         Поръчка {state.orderNumber} е създадена. Данните са запомнени за следващия път.
-        <Link href="/admin/porachki" className="underline">
+        <Link href="/admin/porachki?ot=fb" className="underline">
           Към поръчките
         </Link>
       </p>

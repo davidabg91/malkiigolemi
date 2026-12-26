@@ -6,6 +6,7 @@ import { type Order, type OrderItem, orderItems, orders } from "@/db/schema";
 import { BoxNowError } from "./boxnow";
 import { cancelBoxNowParcel } from "./boxnow-shipments";
 import { savedOffice } from "./courier-offices";
+import { buyerOf, sameBuyer } from "./customer-orders";
 import { type CourierId, courierName, getCouriersForDelivery } from "./couriers";
 import { getActiveCouriersConfig } from "./couriers-server";
 import { quoteShipping } from "./delivery-quote";
@@ -16,7 +17,7 @@ import { freeOffersOfProducts } from "./pricing";
 import { lineName } from "./product-colors";
 import type { WeighedLine } from "./product-weight";
 import { deleteWaybill } from "./shipments";
-import { type DeliveryId, site, STORE } from "./site";
+import { type DeliveryId, STORE } from "./site";
 import { awaitsCardPayment } from "./stripe";
 
 /**
@@ -165,16 +166,6 @@ function mergeBlocker(main: Order, other: Order): string | null {
   return null;
 }
 
-/** The same person, as far as the orders can tell: one profile, phone or e-mail. */
-function sameCustomer(a: Order, b: Order) {
-  // Two different profiles are two customers, whatever else they share (the points belong to a profile).
-  if (a.userId != null && b.userId != null) return a.userId === b.userId;
-  const phone = normalizePhone(a.phone);
-  if (phone.length >= 8 && phone === normalizePhone(b.phone)) return true;
-  const email = a.email.trim().toLowerCase();
-  return email !== "" && email !== site.email.toLowerCase() && email === b.email.trim().toLowerCase();
-}
-
 export type MergeCandidate = Order & { items: OrderItem[]; blocker: string | null };
 
 /** The customer's other orders that are not sent yet, each with the reason when it cannot be put into this one. */
@@ -198,7 +189,8 @@ export async function mergeCandidates(main: Order): Promise<MergeCandidate[]> {
     limit: 20,
     with: { items: true },
   });
-  const same = found.filter((o) => sameCustomer(main, o));
+  const buyer = buyerOf(main);
+  const same = found.filter((o) => sameBuyer(buyer, buyerOf(o)));
   if (same.length === 0) return [];
   const holders = await db
     .select({ into: orders.mergedIntoId })
@@ -308,7 +300,7 @@ async function workOut(mainId: number, change: OrderChange) {
   const blocked = change.delivery ? deliveryChangeBlocker(main) : null;
   if (blocked) return fail(blocked);
   for (const other of others) {
-    if (!sameCustomer(main, other)) return fail(`Поръчка ${other.number} е на друг клиент.`);
+    if (!sameBuyer(buyerOf(main), buyerOf(other))) return fail(`Поръчка ${other.number} е на друг клиент.`);
     const blocker = mergeBlocker(main, other);
     if (blocker) return fail(`${other.number}: ${blocker}`);
   }

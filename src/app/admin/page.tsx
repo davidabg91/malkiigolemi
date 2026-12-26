@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AdminSkeleton, PageTitle, Panel, td, th } from "@/components/admin/bits";
 import { FlagBadge } from "@/components/admin/Flag";
+import { FacebookTag } from "@/components/admin/OrderBits";
 import { StatusPill } from "@/components/StatusPill";
 import { db } from "@/db";
 import { orders, products } from "@/db/schema";
@@ -23,7 +24,7 @@ async function AdminDashboard() {
   const [[stats], [catalog], recent, flags, letter, letters] = await Promise.all([
     db
       .select({
-        fresh: sql<number>`coalesce(sum(case when ${orders.status} = 'new' then 1 else 0 end), 0)`,
+        fresh: sql<number>`coalesce(sum(case when ${orders.status} = 'new' and ${orders.source} <> 'facebook' then 1 else 0 end), 0)`,
         count: sql<number>`count(*)`,
         revenue: sql<number>`coalesce(sum(${orders.total}), 0)`,
       })
@@ -43,7 +44,7 @@ async function AdminDashboard() {
   const lastLetter = letters.find((l) => l.sent > 0);
 
   const cards = [
-    { label: "Нови поръчки", value: String(stats.fresh), icon: ReceiptText, href: "/admin/porachki?status=new", accent: stats.fresh > 0 },
+    { label: "Нови поръчки от сайта", value: String(stats.fresh), icon: ReceiptText, href: "/admin/porachki?status=new", accent: stats.fresh > 0 },
     { label: "Оборот (без отказани)", value: formatPrice(stats.revenue), icon: Euro, href: "/admin/porachki" },
     { label: "Активни продукти", value: String(catalog.total), icon: Package, href: "/admin/produkti" },
   ];
@@ -94,7 +95,10 @@ async function AdminDashboard() {
                         <Link href={`/admin/porachki/${o.id}`} className="font-semibold hover:text-forest">
                           {o.number}
                         </Link>
-                        <p className="text-xs text-ink-soft">{formatDate(o.createdAt)}</p>
+                        <p className="text-xs text-ink-soft">
+                          {formatDate(o.createdAt)}
+                          {o.source === "facebook" && <FacebookTag />}
+                        </p>
                       </td>
                       <td className={td}>
                         {o.name}

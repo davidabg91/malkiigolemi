@@ -20,6 +20,7 @@ import { CATEGORY_ICON_NAMES } from "@/lib/icons";
 import { isTileImage, TILE_AUTO, TILE_PRESETS } from "@/lib/tile-art";
 import { setActiveCouriersConfig } from "@/lib/couriers-server";
 import { changeOrderStatus, changeOrdersStatus } from "@/lib/order-status";
+import { forgetLastCall } from "@/lib/order-events";
 import { COURIERS, isCourierId, type CourierId } from "@/lib/couriers";
 import { freeDeliveryCouriers, storeFreeDelivery } from "@/lib/free-delivery";
 import { AVAILABILITY, availabilityOf } from "@/lib/availability";
@@ -457,6 +458,13 @@ export async function setOrderCollected(id: number): Promise<void> {
     .set({ arrivedAt: new Date() })
     .where(and(eq(orderItems.orderId, id), isNull(orderItems.arrivedAt)));
   await changeOrderStatus(id, "delivered", { allowedFrom: ["new", "confirmed", "shipped"], note: `Взета от магазина на ${formatTimestamp(new Date())}.` });
+  refresh();
+}
+
+/** The customer's number was pressed by mistake: the last „Звъняно“ goes away. */
+export async function undoCall(id: number): Promise<void> {
+  await assertAdmin();
+  await forgetLastCall(z.number().int().positive().parse(id));
   refresh();
 }
 

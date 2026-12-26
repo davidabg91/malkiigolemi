@@ -15,7 +15,7 @@ import { syncStripeIfStale, triesKnown } from "./stripe-ledger";
 export type StoryStep = {
   /** Null when the time is not known. */
   at: Date | null;
-  kind: "order" | "mail" | "visit" | "pay" | "bad" | "unknown" | "next";
+  kind: "order" | "mail" | "call" | "visit" | "pay" | "bad" | "unknown" | "next";
   text: string;
   /** How many times in a row; `at` is the last one. */
   times: number;
@@ -72,6 +72,7 @@ export function buildStory({ order, events, pages, tries, confirming, noMoreTrie
   const past = [
     one(order.createdAt, "order", "Клиентът поръча с карта, но не плати"),
     ...(mailAt ? [failed ? one(mailAt, "bad", "Имейлът до клиента не можа да се изпрати. Обади му се.") : one(mailAt, "mail", "Пратихме му имейл с линк да довърши поръчката", "sent")] : []),
+    ...events.flatMap((e) => (e.type === "called" ? [one(e.createdAt, "call", "Звъняхме на клиента")] : [])),
     ...byCustomer,
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
 

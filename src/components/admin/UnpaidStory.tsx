@@ -1,4 +1,4 @@
-import { CircleAlert, CircleHelp, Clock, CreditCard, Eye, Mail, ShoppingBasket } from "lucide-react";
+import { CircleAlert, CircleHelp, Clock, CreditCard, Eye, Mail, Phone, ShoppingBasket } from "lucide-react";
 import { Suspense } from "react";
 import type { Order } from "@/db/schema";
 import { dayAndTime } from "@/lib/format";
@@ -9,6 +9,7 @@ import { MailPreview } from "./MailPreview";
 const LOOK: Record<StoryStep["kind"], { icon: typeof Mail; tone: string }> = {
   order: { icon: ShoppingBasket, tone: "bg-paper text-ink" },
   mail: { icon: Mail, tone: "bg-[#0f3d26] text-white" },
+  call: { icon: Phone, tone: "bg-[#0f3d26] text-white" },
   visit: { icon: Eye, tone: "bg-[#cdebd3] text-[#0f3d26]" },
   pay: { icon: CreditCard, tone: "bg-[#cdebd3] text-[#0f3d26]" },
   bad: { icon: CircleAlert, tone: "bg-[#ffd9d3] text-[#7a120d]" },
