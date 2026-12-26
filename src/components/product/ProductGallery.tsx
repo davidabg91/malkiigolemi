@@ -59,7 +59,7 @@ export function ProductGallery({ label, slides, children }: { label: string; sli
     <div className="-mx-4 min-w-0 sm:-mx-6 lg:sticky lg:top-44 lg:mx-0 lg:self-start">
       <div
         // On a computer the photo leaves room for the row of small ones under it, so both fit on a laptop's screen.
-        className={`group/zoom relative isolate aspect-square overflow-hidden lg:aspect-[1/0.95] lg:rounded-tile ${many ? "lg:w-full lg:max-h-[max(22rem,calc(100svh-18rem))]" : ""}`}
+        className={`group/zoom relative isolate aspect-square overflow-hidden lg:rounded-tile ${many ? "lg:w-full lg:max-h-[max(22rem,calc(100svh-18rem))]" : ""}`}
         role={many ? "group" : undefined}
         aria-label={many ? `Снимки: ${label}` : undefined}
       >
@@ -175,7 +175,8 @@ function FullScreen({ label, slides, start, onClose }: { label: string; slides: 
       className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/80 p-4 backdrop-blur-md transition-all duration-300 sm:p-8"
     >
       <div
-        className="relative aspect-square max-h-[82vh] w-full max-w-[min(88vw,750px)] overflow-hidden rounded-3xl bg-neutral-900/60 shadow-2xl ring-1 ring-white/10"
+        // Taller on a phone, so a tall photo opens bigger here than it is on the page.
+        className="relative aspect-[3/4] max-h-[82vh] w-full max-w-[min(88vw,750px)] overflow-hidden rounded-3xl bg-neutral-900/60 shadow-2xl ring-1 ring-white/10 sm:aspect-square"
         onClick={(e) => e.stopPropagation()}
       >
         <div ref={ref} onScroll={onScroll} className={strip}>
