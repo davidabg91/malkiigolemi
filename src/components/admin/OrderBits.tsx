@@ -112,6 +112,11 @@ export function PaymentLine({ order }: { order: PaymentFields & Pick<Order, "str
   );
 }
 
+/** On an order that came from the Facebook group, wherever it stands among the others. */
+export function FacebookTag() {
+  return <span className="ml-1.5 rounded bg-[#e2ecfb] px-1.5 py-0.5 text-[0.65rem] font-bold text-[#1b3f7a]">Facebook</span>;
+}
+
 /** The logos are of very different shapes: these heights make them look equally big. */
 const LOGO_SIZE: Record<CourierId, { large: string; small: string }> = {
   econt: { large: "h-[1.15rem] sm:h-6", small: "h-3.5" },

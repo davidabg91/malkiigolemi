@@ -6,10 +6,12 @@ import { after } from "next/server";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminSkeleton, PageTitle, Panel, td, th } from "@/components/admin/bits";
+import { CallButton } from "@/components/admin/CallButton";
 import { BULK_FORM, BulkStatusBar, SelectAllOrders } from "@/components/admin/BulkStatus";
+import { OrderTurn } from "@/components/admin/CustomerOrders";
 import { FlagBadge } from "@/components/admin/Flag";
 import { LoadMore } from "@/components/admin/LoadMore";
-import { CourierMark, DueOnDelivery, OrderCarrier, OrderThumb, PaymentBadge, ShipmentSign, type ThumbProduct } from "@/components/admin/OrderBits";
+import { CourierMark, DueOnDelivery, FacebookTag, OrderCarrier, OrderThumb, PaymentBadge, ShipmentSign, type ThumbProduct } from "@/components/admin/OrderBits";
 import { RefreshOnce } from "@/components/admin/RefreshOnce";
 import { StatusPill } from "@/components/StatusPill";
 import { btn } from "@/components/ui";
@@ -21,6 +23,8 @@ import { CANCELLED_KEEP_DAYS } from "@/lib/cancelled-orders";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice } from "@/lib/format";
 import { type CourierId, COURIERS } from "@/lib/couriers";
+import { ordersOfCustomers } from "@/lib/customer-orders";
+import { callsAbout } from "@/lib/order-events";
 import { DELIVERY_METHODS } from "@/lib/site";
 import { shipmentsStale, syncShipmentsIfStale } from "@/lib/shipments";
 import { awaitingPaymentSql, shownStatus } from "@/lib/stripe";
@@ -81,6 +85,16 @@ function searchWhere(q: string): SQL | undefined {
 
   return or(...conds);
 }
+
+/**
+ * The two halves of the list, which are never mixed: the orders from the site, with which the page opens, and those
+ * gathered from the Facebook group, by the bot or by hand. Only a search goes through both („Навсякъде“).
+ */
+const SOURCES = {
+  sait: { label: "От сайта", where: ne(orders.source, "facebook") },
+  fb: { label: "Facebook и бота", where: eq(orders.source, "facebook") },
+} as const;
+type Source = keyof typeof SOURCES;
 
 /** How many lines of the order are in a state; `i` is the order's lines. */
 const linesWhere = (cond: string) => sql<number>`(select count(*) from order_items i where i.order_id = ${orders.id} and ${sql.raw(cond)})`;
@@ -232,13 +246,15 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
   const payment = (Object.keys(PAYMENT_FILTERS) as PaymentFilter[]).find((k) => k === sp.plashtane);
   const carrier = CARRIERS.find((k) => k === sp.kurier);
   const filters = [fb, stoka, payment, carrier].filter(Boolean).length;
-  const chosen = and(searchText, withGoods, payment && PAYMENT_FILTERS[payment].where, carrier && carrierWhere(carrier));
+  // Null is both, for a search in which no half is chosen. Where the goods are is known only for the ones from the group.
+  const source: Source | null = fb || stoka ? "fb" : sp.ot === "sait" || sp.ot === "fb" ? sp.ot : q ? null : "sait";
+  const chosen = and(source ? SOURCES[source].where : undefined, searchText, withGoods, payment && PAYMENT_FILTERS[payment].where, carrier && carrierWhere(carrier));
   // How many orders to show. Only the list is cut: the search, the filters and the counts go through all the orders.
   const shown = Math.max(1, Math.min(500, Math.ceil(Number(sp.broi) / PAGE) || 1)) * PAGE;
   // An order put into another one is not in the list: its products and money are in that one.
   const search = and(ne(orders.status, "merged"), chosen, fb ? and(openFbOrder, SUPPLY_FILTERS[fb].where) : undefined);
 
-  const [list, counts, flags, supplyCounts, goodsChoices, [readyRow]] = await Promise.all([
+  const [list, counts, flags, supplyCounts, goodsChoices, [readyRow], halves] = await Promise.all([
     db
       .select()
       .from(orders)
@@ -263,27 +279,39 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
       }),
     ).then((rows) => Object.fromEntries(rows) as Record<SupplyFilter, number>),
     // The products in open orders from the group, for the product filter.
-    db
-      .select({
-        productId: orderItems.productId,
-        fbPostId: orderItems.fbPostId,
-        name: sql<string>`max(${orderItems.name})`,
-        color: orderItems.color,
-        pieces: sql<number>`coalesce(sum(${orderItems.qty}), 0)`,
-      })
-      .from(orderItems)
-      .innerJoin(orders, eq(orders.id, orderItems.orderId))
-      .where(openFbOrder)
-      .groupBy(
-        sql`case when ${orderItems.productId} is not null then 'p' || ${orderItems.productId} when ${orderItems.fbPostId} is not null then 'f' || ${orderItems.fbPostId} else 'n' || ${orderItems.name} end`,
-        orderItems.color,
-      ),
+    source === "sait"
+      ? []
+      : db
+          .select({
+            productId: orderItems.productId,
+            fbPostId: orderItems.fbPostId,
+            name: sql<string>`max(${orderItems.name})`,
+            color: orderItems.color,
+            pieces: sql<number>`coalesce(sum(${orderItems.qty}), 0)`,
+          })
+          .from(orderItems)
+          .innerJoin(orders, eq(orders.id, orderItems.orderId))
+          .where(openFbOrder)
+          .groupBy(
+            sql`case when ${orderItems.productId} is not null then 'p' || ${orderItems.productId} when ${orderItems.fbPostId} is not null then 'f' || ${orderItems.fbPostId} else 'n' || ${orderItems.name} end`,
+            orderItems.color,
+          ),
     // How many orders wait in the shop for their customer, within the search.
     db
       .select({ n: sql<number>`count(*)` })
       .from(orders)
       .where(and(search, READY_FOR_PICKUP)),
+    // What each half of the list has: all that the search found, and the new ones among them.
+    db
+      .select({ fb: sql<number>`${orders.source} = 'facebook'`, n: sql<number>`count(*)`, fresh: sql<number>`coalesce(sum(${orders.status} = 'new' and not ${awaiting}), 0)` })
+      .from(orders)
+      .where(and(ne(orders.status, "merged"), searchText))
+      .groupBy(sql`${orders.source} = 'facebook'`),
   ]);
+  const halfOf = (k: Source) => {
+    const row = halves.find((h) => Boolean(Number(h.fb)) === (k === "fb"));
+    return { n: Number(row?.n ?? 0), fresh: Number(row?.fresh ?? 0) };
+  };
   const readyCount = Number(readyRow?.n ?? 0);
   const awaitingCount = counts.reduce((sum, c) => sum + Number(c.awaiting), 0);
   const countOf = (s: OrderStatus) => (counts.find((c) => c.status === s)?.n ?? 0) - (s === "new" ? awaitingCount : 0);
@@ -295,6 +323,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
 
   // The products of each listed order, and where the goods of an order from the group are.
   const listedIds = list.map((o) => o.id);
+  const [calls, customers] = await Promise.all([callsAbout(listedIds), ordersOfCustomers(list)]);
   const allLines = listedIds.length
     ? await db
         .select({ orderId: orderItems.orderId, productId: orderItems.productId, name: orderItems.name, color: orderItems.color, qty: orderItems.qty, arrivedAt: orderItems.arrivedAt })
@@ -344,7 +373,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
     `inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-2xl bg-paper px-3.5 text-sm font-semibold transition ${active ? "ring-2 ring-ink" : "shadow-soft hover:bg-lime"}`;
 
   // Everything chosen on the page, by its name in the address. A link changes some of it and keeps the rest.
-  const current = { gotovi: gotovi ? "1" : "", status: status ?? "", plashtane: payment ?? "", kurier: carrier ?? "", fb: fb ?? "", stoka, q };
+  const current = { ot: source === "sait" && !q ? "" : (source ?? ""), gotovi: gotovi ? "1" : "", status: status ?? "", plashtane: payment ?? "", kurier: carrier ?? "", fb: fb ?? "", stoka, q };
   type Chosen = keyof typeof current;
   const href = (change: Partial<Record<Chosen, string>>) => {
     const qs = new URLSearchParams(Object.entries({ ...current, ...change }).filter(([, v]) => v));
@@ -372,6 +401,14 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
     { key: "delivered", label: "Доставени", n: countOf("delivered"), tone: "", title: "Доставени или взети от магазина" },
     { key: "cancelled", label: "Отказани", n: countOf("cancelled"), tone: "", title: "Отказани поръчки" },
     { key: "", label: "Всички", n: all, tone: "", title: "Всички поръчки" },
+  ];
+
+  // The halves of the list. Going to the other one keeps the open status and takes the filters off.
+  const noFilters = { plashtane: "", kurier: "", fb: "", stoka: "" };
+  const halfTabs = [
+    ...(q ? [{ key: null, label: "Навсякъде", ...{ n: halfOf("sait").n + halfOf("fb").n, fresh: 0 }, ot: "" }] : []),
+    { key: "sait" as const, label: SOURCES.sait.label, ...halfOf("sait"), ot: q ? "sait" : "" },
+    { key: "fb" as const, label: SOURCES.fb.label, ...halfOf("fb"), ot: "fb" },
   ];
 
   // How many there are in the open part of the menu, and so how many the list does not show yet.
@@ -411,6 +448,29 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
         )}
       </form>
 
+      {/* The orders from the site and those from Facebook, apart. The first is what the page opens with, and is the larger. */}
+      <nav aria-label="Откъде са поръчките" className="mb-3">
+        <ul className={`grid gap-2 lg:max-w-3xl ${q ? "grid-cols-3" : "grid-cols-[1.35fr_1fr]"}`}>
+          {halfTabs.map((h) => {
+            const active = source === h.key;
+            return (
+              <li key={h.label}>
+                <Link
+                  href={href({ ot: h.ot, ...noFilters })}
+                  aria-current={active ? "true" : undefined}
+                  className={`flex h-full min-h-14 flex-col items-center justify-center rounded-2xl px-2 py-2 text-center leading-tight transition ${
+                    active ? (h.key === "fb" ? "bg-[#1b3f7a] text-white" : "bg-ink text-white") : h.key === "fb" ? "bg-[#e2ecfb] text-[#1b3f7a] hover:brightness-95" : "bg-paper shadow-soft hover:bg-lime"
+                  }`}
+                >
+                  <span className={`font-bold ${q ? "text-sm sm:text-base" : "text-base sm:text-lg"}`}>{h.label}</span>
+                  <span className="mt-0.5 text-xs font-semibold tabular-nums opacity-80">{q ? `${h.n} ${h.n === 1 ? "намерена" : "намерени"}` : h.fresh > 0 ? `${h.fresh} ${h.fresh === 1 ? "нова" : "нови"}` : "няма нови"}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
       {/* The menu: all of it on the screen at once, also on a phone. */}
       <nav aria-label="Поръчки по статус" className="mb-3">
         <ul className="grid grid-cols-4 gap-2 xl:grid-cols-8">
@@ -440,7 +500,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
           <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1">
-            Филтри <span className="font-normal text-ink-soft">плащане, куриер, Facebook</span>
+            Филтри <span className="font-normal text-ink-soft">{source === "sait" ? "плащане, куриер" : "плащане, куриер, продукт"}</span>
           </span>
           <ChevronDown className="h-4 w-4 shrink-0 transition group-open:rotate-180" aria-hidden />
         </summary>
@@ -474,34 +534,36 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
             </div>
           </div>
           {/* Orders from the Facebook group by where their goods are, and by product */}
-          <div>
-            <p className="mb-1.5 text-xs font-semibold text-[#1b3f7a]">От Facebook</p>
-            <div className="flex flex-wrap gap-2">
-              {(Object.keys(SUPPLY_FILTERS) as SupplyFilter[]).map((k) => (
-                <Link key={k} href={href({ fb: fb === k ? "" : k })} aria-current={fb === k ? "true" : undefined} className={chip(fb === k)}>
-                  {SUPPLY_FILTERS[k].label} <span className="opacity-60">{supplyCounts[k]}</span>
-                </Link>
-              ))}
-            </div>
-            <form action="/admin/porachki" className="mt-2 flex items-center gap-2">
-              {keep("stoka")}
-              <label htmlFor="orders-goods" className="sr-only">
-                Продукт в поръчките от Facebook
-              </label>
-              <select id="orders-goods" name="stoka" defaultValue={stoka} className="field h-10 min-w-0 flex-1 bg-paper py-0 sm:max-w-md">
-                <option value="">Всички продукти</option>
-                {stoka && !goodsLabel && <option value={stoka}>избраният продукт</option>}
-                {choices.map((c) => (
-                  <option key={c.key} value={c.key}>
-                    {c.label}
-                  </option>
+          {source !== "sait" && (
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-[#1b3f7a]">От Facebook</p>
+              <div className="flex flex-wrap gap-2">
+                {(Object.keys(SUPPLY_FILTERS) as SupplyFilter[]).map((k) => (
+                  <Link key={k} href={href({ fb: fb === k ? "" : k })} aria-current={fb === k ? "true" : undefined} className={chip(fb === k)}>
+                    {SUPPLY_FILTERS[k].label} <span className="opacity-60">{supplyCounts[k]}</span>
+                  </Link>
                 ))}
-              </select>
-              <button type="submit" className={`${btn.sm} shrink-0`}>
-                Покажи
-              </button>
-            </form>
-          </div>
+              </div>
+              <form action="/admin/porachki" className="mt-2 flex items-center gap-2">
+                {keep("stoka")}
+                <label htmlFor="orders-goods" className="sr-only">
+                  Продукт в поръчките от Facebook
+                </label>
+                <select id="orders-goods" name="stoka" defaultValue={stoka} className="field h-10 min-w-0 flex-1 bg-paper py-0 sm:max-w-md">
+                  <option value="">Всички продукти</option>
+                  {stoka && !goodsLabel && <option value={stoka}>избраният продукт</option>}
+                  {choices.map((c) => (
+                    <option key={c.key} value={c.key}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <button type="submit" className={`${btn.sm} shrink-0`}>
+                  Покажи
+                </button>
+              </form>
+            </div>
+          )}
         </div>
       </details>
       {filters > 0 && (
@@ -516,7 +578,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
           ))}
           {filters > 1 && (
             <li>
-              <Link href={href({ plashtane: "", kurier: "", fb: "", stoka: "" })} className="inline-flex h-10 items-center rounded-full px-3 text-sm font-semibold text-ink-soft underline underline-offset-2 hover:text-ink">
+              <Link href={href(noFilters)} className="inline-flex h-10 items-center rounded-full px-3 text-sm font-semibold text-ink-soft underline underline-offset-2 hover:text-ink">
                 Махни всички
               </Link>
             </li>
@@ -578,6 +640,9 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                           </p>
                           <PaymentBadge order={o} />
                         </div>
+                        <div className="mt-1.5 empty:hidden">
+                          <OrderTurn earlier={customers.get(o.id)?.earlier} />
+                        </div>
                         <p className="mt-1 flex min-h-7 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-soft">
                           <OrderCarrier order={o} />
                           {o.delivery !== "store" && (
@@ -601,14 +666,13 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                         <p className="mt-1.5 text-xs text-ink-soft">
                           {o.number}
                           {joinedTo(o.id)} · {formatDate(o.createdAt)}
-                          {o.phone && (
-                            <>
-                              {" · "}
-                              <span className="whitespace-nowrap">{o.phone}</span>
-                            </>
-                          )}
-                          {o.source === "facebook" && <span className="ml-1.5 rounded bg-[#e2ecfb] px-1.5 py-0.5 text-[0.65rem] font-bold text-[#1b3f7a]">Facebook</span>}
+                          {o.source === "facebook" && <FacebookTag />}
                         </p>
+                        {o.phone && (
+                          <div className="mt-3">
+                            <CallButton id={o.id} phone={o.phone} called={calls.get(o.id) ?? null} />
+                          </div>
+                        )}
                       </div>
                     </div>
                   </li>
@@ -647,13 +711,20 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                         {o.name.trim() || o.number}
                       </Link>
                       {findFlag(flags, { userId: o.userId, email: o.email, phone: o.phone }) && <FlagBadge className="ml-2 align-middle" />}
-                      <p className="text-xs text-ink-soft">{o.phone}</p>
+                      <div className="my-1.5 empty:hidden">
+                        <OrderTurn earlier={customers.get(o.id)?.earlier} />
+                      </div>
                       <p className="mt-0.5 text-xs text-ink-soft">
                         {o.number}
                         {joinedTo(o.id)}
-                        {o.source === "facebook" && <span className="ml-1.5 rounded bg-[#e2ecfb] px-1.5 py-0.5 text-[0.65rem] font-bold text-[#1b3f7a]">Facebook</span>}
+                        {o.source === "facebook" && <FacebookTag />}
                       </p>
                       <p className="text-xs text-ink-soft">{formatDate(o.createdAt)}</p>
+                      {o.phone && (
+                        <div className="mt-2">
+                          <CallButton id={o.id} phone={o.phone} called={calls.get(o.id) ?? null} />
+                        </div>
+                      )}
                     </td>
                     <td className={`${td} min-w-[14.5rem] max-w-[20rem] text-sm`}>
                       <OrderProducts lines={lines} fromGroup={o.source === "facebook"} visuals={visuals} />

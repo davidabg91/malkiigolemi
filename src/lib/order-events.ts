@@ -1,7 +1,8 @@
 import "server-only";
-import { and, eq, gt, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { orderEvents, orders } from "@/db/schema";
+import { dayAndTime } from "./format";
 
 type EventType = (typeof orderEvents.type.enumValues)[number];
 
@@ -21,11 +22,11 @@ export type VisitFrom = keyof typeof VISIT_FROM;
 const SAME_VISIT_MINUTES = 10;
 
 /** Writes it down unless the same was written a moment ago. */
-async function noteOnce(orderId: number, type: EventType) {
+async function noteOnce(orderId: number, type: EventType, within = SAME_VISIT_MINUTES) {
   const [recent] = await db
     .select({ id: orderEvents.id })
     .from(orderEvents)
-    .where(and(eq(orderEvents.orderId, orderId), eq(orderEvents.type, type), gt(orderEvents.createdAt, new Date(Date.now() - SAME_VISIT_MINUTES * 60_000))))
+    .where(and(eq(orderEvents.orderId, orderId), eq(orderEvents.type, type), gt(orderEvents.createdAt, new Date(Date.now() - within * 60_000))))
     .limit(1);
   if (!recent) await db.insert(orderEvents).values({ orderId, type });
 }
@@ -40,6 +41,51 @@ export async function noteOrderVisit(number: string, from: VisitFrom) {
 /** The panel for paying by card was opened on the order's page, or did not load there. Never throws. */
 export async function notePayPanel(orderId: number, type: "pay_open" | "pay_failed") {
   await noteOnce(orderId, type).catch((e) => console.error("Order event not saved", orderId, type, e));
+}
+
+/** That the customer was called: when last (in milliseconds, and in words) and how many times. */
+export type Called = { at: number; text: string; times: number };
+
+/** Pressing the number again within this time is the same call: the first press only opened the phone's dial screen. */
+const SAME_CALL_MINUTES = 1;
+
+/** The calls to the customers of these orders. An order counts the calls about those that were put into it as well. */
+export async function callsAbout(orderIds: number[]): Promise<Map<number, Called>> {
+  if (!orderIds.length) return new Map();
+  const shown = sql<number>`coalesce(${orders.mergedIntoId}, ${orders.id})`;
+  const rows = await db
+    .select({ id: shown, at: sql<number>`max(${orderEvents.createdAt})`, times: sql<number>`count(*)` })
+    .from(orderEvents)
+    .innerJoin(orders, eq(orders.id, orderEvents.orderId))
+    .where(and(eq(orderEvents.type, "called"), or(inArray(orders.id, orderIds), inArray(orders.mergedIntoId, orderIds))))
+    .groupBy(shown);
+  const now = new Date();
+  return new Map(
+    rows.map((r) => {
+      const at = Number(r.at) * 1000;
+      return [Number(r.id), { at, text: dayAndTime(new Date(at), now), times: Number(r.times) }];
+    }),
+  );
+}
+
+/** An admin pressed the customer's number. Null when there is no such order. */
+export async function noteCall(orderId: number): Promise<Called | null> {
+  const [order] = await db.select({ id: orders.id }).from(orders).where(eq(orders.id, orderId)).limit(1);
+  if (!order) return null;
+  await noteOnce(order.id, "called", SAME_CALL_MINUTES);
+  return (await callsAbout([order.id])).get(order.id) ?? null;
+}
+
+/** The number was pressed by mistake: takes back the last call. */
+export async function forgetLastCall(orderId: number) {
+  const [last] = await db
+    .select({ id: orderEvents.id })
+    .from(orderEvents)
+    .innerJoin(orders, eq(orders.id, orderEvents.orderId))
+    .where(and(eq(orderEvents.type, "called"), or(eq(orders.id, orderId), eq(orders.mergedIntoId, orderId))))
+    .orderBy(desc(orderEvents.createdAt), desc(orderEvents.id))
+    .limit(1);
+  if (last) await db.delete(orderEvents).where(eq(orderEvents.id, last.id));
 }
 
 /** Visits are kept this long, as the privacy page says. */

@@ -357,8 +357,9 @@ export const orderItems = sqliteTable(
  * still on the site's count (lib/stock.ts).
  * "cancelled" and "sent" are about any order: the day it was cancelled, and that it had been on its way to the customer
  * or with them. They decide whether and when a cancelled order is deleted (lib/cancelled-orders.ts).
+ * "called": an admin pressed the customer's phone number to call them (components/admin/CallButton.tsx).
  */
-export const ORDER_EVENT_TYPES = ["mail_sent", "mail_failed", "visit", "visit_mail", "visit_stripe", "pay_open", "pay_failed", "stock_short", "cancelled", "sent"] as const;
+export const ORDER_EVENT_TYPES = ["mail_sent", "mail_failed", "visit", "visit_mail", "visit_stripe", "pay_open", "pay_failed", "stock_short", "cancelled", "sent", "called"] as const;
 export const orderEvents = sqliteTable(
   "order_events",
   {

@@ -84,7 +84,7 @@ function AdminAccountButton({ alerts, reload, tab }: { alerts: AdminAlerts; relo
 
   const hot = alerts.total > 0;
   const rows = [
-    { href: "/admin/porachki?status=new", label: "Нови поръчки", hint: "чакат потвърждение", n: alerts.newOrders, icon: ReceiptText },
+    { href: "/admin/porachki?status=new", label: "Нови поръчки", hint: "от сайта, чакат потвърждение", n: alerts.newOrders, icon: ReceiptText },
     { href: "/admin/chat", label: "Чат с клиенти", hint: "чакат отговор", n: alerts.chats, icon: MessagesSquare },
     { href: "/admin/plashtaniya", label: "Плащания в магазина", hint: "получени през QR кода", n: alerts.storePayments, icon: QrCode },
     { href: "/admin/otkazi", label: "Откази от договор", hint: "за обработка", n: alerts.withdrawals, icon: Undo2 },
