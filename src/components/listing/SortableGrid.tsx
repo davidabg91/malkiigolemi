@@ -32,11 +32,13 @@ export function SortableGrid({ ids, cards, sortable }: { ids: number[]; cards: R
   const [previous, setPrevious] = useState<ProductRank[] | null>(null);
   const [pending, start] = useTransition();
 
-  // A new list from the server (another page, a saved order) replaces the one arranged here.
+  // A new list from the server (a saved order) replaces the one arranged here. Products that were only added at the
+  // end, because the admin scrolled down, go at the end of it and leave the arranging as it is.
   const [synced, setSynced] = useState(ids);
   if (ids !== synced && ids.join() !== synced.join()) {
+    const onlyAdded = ids.length > synced.length && synced.every((id, i) => ids[i] === id);
     setSynced(ids);
-    setOrder(ids);
+    setOrder(onlyAdded ? [...order, ...ids.slice(synced.length)] : ids);
   }
 
   const cardOf = new Map(ids.map((id, i) => [id, cards[i]]));

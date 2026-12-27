@@ -298,12 +298,8 @@ function scopeWhere(scope: ListingScope) {
 /** How many products such a list has, before any filter. */
 export const countProducts = (scope: ListingScope) => db.$count(products, and(...scopeWhere(scope)));
 
-export async function listProducts(scope: ListingScope, f: ListingFilters) {
-  "use cache";
-  await catalogCacheLife();
-  cacheTag(CATALOG_TAG);
-
-  const base = scopeWhere(scope);
+/** The categories a list can be narrowed by: `subs` on a main category's page, `tree` everywhere else. */
+async function categoryChoice(scope: ListingScope) {
   // A category page is already one category; elsewhere (new, promo, search) the shopper can narrow by it.
   const tree = scope.categoryIds?.length ? [] : await getCategoryTree();
   // On a main category's page the shopper narrows by its subcategories instead.
@@ -315,6 +311,66 @@ export async function listProducts(scope: ListingScope, f: ListingFilters) {
           .where(and(inArray(categories.id, scope.categoryIds!), isNotNull(categories.parentId)))
           .orderBy(asc(categories.sort), asc(categories.id))
       : [];
+  return { tree, subs };
+}
+
+/** The products of a list that pass its filters, and their order. */
+async function filteredList(scope: ListingScope, f: ListingFilters, { tree, subs }: Awaited<ReturnType<typeof categoryChoice>>) {
+  const where = scopeWhere(scope);
+  if (f.categories?.length && (tree.length || subs.length)) {
+    const ids = subs.length
+      ? subs.filter((s) => f.categories!.includes(s.slug)).map((s) => s.id)
+      : tree.filter((r) => f.categories!.includes(r.slug)).flatMap((r) => [r.id, ...r.children.map((c) => c.id)]);
+    where.push(inArray(products.categoryId, ids.length ? ids : [-1]));
+  }
+  if (f.only?.includes("now")) where.push(isAtOnce);
+  if (f.only?.includes("promo")) where.push(isPromo);
+  if (f.only?.includes("new")) where.push(eq(products.isNew, true));
+  if (f.brands?.length) {
+    const ids = await db.select({ id: brands.id }).from(brands).where(inArray(brands.slug, f.brands));
+    where.push(inArray(products.brandId, ids.length ? ids.map((b) => b.id) : [-1]));
+  }
+  if (f.origins?.length) where.push(inArray(products.origin, f.origins));
+  if (f.min != null) where.push(gte(effectivePrice, f.min));
+  if (f.max != null) where.push(lte(effectivePrice, f.max));
+
+  // The product's number settles equal prices and names: without it a product could come twice, or not at all, when
+  // the list is read part by part.
+  const order = {
+    popular: scope.ids?.length ? [sql`case ${products.id} ${sql.join(scope.ids.map((id, i) => sql`when ${id} then ${i}`), sql` `)} end`] : shopOrder,
+    "price-asc": [asc(effectivePrice), desc(products.id)],
+    "price-desc": [desc(effectivePrice), desc(products.id)],
+    discount: [sql`(case when ${effectiveOldPrice} is null then 0 else 1.0 - 1.0 * ${effectivePrice} / ${effectiveOldPrice} end) desc`, desc(products.id)],
+    name: [asc(products.name), desc(products.id)],
+  }[f.sort ?? "popular"];
+  return { where: and(...where), order };
+}
+
+/**
+ * More products of a list, further down than the ones its page came with (see /api/listing). Only the products: the
+ * filters beside them were counted once, for the page.
+ */
+export async function listMore(scope: ListingScope, f: ListingFilters, skip: number, take: number) {
+  "use cache";
+  await catalogCacheLife();
+  cacheTag(CATALOG_TAG);
+
+  const { where, order } = await filteredList(scope, f, f.categories?.length ? await categoryChoice(scope) : { tree: [], subs: [] });
+  return cards()
+    .where(where)
+    .orderBy(...order)
+    .limit(take)
+    .offset(skip);
+}
+
+export async function listProducts(scope: ListingScope, f: ListingFilters) {
+  "use cache";
+  await catalogCacheLife();
+  cacheTag(CATALOG_TAG);
+
+  const base = scopeWhere(scope);
+  const choice = await categoryChoice(scope);
+  const { tree, subs } = choice;
 
   // Facets are computed on the scope only, so picking one brand does not hide the others.
   const [brandFacet, originFacet, [range], perCategory, [counts]] = await Promise.all([
@@ -361,40 +417,15 @@ export async function listProducts(scope: ListingScope, f: ListingFilters) {
       : tree.map((root) => ({ slug: root.slug, name: root.name, n: [root, ...root.children].reduce((sum, c) => sum + (countOf.get(c.id) ?? 0), 0) }))
   ).filter((c) => c.n > 0);
 
-  const where = [...base];
-  if (f.categories?.length && (tree.length || subs.length)) {
-    const ids = subs.length
-      ? subs.filter((s) => f.categories!.includes(s.slug)).map((s) => s.id)
-      : tree.filter((r) => f.categories!.includes(r.slug)).flatMap((r) => [r.id, ...r.children.map((c) => c.id)]);
-    where.push(inArray(products.categoryId, ids.length ? ids : [-1]));
-  }
-  if (f.only?.includes("now")) where.push(isAtOnce);
-  if (f.only?.includes("promo")) where.push(isPromo);
-  if (f.only?.includes("new")) where.push(eq(products.isNew, true));
-  if (f.brands?.length) {
-    const ids = await db.select({ id: brands.id }).from(brands).where(inArray(brands.slug, f.brands));
-    where.push(inArray(products.brandId, ids.length ? ids.map((b) => b.id) : [-1]));
-  }
-  if (f.origins?.length) where.push(inArray(products.origin, f.origins));
-  if (f.min != null) where.push(gte(effectivePrice, f.min));
-  if (f.max != null) where.push(lte(effectivePrice, f.max));
-
-  const order = {
-    popular: scope.ids?.length ? [sql`case ${products.id} ${sql.join(scope.ids.map((id, i) => sql`when ${id} then ${i}`), sql` `)} end`] : shopOrder,
-    "price-asc": [asc(effectivePrice)],
-    "price-desc": [desc(effectivePrice)],
-    discount: [sql`(case when ${effectiveOldPrice} is null then 0 else 1.0 - 1.0 * ${effectivePrice} / ${effectiveOldPrice} end) desc`],
-    name: [asc(products.name)],
-  }[f.sort ?? "popular"];
-
+  const { where, order } = await filteredList(scope, f, choice);
   const page = Math.max(1, f.page ?? 1);
   const [items, [{ total }]] = await Promise.all([
     cards()
-      .where(and(...where))
+      .where(where)
       .orderBy(...order)
       .limit(PER_PAGE)
       .offset((page - 1) * PER_PAGE),
-    db.select({ total: sql<number>`count(*)` }).from(products).where(and(...where)),
+    db.select({ total: sql<number>`count(*)` }).from(products).where(where),
   ]);
 
   return {

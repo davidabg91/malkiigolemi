@@ -8,7 +8,10 @@ export const SORTS = {
 } as const;
 export type SortKey = keyof typeof SORTS;
 
+/** How many products of a list come at a time: with the page, and then each time the customer nears the end. */
 export const PER_PAGE = 24;
+/** The most that is asked for in one go, when a list that was already long is brought up to date. */
+export const MOST_AT_ONCE = PER_PAGE * 20;
 
 /**
  * The largest photo the admin may choose. Vercel rejects request bodies over 4.5 MB, so anything bigger

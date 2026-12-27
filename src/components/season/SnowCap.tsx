@@ -192,9 +192,25 @@ export function SnowCap({ thin = false }: { thin?: boolean }) {
     };
     // Fires once at the start, when either changes size, and when the decoration's class shows the holder.
     const watch = new ResizeObserver(measure);
-    watch.observe(host);
-    watch.observe(span);
-    return () => watch.disconnect();
+    // Only near the screen: a long list has hundreds of cards, and snow with moving glints on all of them would make
+    // a phone slow.
+    const near = new IntersectionObserver(
+      (seen) => {
+        if (seen.at(-1)?.isIntersecting) {
+          watch.observe(host);
+          watch.observe(span);
+        } else {
+          watch.disconnect();
+          setAt(null);
+        }
+      },
+      { rootMargin: "600px 400px" },
+    );
+    near.observe(host);
+    return () => {
+      near.disconnect();
+      watch.disconnect();
+    };
   }, []);
 
   const art = useMemo(() => (at ? drift(at.w, at.r, at.seed, thin) : null), [at, thin]);
