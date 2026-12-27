@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { watchBack } from "@/lib/went-back";
 
 /** How many pages of the shop were opened since the site was loaded. */
 let opened = 0;
@@ -16,6 +17,7 @@ export const cameFromShop = () => opened > 1;
  */
 export function RouteScrollTop() {
   const pathname = usePathname();
+  useEffect(watchBack, []);
 
   useEffect(() => {
     opened += 1;

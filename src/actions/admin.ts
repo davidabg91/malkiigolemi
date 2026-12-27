@@ -379,7 +379,8 @@ export async function deleteProducts(_prev: BulkDeleteState, formData: FormData)
 /** A product's place before a change, so the change can be taken back. */
 export type ProductRank = { id: number; rank: number | null };
 
-const orderIds = z.array(z.number().int().positive()).min(1).max(100);
+// As many as a list can show once it is scrolled to its end.
+const orderIds = z.array(z.number().int().positive()).min(1).max(1000);
 
 /**
  * The admin dragged the products of a listing into a new order. The products swap the places they already
@@ -406,7 +407,7 @@ export async function saveProductOrder(ids: number[]): Promise<ProductRank[]> {
 /** Puts products back where they were before `saveProductOrder` or `resetProductOrder`. */
 export async function restoreProductOrder(previous: ProductRank[]): Promise<void> {
   await assertAdmin();
-  const rows = z.array(z.object({ id: z.number().int().positive(), rank: z.number().int().nullable() })).min(1).max(100).parse(previous);
+  const rows = z.array(z.object({ id: z.number().int().positive(), rank: z.number().int().nullable() })).min(1).max(1000).parse(previous);
   await db.transaction(async (tx) => {
     for (const r of rows) await tx.update(products).set({ rank: r.rank }).where(eq(products.id, r.id));
   });

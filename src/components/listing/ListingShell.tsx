@@ -3,7 +3,7 @@
 import { Check, SlidersHorizontal, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { btn } from "@/components/ui";
 import { SORTS, type SortKey } from "@/lib/listing";
 
@@ -91,6 +91,12 @@ function PriceRange({ lo, hi, value, onCommit }: { lo: number; hi: number; value
   );
 }
 
+/** A filter or the order was just changed here: the list that comes is shown from its beginning. */
+let fromTheStart = false;
+const showFromTheStart = () => {
+  fromTheStart = true;
+};
+
 export function ListingShell({
   basePath,
   preserve,
@@ -126,6 +132,16 @@ export function ListingShell({
     };
   }, [sheet]);
 
+  // Someone far down a long list would otherwise be left in the middle of the new one, or past its end. Only after a
+  // change made here: going back returns to the old place.
+  const results = useRef<HTMLDivElement>(null);
+  const shown = JSON.stringify(current);
+  useLayoutEffect(() => {
+    if (!fromTheStart) return;
+    fromTheStart = false;
+    if (results.current && results.current.getBoundingClientRect().top < 0) results.current.scrollIntoView({ behavior: "instant" });
+  }, [shown]);
+
   const go = (next: Partial<Current>) => {
     const c = { ...current, ...next };
     const qs = new URLSearchParams(preserve);
@@ -137,6 +153,7 @@ export function ListingShell({
     if (c.only.length) qs.set("only", c.only.join(","));
     if (c.sort !== "popular") qs.set("sort", c.sort);
     const s = qs.toString();
+    showFromTheStart();
     start(() => router.push(s ? `${basePath}?${s}` : basePath, { scroll: false }));
   };
 
@@ -241,7 +258,7 @@ export function ListingShell({
 
       {/* `min-w-0`: a grid item is otherwise as wide as the widest thing in it that cannot shrink, and on a
           narrow phone that made the whole page scroll sideways. */}
-      <div className="min-w-0">
+      <div ref={results} className="min-w-0 scroll-mt-48">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <p className="text-ink-soft" aria-live="polite">
             <strong className="font-semibold text-ink tabular-nums">{total}</strong> {total === 1 ? "продукт" : "продукта"}

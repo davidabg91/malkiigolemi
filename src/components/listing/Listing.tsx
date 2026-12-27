@@ -6,63 +6,12 @@ import { ProductCard } from "@/components/product/ProductCard";
 import { productGrid } from "@/components/product/product-grid";
 import { ShareButton } from "@/components/ShareButton";
 import { Breadcrumbs, btn } from "@/components/ui";
-import { SORTS, type SortKey } from "@/lib/listing";
+import { PER_PAGE } from "@/lib/listing";
+import { FILTER_KEYS, oneParam, parseFilters, toListingFilters, type SearchParams } from "@/lib/listing-params";
 import { listProducts, type ListingScope } from "@/lib/queries";
 import { site } from "@/lib/site";
-import { ListingShell, type Current } from "./ListingShell";
-import { SortableGrid } from "./SortableGrid";
-
-export type SearchParams = Record<string, string | string[] | undefined>;
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
-const list = (v: string | string[] | undefined) =>
-  one(v)
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .slice(0, 30);
-const euros = (v: string | string[] | undefined) => {
-  const n = Number(one(v));
-  return one(v) !== "" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
-};
-
-export function parseFilters(sp: SearchParams): Current & { page: number } {
-  const sort = one(sp.sort);
-  return {
-    categories: list(sp.cat),
-    brands: list(sp.brand),
-    // A country is its two-letter code; an origin outside the list is the text itself.
-    origins: list(sp.origin).map((o) => (/^[a-z]{2}$/i.test(o) ? o.toUpperCase() : o)),
-    min: euros(sp.min),
-    max: euros(sp.max),
-    only: list(sp.only).filter((k) => k === "now" || k === "promo" || k === "new"),
-    sort: (sort in SORTS ? sort : "popular") as SortKey,
-    page: Math.max(1, Math.floor(Number(one(sp.page))) || 1),
-  };
-}
-
-function Pagination({ page, pages, hrefFor }: { page: number; pages: number; hrefFor: (p: number) => string }) {
-  if (pages <= 1) return null;
-  const nums = Array.from({ length: pages }, (_, i) => i + 1).filter((n) => n === 1 || n === pages || Math.abs(n - page) <= 1);
-  return (
-    <nav aria-label="Страници" className="mt-10 flex justify-center">
-      <ul className="flex items-center gap-1.5">
-        {nums.map((n, i) => (
-          <li key={n} className="flex items-center gap-1.5">
-            {i > 0 && n - nums[i - 1] > 1 && <span className="px-1 text-ink-soft">…</span>}
-            <Link
-              href={hrefFor(n)}
-              aria-current={n === page ? "page" : undefined}
-              className={`grid h-11 min-w-11 place-items-center rounded-full px-3 text-sm font-semibold transition ${n === page ? "bg-ink text-cream" : "bg-paper shadow-soft hover:bg-lime"}`}
-            >
-              {n}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
+import { EndlessGrid } from "./EndlessGrid";
+import { ListingShell } from "./ListingShell";
 
 export function ListingHeader({
   crumbs,
@@ -108,27 +57,25 @@ export async function Listing({
   orderLabel?: string;
 }) {
   const f = parseFilters(searchParams);
-  const result = await listProducts(scope, {
-    categories: f.categories,
-    brands: f.brands,
-    origins: f.origins,
-    min: f.min != null ? f.min * 100 : undefined,
-    max: f.max != null ? f.max * 100 : undefined,
-    only: f.only,
-    sort: f.sort,
-    page: f.page,
-  });
+  const result = await listProducts(scope, toListingFilters(f));
 
   const hrefFor = (p: number) => {
     const qs = new URLSearchParams(preserve);
-    for (const key of ["cat", "brand", "origin", "min", "max", "only", "sort"] as const) {
-      const v = one(searchParams[key]);
+    for (const key of FILTER_KEYS) {
+      const v = oneParam(searchParams[key]);
       if (v) qs.set(key, v);
     }
     if (p > 1) qs.set("page", String(p));
     const s = qs.toString();
     return s ? `${basePath}?${s}` : basePath;
   };
+  // Another filter or order is another list, which starts from its beginning.
+  const listKey = hrefFor(result.page);
+  const query = new URLSearchParams({ scope: JSON.stringify(scope) });
+  for (const key of FILTER_KEYS) {
+    const v = oneParam(searchParams[key]);
+    if (v) query.set(key, v);
+  }
 
   return (
     <ListingShell
@@ -171,15 +118,28 @@ export async function Listing({
         </div>
       ) : (
         <>
-          <SortableGrid
+          {result.page > 1 && (
+            // An old link, or one from Google, to a list's second or third page: the products before it are above.
+            <p className="mb-6 flex justify-center">
+              <Link href={hrefFor(1)} className={btn.ghost}>
+                Към началото на списъка
+              </Link>
+            </p>
+          )}
+          <EndlessGrid
+            key={listKey}
+            listKey={listKey}
+            query={query.toString()}
+            nextHref={result.page < result.pages ? hrefFor(result.page + 1) : null}
             ids={result.items.map((p) => p.id)}
             cards={result.items.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
+            skip={(result.page - 1) * PER_PAGE}
+            total={result.total}
             // Arranging by hand makes sense in a category, in the shop's own order.
             sortable={Boolean(scope.categoryIds?.length) && f.sort === "popular"}
           />
-          <Pagination page={result.page} pages={result.pages} hrefFor={hrefFor} />
         </>
       )}
     </ListingShell>
