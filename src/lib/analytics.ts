@@ -152,6 +152,18 @@ const KIND_LABELS: Record<string, string> = {
 
 const n = sql<number>`count(*)`;
 const visitors = sql<number>`count(distinct ${events.visitor})`;
+/** What was searched for, on the views of the search page; null for every other event. */
+const searched = sql<string | null>`case when ${events.type} = 'view' and ${events.kind} = 'search' then ${events.label} end`;
+
+/** Adds up the numbers given for each key. */
+function countBy<K>(pairs: [K, number][]) {
+  const out = new Map<K, number>();
+  for (const [key, by] of pairs) out.set(key, (out.get(key) ?? 0) + by);
+  return out;
+}
+
+/** The same, the biggest first and equal ones by name. */
+const ranked = (pairs: [string, number][]) => [...countBy(pairs)].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
 
 export async function getVisitStats(periodId: VisitPeriodId) {
   const period = VISIT_PERIODS.find((p) => p.id === periodId) ?? VISIT_PERIODS[1];
@@ -162,69 +174,61 @@ export async function getVisitStats(periodId: VisitPeriodId) {
   const inPeriod = gte(events.day, from);
   const of = (type: (typeof events.type.enumValues)[number]) => and(inPeriod, eq(events.type, type));
 
-  const [byDay, byHour, totals, prevTotals, time, timeByKind, kinds, pageViews, cartAdds, clicks, searches, sources, devices, funnelRows, live, orderTotals] =
-    await Promise.all([
-      db
-        .select({ day: events.day, visitors, views: sql<number>`sum(case when ${events.type} = 'view' then 1 else 0 end)` })
-        .from(events)
-        .where(inPeriod)
-        .groupBy(events.day),
-      db.select({ hour: events.hour, n }).from(events).where(of("view")).groupBy(events.hour),
-      db.select({ visitors, views: sql<number>`coalesce(sum(case when ${events.type} = 'view' then 1 else 0 end), 0)` }).from(events).where(inPeriod),
-      db.select({ visitors }).from(events).where(and(gte(events.day, prevFrom), lt(events.day, from))),
-      // Time per visit: the seconds each visitor's pages were on screen that day, added up.
-      db
-        .select({ visits: sql<number>`count(*)`, seconds: sql<number>`coalesce(sum(s), 0)`, short: sql<number>`coalesce(sum(case when s < 10 then 1 else 0 end), 0)` })
-        .from(
-          db
-            .select({ s: sql<number>`sum(${events.value})`.as("s") })
-            .from(events)
-            .where(of("time"))
-            .groupBy(events.visitor)
-            .as("per_visit"),
-        ),
-      db.select({ kind: events.kind, seconds: sql<number>`sum(${events.value})`, n }).from(events).where(of("time")).groupBy(events.kind),
-      db.select({ kind: events.kind, n, visitors }).from(events).where(of("view")).groupBy(events.kind),
-      // The pages of products and categories, matched to them below: a join on the address has no index to use,
-      // so it would read all the views again for every product.
-      db
-        .select({ path: events.path, n, visitors })
-        .from(events)
-        .where(and(of("view"), inArray(events.kind, ["product", "category"])))
-        .groupBy(events.path),
-      db
-        .select({ id: products.id, name: products.name, unit: products.unit, n, visitors })
-        .from(events)
-        .innerJoin(products, eq(events.productId, products.id))
-        .where(of("cart_add"))
-        .groupBy(products.id),
-      db.select({ label: events.label, n, visitors }).from(events).where(of("click")).groupBy(events.label).orderBy(sql`count(*) desc`).limit(15),
-      db
-        .select({ label: events.label, n })
-        .from(events)
-        .where(and(of("view"), eq(events.kind, "search"), sql`${events.label} is not null`))
-        .groupBy(events.label)
-        .orderBy(sql`count(*) desc`)
-        .limit(12),
-      db.select({ source: events.source, n }).from(events).where(and(of("view"), sql`${events.source} is not null`)).groupBy(events.source).orderBy(sql`count(*) desc`).limit(8),
-      db.select({ device: events.device, visitors }).from(events).where(of("view")).groupBy(events.device),
-      // One row per visitor: how far down the path to an order they got.
-      db
-        .select({
-          product: sql<number>`max(case when ${events.type} = 'view' and ${events.kind} = 'product' then 1 else 0 end)`,
-          cart: sql<number>`max(case when ${events.type} = 'cart_add' then 1 else 0 end)`,
-          checkout: sql<number>`max(case when ${events.type} = 'view' and ${events.kind} = 'checkout' then 1 else 0 end)`,
-          order: sql<number>`max(case when ${events.type} = 'order' then 1 else 0 end)`,
-        })
-        .from(events)
-        .where(inPeriod)
-        .groupBy(events.visitor),
-      db
-        .select({ visitors })
-        .from(events)
-        .where(and(eq(events.day, today), gte(events.createdAt, new Date(Date.now() - 5 * 60_000)))),
-      db.select({ value: sql<number>`coalesce(sum(${events.value}), 0)` }).from(events).where(of("order")),
-    ]);
+  // Every query here reads all its rows from the database, which counts them against a monthly limit. So the numbers
+  // come from a few passes over the period and are put together below, instead of one pass for each number.
+  const [perVisitor, tally, prevTotals, pageViews, cartAdds, clicks, live] = await Promise.all([
+    // One row per visitor (their id changes every day): what they did, and how far down the path to an order they got.
+    db
+      .select({
+        day: events.day,
+        visitor: events.visitor,
+        views: sql<number>`sum(case when ${events.type} = 'view' then 1 else 0 end)`,
+        /** The kinds of page they opened and their device, comma-separated; null without a view. */
+        kinds: sql<string | null>`group_concat(distinct case when ${events.type} = 'view' then ${events.kind} end)`,
+        devices: sql<string | null>`group_concat(distinct case when ${events.type} = 'view' then coalesce(${events.device}, 'desktop') end)`,
+        timed: sql<number>`sum(case when ${events.type} = 'time' then 1 else 0 end)`,
+        /** The seconds their pages were on screen; null when none was measured. */
+        seconds: sql<number | null>`sum(case when ${events.type} = 'time' then ${events.value} end)`,
+        product: sql<number>`max(case when ${events.type} = 'view' and ${events.kind} = 'product' then 1 else 0 end)`,
+        cart: sql<number>`max(case when ${events.type} = 'cart_add' then 1 else 0 end)`,
+        checkout: sql<number>`max(case when ${events.type} = 'view' and ${events.kind} = 'checkout' then 1 else 0 end)`,
+        order: sql<number>`max(case when ${events.type} = 'order' then 1 else 0 end)`,
+        orderValue: sql<number>`coalesce(sum(case when ${events.type} = 'order' then ${events.value} end), 0)`,
+      })
+      .from(events)
+      .where(inPeriod)
+      .groupBy(events.day, events.visitor),
+    // Everything that is only counted, not told apart by visitor.
+    db
+      .select({ type: events.type, kind: events.kind, hour: events.hour, source: events.source, search: searched, n, seconds: sql<number | null>`sum(${events.value})` })
+      .from(events)
+      .where(and(inPeriod, inArray(events.type, ["view", "time"])))
+      .groupBy(events.type, events.kind, events.hour, events.source, searched),
+    db.select({ visitors }).from(events).where(and(gte(events.day, prevFrom), lt(events.day, from))),
+    // The pages of products and categories, matched to them below: a join on the address has no index to use,
+    // so it would read all the views again for every product.
+    db
+      .select({ path: events.path, n, visitors })
+      .from(events)
+      .where(and(of("view"), inArray(events.kind, ["product", "category"])))
+      .groupBy(events.path),
+    db
+      .select({ id: products.id, name: products.name, unit: products.unit, n, visitors })
+      .from(events)
+      .innerJoin(products, eq(events.productId, products.id))
+      .where(of("cart_add"))
+      .groupBy(products.id),
+    db.select({ label: events.label, n, visitors }).from(events).where(of("click")).groupBy(events.label).orderBy(sql`count(*) desc`).limit(15),
+    db
+      .select({ visitors })
+      .from(events)
+      .where(and(eq(events.day, today), gte(events.createdAt, new Date(Date.now() - 5 * 60_000)))),
+  ]);
+  const sum = (of: number[]) => of.reduce((a, b) => a + b, 0);
+  const viewed = tally.filter((t) => t.type === "view");
+  const kindVisitors = countBy(perVisitor.flatMap((v) => v.kinds?.split(",") ?? []).map((kind) => [kind, 1]));
+  // A visit is a visitor whose time was measured.
+  const visits = perVisitor.filter((v) => Number(v.timed) > 0);
 
   // Units sold per product in the same days, to set next to "added to the cart".
   const addedIds = cartAdds.map((c) => c.id);
@@ -246,10 +250,11 @@ export async function getVisitStats(periodId: VisitPeriodId) {
     .innerJoin(orders, eq(orders.id, orderItems.orderId))
     .where(and(eq(orders.source, "site"), gte(orders.createdAt, new Date(Date.now() - period.days * 86_400_000)), sql`${orders.status} not in ('cancelled', 'merged')`));
 
-  const dayMap = new Map(byDay.map((d) => [d.day, d]));
-  const series = days.map((key) => ({ key, label: dayLabel(key), visitors: Number(dayMap.get(key)?.visitors ?? 0), views: Number(dayMap.get(key)?.views ?? 0) }));
-  const hourMap = new Map(byHour.map((h) => [h.hour, Number(h.n)]));
-  const hours = Array.from({ length: 24 }, (_, h) => ({ hour: h, views: hourMap.get(h) ?? 0 }));
+  const dayViews = countBy(perVisitor.map((v) => [v.day, Number(v.views)]));
+  const dayVisitors = countBy(perVisitor.map((v) => [v.day, 1]));
+  const series = days.map((key) => ({ key, label: dayLabel(key), visitors: dayVisitors.get(key) ?? 0, views: dayViews.get(key) ?? 0 }));
+  const hourViews = countBy(viewed.map((t) => [t.hour, Number(t.n)]));
+  const hours = Array.from({ length: 24 }, (_, h) => ({ hour: h, views: hourViews.get(h) ?? 0 }));
 
   // Categories: their own pages plus the pages of their products, rolled up to the top-level category.
   const [cats, allProducts] = await Promise.all([
@@ -283,41 +288,41 @@ export async function getVisitStats(periodId: VisitPeriodId) {
 
   const addsOf = new Map(cartAdds.map((c) => [c.id, Number(c.n)]));
   const funnel = {
-    visitors: funnelRows.length,
-    product: funnelRows.filter((r) => r.product).length,
-    cart: funnelRows.filter((r) => r.cart).length,
-    checkout: funnelRows.filter((r) => r.cart && r.checkout).length,
-    order: funnelRows.filter((r) => r.order).length,
+    visitors: perVisitor.length,
+    product: perVisitor.filter((r) => r.product).length,
+    cart: perVisitor.filter((r) => r.cart).length,
+    checkout: perVisitor.filter((r) => r.cart && r.checkout).length,
+    order: perVisitor.filter((r) => r.order).length,
     /** Put something in the cart and left without ordering. */
-    abandoned: funnelRows.filter((r) => r.cart && !r.order).length,
+    abandoned: perVisitor.filter((r) => r.cart && !r.order).length,
   };
-  const timeRow = time[0];
+  const views = sum(viewed.map((t) => Number(t.n)));
+  const timed = tally.filter((t) => t.type === "time");
+  const timedPages = countBy(timed.map((t) => [t.kind, Number(t.n)]));
+  const timedSeconds = countBy(timed.map((t) => [t.kind, Number(t.seconds)]));
 
   return {
     period,
-    hasData: Number(totals[0]?.views ?? 0) > 0,
+    hasData: views > 0,
     live: Number(live[0]?.visitors ?? 0),
     kpis: {
-      visitors: Number(totals[0]?.visitors ?? 0),
+      visitors: perVisitor.length,
       prevVisitors: period.days === 90 ? null : Number(prevTotals[0]?.visitors ?? 0),
-      views: Number(totals[0]?.views ?? 0),
-      perDay: Number(totals[0]?.visitors ?? 0) / period.days,
-      avgSeconds: Number(timeRow?.visits) ? Number(timeRow.seconds) / Number(timeRow.visits) : 0,
+      views,
+      perDay: perVisitor.length / period.days,
+      avgSeconds: visits.length ? sum(visits.map((v) => Number(v.seconds))) / visits.length : 0,
       /** Share of visits that left within 10 seconds. */
-      bounce: Number(timeRow?.visits) ? Number(timeRow.short) / Number(timeRow.visits) : 0,
-      orderValue: Number(orderTotals[0]?.value ?? 0),
+      bounce: visits.length ? visits.filter((v) => v.seconds != null && Number(v.seconds) < 10).length / visits.length : 0,
+      orderValue: sum(perVisitor.map((v) => Number(v.orderValue))),
       /** Products (pieces) in an order from the site, on average; 0 without orders. */
       perOrder: Number(basket?.orders) ? Number(basket.units) / Number(basket.orders) : 0,
     },
     series,
     hours,
-    kinds: kinds
-      .map((k) => ({ key: k.kind, label: KIND_LABELS[k.kind] ?? k.kind, value: Number(k.n), visitors: Number(k.visitors) }))
-      .sort((a, b) => b.value - a.value),
-    timeByKind: timeByKind
-      .filter((k) => Number(k.n) > 0)
-      .map((k) => ({ key: k.kind, label: KIND_LABELS[k.kind] ?? k.kind, value: Math.round(Number(k.seconds) / Number(k.n)) }))
-      .sort((a, b) => b.value - a.value),
+    kinds: ranked(viewed.map((t) => [t.kind, Number(t.n)])).map(([kind, value]) => ({ key: kind, label: KIND_LABELS[kind] ?? kind, value, visitors: kindVisitors.get(kind) ?? 0 })),
+    timeByKind: [...timedPages]
+      .map(([kind, pages]) => ({ key: kind, label: KIND_LABELS[kind] ?? kind, value: Math.round((timedSeconds.get(kind) ?? 0) / pages) }))
+      .sort((a, b) => b.value - a.value || (a.key < b.key ? -1 : 1)),
     products: productViews
       .map((p) => ({ id: p.id, name: `${p.name} ${p.unit}`.trim(), views: p.n, visitors: p.visitors, adds: addsOf.get(p.id) ?? 0 }))
       .sort((a, b) => b.views - a.views)
@@ -330,9 +335,15 @@ export async function getVisitStats(periodId: VisitPeriodId) {
       .sort((a, b) => b.adds - a.adds)
       .slice(0, 12),
     clicks: clicks.map((c) => ({ label: c.label ?? "—", value: Number(c.n), visitors: Number(c.visitors) })),
-    searches: searches.map((s) => ({ label: s.label ?? "", value: Number(s.n) })),
-    sources: sources.map((s) => ({ label: s.source === "pismo" ? "седмичното писмо" : (s.source ?? ""), value: Number(s.n) })),
-    devices: devices.map((d) => ({ device: d.device ?? "desktop", visitors: Number(d.visitors) })),
+    searches: ranked(viewed.flatMap((t) => (t.search != null ? [[t.search, Number(t.n)]] : [])))
+      .slice(0, 12)
+      .map(([label, value]) => ({ label, value })),
+    sources: ranked(viewed.flatMap((t) => (t.source != null ? [[t.source, Number(t.n)]] : [])))
+      .slice(0, 8)
+      .map(([source, value]) => ({ label: source === "pismo" ? "седмичното писмо" : source, value })),
+    devices: [...countBy(perVisitor.flatMap((v) => v.devices?.split(",") ?? []).map((device) => [device, 1]))]
+      .map(([device, count]) => ({ device, visitors: count }))
+      .sort((a, b) => (a.device < b.device ? -1 : 1)),
     funnel,
   };
 }
