@@ -2,20 +2,16 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SnowCap } from "@/components/season/SnowCap";
-import { AtOnce, FreeTruck, Hot, SaleTag, Storefront, UpToFive } from "@/components/shop-icons";
 
 /**
- * A button in the header row. On a phone it leans like the shop's headings: white, with a red or orange field at its
- * start that holds a sign made of letters („%“, „24ч“), no drawn icon and nothing black; the shape and the sizes are
- * in globals.css (`.cat-chip`) and follow the scroll position (`--p`).
- * On a tablet it is a raised card with the icon above the name, and on a computer the buttons share the whole row,
- * lower, with the icon before the name.
+ * A button in the header row. It leans like the shop's headings: white, with a red or orange field at its start that
+ * holds a sign made of letters („%“, „24ч“), no drawn icon and nothing black. The shape and the sizes are in
+ * globals.css (`.cat-chip`): on a phone they follow the scroll position (`--p`), on a computer they are larger and fixed.
  */
 const chip =
-  "cat-chip flex shrink-0 items-center justify-center text-center font-bold leading-[1.1] text-ink transition-[filter,scale] duration-200 raised hover:brightness-[0.97] active:scale-95 md:h-[4.9rem] md:min-w-[6.25rem] md:max-w-[8rem] md:flex-col md:gap-1.5 md:rounded-[1.15rem] md:px-2.5 md:text-[0.84rem] lg:h-14 lg:min-w-0 lg:max-w-none lg:flex-1 lg:flex-row lg:gap-1.5 lg:px-1.5 lg:text-left lg:text-[0.78rem] xl:gap-2.5 xl:px-2 xl:text-[0.92rem]";
-const chipIcon = "h-8 w-8 shrink-0 max-md:hidden lg:max-xl:h-7 lg:max-xl:w-7";
+  "cat-chip flex shrink-0 items-center justify-center text-center font-bold leading-[1.1] transition-[filter,scale,translate] duration-200 hover:brightness-[0.97] active:scale-95 md:text-left md:hover:-translate-y-0.5 md:hover:brightness-[1.03]";
 
 /** How far the page must be scrolled for the buttons to reach their small size, in pixels. */
 const SHRINK_OVER = 150;
@@ -93,51 +89,24 @@ function RowArrow({ way, show, onClick }: { way: "back" | "on"; show: boolean; o
   );
 }
 
-// A 14-point starburst, wider than tall, around the centre of a 48 × 38 box.
-const BURST = Array.from({ length: 28 }, (_, i) => {
-  const r = i % 2 ? 19.5 : 23.5;
-  const a = (i * Math.PI) / 14;
-  return `${(24 + r * Math.sin(a)).toFixed(2)},${(19 - r * 0.78 * Math.cos(a)).toFixed(2)}`;
-}).join(" ");
-
-/** The red "NEW" sticker shops put on fresh arrivals. */
-function NewSign({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 48 38" className={className} aria-hidden>
-      <polygon points={BURST} className="fill-tomato" />
-      <text
-        x="24"
-        y="24.2"
-        textAnchor="middle"
-        transform="rotate(-12 24 19)"
-        className="fill-white"
-        style={{ font: "900 15px var(--font-onest), sans-serif", letterSpacing: "0.02em" }}
-      >
-        NEW
-      </text>
-    </svg>
-  );
-}
-
 type QuickLink = {
   href: string;
   label: string;
-  Icon: ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: boolean }>;
-  className?: string;
+  /** Broken into two lines where a computer's window is too narrow for the whole row. */
   twoLines?: boolean;
-  /** The sign before the name on a phone (`.cat-chip-mark`). */
+  /** The sign before the name (`.cat-chip-mark`). */
   mark?: string;
 };
 
 /** What there is besides the categories, which have the button and the home page's tiles to themselves. */
 const LINKS: QuickLink[] = [
-  { href: "/promo", label: "Промоции", Icon: SaleTag, className: `${chipIcon} text-tomato`, mark: "%" },
-  { href: "/novi", label: "Нови", Icon: NewSign, className: "-my-0.5 h-9 w-11 shrink-0 max-md:hidden", mark: "new" },
-  { href: "/nalichni", label: "Налични веднага", Icon: AtOnce, twoLines: true, mark: "24ч" },
-  { href: "/nai-tarseni", label: "Най-търсени", Icon: Hot, mark: "топ" },
-  { href: "/bezplatna-dostavka", label: "Безплатна доставка", Icon: FreeTruck, twoLines: true, mark: "0€" },
-  { href: "/do-5-evro", label: "До 5 €", Icon: UpToFive, mark: "€" },
-  { href: "/produkti", label: "Всички продукти", Icon: Storefront, twoLines: true },
+  { href: "/promo", label: "Промоции", mark: "%" },
+  { href: "/novi", label: "Нови", mark: "new" },
+  { href: "/nalichni", label: "Налични веднага", twoLines: true, mark: "24ч" },
+  { href: "/nai-tarseni", label: "Най-търсени", mark: "топ" },
+  { href: "/bezplatna-dostavka", label: "Безплатна доставка", twoLines: true, mark: "0€" },
+  { href: "/do-5-evro", label: "До 5 €", mark: "€" },
+  { href: "/produkti", label: "Всички продукти", twoLines: true },
 ];
 
 /** `empty`: the addresses of the lists with nothing in them right now (lib/quick-links.ts). */
@@ -165,15 +134,14 @@ export function QuickLinks({ empty }: { empty: string[] }) {
         // Centred on a computer; "safe" keeps the first buttons reachable when the row is wider than the screen.
         className="cat-row no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-3 pb-4 pt-1 sm:-mx-2 sm:px-2 md:justify-center-safe"
       >
-        {links.map(({ href, label, Icon, className, twoLines, mark }) => (
+        {links.map(({ href, label, twoLines, mark }) => (
           <Link key={href} href={href} className={chip}>
             {mark && (
               <span className="cat-chip-mark" data-short={mark.length === 1 || undefined} aria-hidden>
                 {mark}
               </span>
             )}
-            <Icon className={className ?? chipIcon} strokeWidth={1.75} aria-hidden />
-            <span className={`whitespace-nowrap ${twoLines ? "md:w-min md:whitespace-normal" : ""}`}>{label}</span>
+            <span className={`whitespace-nowrap ${twoLines ? "md:max-[86rem]:w-min md:max-[86rem]:whitespace-normal" : ""}`}>{label}</span>
             <SnowCap thin />
           </Link>
         ))}
