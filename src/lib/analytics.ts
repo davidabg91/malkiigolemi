@@ -162,7 +162,7 @@ export async function getVisitStats(periodId: VisitPeriodId) {
   const inPeriod = gte(events.day, from);
   const of = (type: (typeof events.type.enumValues)[number]) => and(inPeriod, eq(events.type, type));
 
-  const [byDay, byHour, totals, prevTotals, time, timeByKind, kinds, productViews, cartAdds, categoryPages, clicks, searches, sources, devices, funnelRows, live, orderTotals] =
+  const [byDay, byHour, totals, prevTotals, time, timeByKind, kinds, pageViews, cartAdds, clicks, searches, sources, devices, funnelRows, live, orderTotals] =
     await Promise.all([
       db
         .select({ day: events.day, visitors, views: sql<number>`sum(case when ${events.type} = 'view' then 1 else 0 end)` })
@@ -185,24 +185,19 @@ export async function getVisitStats(periodId: VisitPeriodId) {
         ),
       db.select({ kind: events.kind, seconds: sql<number>`sum(${events.value})`, n }).from(events).where(of("time")).groupBy(events.kind),
       db.select({ kind: events.kind, n, visitors }).from(events).where(of("view")).groupBy(events.kind),
+      // The pages of products and categories, matched to them below: a join on the address has no index to use,
+      // so it would read all the views again for every product.
       db
-        .select({ id: products.id, name: products.name, unit: products.unit, categoryId: products.categoryId, n, visitors })
+        .select({ path: events.path, n, visitors })
         .from(events)
-        .innerJoin(products, eq(events.path, sql`'/produkt/' || ${products.slug}`))
-        .where(of("view"))
-        .groupBy(products.id),
+        .where(and(of("view"), inArray(events.kind, ["product", "category"])))
+        .groupBy(events.path),
       db
         .select({ id: products.id, name: products.name, unit: products.unit, n, visitors })
         .from(events)
         .innerJoin(products, eq(events.productId, products.id))
         .where(of("cart_add"))
         .groupBy(products.id),
-      db
-        .select({ id: categories.id, n })
-        .from(events)
-        .innerJoin(categories, eq(events.path, sql`'/kategoria/' || ${categories.slug}`))
-        .where(of("view"))
-        .groupBy(categories.id),
       db.select({ label: events.label, n, visitors }).from(events).where(of("click")).groupBy(events.label).orderBy(sql`count(*) desc`).limit(15),
       db
         .select({ label: events.label, n })
@@ -257,7 +252,15 @@ export async function getVisitStats(periodId: VisitPeriodId) {
   const hours = Array.from({ length: 24 }, (_, h) => ({ hour: h, views: hourMap.get(h) ?? 0 }));
 
   // Categories: their own pages plus the pages of their products, rolled up to the top-level category.
-  const cats = await db.select({ id: categories.id, name: categories.name, parentId: categories.parentId, slug: categories.slug }).from(categories);
+  const [cats, allProducts] = await Promise.all([
+    db.select({ id: categories.id, name: categories.name, parentId: categories.parentId, slug: categories.slug }).from(categories),
+    db.select({ id: products.id, slug: products.slug, name: products.name, unit: products.unit, categoryId: products.categoryId }).from(products),
+  ]);
+  const viewsOf = new Map(pageViews.map((p) => [p.path, { n: Number(p.n), visitors: Number(p.visitors) }]));
+  const productViews = allProducts.flatMap(({ slug, ...p }) => {
+    const seen = viewsOf.get(`/produkt/${slug}`);
+    return seen ? [{ ...p, ...seen }] : [];
+  });
   const catOf = new Map(cats.map((c) => [c.id, c]));
   const rootOf = (id: number | null) => {
     let c = id == null ? undefined : catOf.get(id);
@@ -272,8 +275,11 @@ export async function getVisitStats(periodId: VisitPeriodId) {
     row[field] += by;
     catViews.set(root.id, row);
   };
-  for (const c of categoryPages) bump(c.id, "pages", Number(c.n));
-  for (const p of productViews) bump(p.categoryId, "products", Number(p.n));
+  for (const c of cats) {
+    const seen = viewsOf.get(`/kategoria/${c.slug}`);
+    if (seen) bump(c.id, "pages", seen.n);
+  }
+  for (const p of productViews) bump(p.categoryId, "products", p.n);
 
   const addsOf = new Map(cartAdds.map((c) => [c.id, Number(c.n)]));
   const funnel = {
@@ -313,7 +319,7 @@ export async function getVisitStats(periodId: VisitPeriodId) {
       .map((k) => ({ key: k.kind, label: KIND_LABELS[k.kind] ?? k.kind, value: Math.round(Number(k.seconds) / Number(k.n)) }))
       .sort((a, b) => b.value - a.value),
     products: productViews
-      .map((p) => ({ id: p.id, name: `${p.name} ${p.unit}`.trim(), views: Number(p.n), visitors: Number(p.visitors), adds: addsOf.get(p.id) ?? 0 }))
+      .map((p) => ({ id: p.id, name: `${p.name} ${p.unit}`.trim(), views: p.n, visitors: p.visitors, adds: addsOf.get(p.id) ?? 0 }))
       .sort((a, b) => b.views - a.views)
       .slice(0, 15),
     categories: [...catViews.entries()]

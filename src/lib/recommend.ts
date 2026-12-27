@@ -13,7 +13,7 @@ import { CATALOG_TAG, getLiveCards, sellable, type ProductCardData } from "./que
  * a product is opened. Nothing is kept about the customer.
  */
 
-type Entry = { id: number; price: number; views: number; choice: boolean; out: boolean; categoryId: number; rootId: number };
+type Entry = { id: number; slug: string; price: number; views: number; choice: boolean; out: boolean; categoryId: number; rootId: number };
 
 /** Every product on sale, the most opened first, with just what choosing needs. */
 async function getPool(): Promise<{ entries: Entry[]; near: Record<number, number[]> }> {
@@ -23,7 +23,7 @@ async function getPool(): Promise<{ entries: Entry[]; near: Record<number, numbe
 
   const [rows, tree] = await Promise.all([
     db
-      .select({ id: products.id, price: products.price, views: products.views, colors: products.colorOptions, onHand: products.onHand, categoryId: products.categoryId, rootId: sql<number>`coalesce(${categories.parentId}, ${categories.id})` })
+      .select({ id: products.id, slug: products.slug, price: products.price, views: products.views, colors: products.colorOptions, onHand: products.onHand, categoryId: products.categoryId, rootId: sql<number>`coalesce(${categories.parentId}, ${categories.id})` })
       .from(products)
       .innerJoin(categories, eq(products.categoryId, categories.id))
       .where(sellable)
@@ -87,17 +87,21 @@ export async function getMostWantedIds(count: number): Promise<number[]> {
   const since = new Date(Date.now() - WANTED_DAYS * 86_400_000).toISOString().slice(0, 10);
   const [{ entries }, opened] = await Promise.all([
     getPool(),
+    // Matched to the products here, not in the query: a join on the address has no index to use, so it read all
+    // these views again for every product (the database counts, and charges for, every row read).
     db
-      .select({ id: products.id })
+      .select({ path: events.path, visitors: sql<number>`count(distinct ${events.visitor})` })
       .from(events)
-      .innerJoin(products, eq(events.path, sql`'/produkt/' || ${products.slug}`))
       .where(and(eq(events.type, "view"), eq(events.kind, "product"), gte(events.day, since)))
-      .groupBy(products.id)
-      .orderBy(desc(sql`count(distinct ${events.visitor})`), desc(products.views)),
+      .groupBy(events.path),
   ]);
-  const onSale = new Set(entries.map((e) => e.id));
-  const ids = new Set([...opened.map((p) => p.id).filter((id) => onSale.has(id)), ...entries.map((e) => e.id)]);
-  return [...ids].slice(0, count);
+  const visitorsOf = new Map(opened.map((o) => [o.path, Number(o.visitors)]));
+  const visitors = (e: Entry) => visitorsOf.get(`/produkt/${e.slug}`) ?? 0;
+  // The entries come the most opened of all time first, and equal ones keep that order.
+  return entries
+    .toSorted((a, b) => visitors(b) - visitors(a))
+    .slice(0, count)
+    .map((e) => e.id);
 }
 
 export async function getMostWanted(count = 12): Promise<ProductCardData[]> {
