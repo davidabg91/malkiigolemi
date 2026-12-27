@@ -4,6 +4,7 @@ import { BandHeading } from "@/components/BandHeading";
 import { Benefits } from "@/components/home/Benefits";
 import { Bento } from "@/components/home/Bento";
 import { BrandMarquee } from "@/components/home/BrandMarquee";
+import { BulkPanel } from "@/components/home/BulkPanel";
 import { FacebookSection } from "@/components/home/FacebookSection";
 import { OriginTabs } from "@/components/home/OriginTabs";
 import { PromoRibbon } from "@/components/home/PromoRibbon";
@@ -11,10 +12,7 @@ import { RegisterBanner } from "@/components/home/RegisterBanner";
 import { FirGarland } from "@/components/season/FirGarland";
 import { Snowy } from "@/components/season/Snowy";
 import { Carousel } from "@/components/product/Carousel";
-import { ProductVisual } from "@/components/product/PackShot";
 import { ProductCard } from "@/components/product/ProductCard";
-import { btn } from "@/components/ui";
-import { formatPrice } from "@/lib/format";
 import { getCategoryShowcase, getCategoryTree, getHomeData } from "@/lib/queries";
 import { getMostWanted } from "@/lib/recommend";
 import { getSeason } from "@/lib/season-settings";
@@ -67,41 +65,7 @@ export default async function HomePage() {
 
       {home.bulk.length > 0 && (
         <Snowy wide>
-        <section className="relative isolate overflow-hidden rounded-tile bg-forest-deep px-6 py-10 text-cream sm:px-10 sm:py-14" aria-labelledby="bulk-heading">
-          <span className="absolute -right-24 -top-24 -z-10 h-80 w-80 rounded-full bg-forest" aria-hidden />
-          <span className="absolute -bottom-32 left-1/3 -z-10 h-72 w-72 rounded-full bg-lime/10" aria-hidden />
-          <div className="grid items-center gap-10 lg:grid-cols-[1fr_1.5fr]">
-            <div>
-              <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-lime">Зареди за месеца</p>
-              <h2 id="bulk-heading" className="font-display text-3xl font-semibold leading-[1.1] tracking-tight sm:text-4xl">
-                Купи повече, <span className="text-lime">плати по-малко</span>
-              </h2>
-              <p className="mt-4 max-w-md text-cream/75">
-                Любимите продукти идват с по-добра цена, когато вземеш няколко броя. Отстъпката се прилага автоматично в количката.
-              </p>
-              <Link href="/promo" className={`${btn.lime} mt-7`}>
-                Виж всички оферти
-                <ArrowRight className="h-[18px] w-[18px]" />
-              </Link>
-            </div>
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {home.bulk.map((p) => (
-                <li key={p.id} className="min-w-0">
-                  <Link href={`/produkt/${p.slug}`} className="group flex h-full flex-col rounded-3xl bg-cream/[0.07] p-4 ring-1 ring-cream/10 backdrop-blur transition hover:bg-cream/[0.12]">
-                    <ProductVisual product={p} size={128} className="mx-auto h-32 w-28 max-w-full transition-transform duration-500 ease-out-soft group-hover:-rotate-3 group-hover:scale-105" />
-                    <p className="mt-3 line-clamp-2 text-sm font-medium leading-snug">{p.name}</p>
-                    <p className="mt-auto pt-3 text-xs text-cream/60">от {p.bulkMinQty} бр</p>
-                    {/* One under the other: side by side they run out of the narrow card on a phone. */}
-                    <p className="mt-0.5 flex flex-col whitespace-nowrap leading-tight">
-                      <span className="text-xs text-cream/60 line-through tabular-nums">{formatPrice(p.price)}</span>
-                      <span className="text-lg font-bold text-lime tabular-nums">{formatPrice(p.bulkPrice ?? p.price)}</span>
-                    </p>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
+          <BulkPanel products={home.bulk} />
         </Snowy>
       )}
 

@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { splitTitle } from "@/lib/split-title";
 
 // Not preloaded: on the home page and a product's page the first of these headings is far below what is seen first.
-const heavy = Fira_Sans({ weight: "900", style: "italic", subsets: ["cyrillic"], display: "swap", preload: false });
+export const heavy = Fira_Sans({ weight: "900", style: "italic", subsets: ["cyrillic"], display: "swap", preload: false });
 
 /**
  * The headings of the shop's sections, after the owner's picture: heavy slanted capitals, the last line in
