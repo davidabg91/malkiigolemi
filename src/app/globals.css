@@ -195,7 +195,7 @@
 }
 
 /*
- * The header's quick links on a phone shrink a little as the page is scrolled. `--p` goes from 0 (top of the
+ * On a phone the header's quick links shrink a little as the page is scrolled. `--p` goes from 0 (top of the
  * page) to 1 (scrolled) and is set from the scroll position itself (see QuickLinks), so every size follows
  * the finger instead of jumping from one state to the other.
  */
@@ -225,38 +225,42 @@
   }
   .cat-chip {
     --h: calc(2.75rem - var(--p, 0) * 0.3rem);
-    --lean: -13deg;
-    position: relative;
-    isolation: isolate;
-    height: var(--h);
-    padding-inline: calc(1.05rem - var(--p, 0) * 0.1rem);
-    gap: 0.65rem;
-    border: 0;
-    /* Only for the snow, which is drawn after the corners; the leaning shape is behind. */
-    border-radius: 0.8rem;
-    background: none;
-    box-shadow: none;
-    color: #4b2519;
+    --side: calc(1.05rem - var(--p, 0) * 0.1rem);
     font-size: calc(0.9rem - var(--p, 0) * 0.05rem);
-    letter-spacing: -0.012em;
-    /* White glass with an orange edge below, as the capsule at the bottom of the screen. */
-    &::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      z-index: -1;
-      transform: skewX(var(--lean));
-      border-radius: 0.8rem;
-      background: linear-gradient(180deg, #fffdfc 0%, #f9f0eb 100%);
-      box-shadow: 0 0 0 1px #ffffff, 0 0.2rem 0 0.5px #fb850d, 0 0.45rem 0.7rem -0.2rem rgb(120 80 60 / 0.36);
-    }
-    &:has(.cat-chip-mark) {
-      padding-left: 0;
-    }
-    /* The top edge of a leaning shape is a little to the right. */
-    .snow-cap {
-      transform: translateX(calc(var(--h) * 0.115));
-    }
+  }
+}
+/* A quick link: the same leaning shape on every screen. Its height, side and letters are set by the screen's width. */
+.cat-chip {
+  --lean: -13deg;
+  position: relative;
+  isolation: isolate;
+  height: var(--h);
+  padding-inline: var(--side);
+  gap: 0.65rem;
+  border: 0;
+  /* Only for the snow, which is drawn after the corners; the leaning shape is behind. */
+  border-radius: 0.8rem;
+  background: none;
+  box-shadow: none;
+  color: #4b2519;
+  letter-spacing: -0.012em;
+  /* White glass with an orange edge below, as the capsule at the bottom of the screen. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    transform: skewX(var(--lean));
+    border-radius: 0.8rem;
+    background: linear-gradient(180deg, #fffdfc 0%, #f9f0eb 100%);
+    box-shadow: 0 0 0 1px #ffffff, 0 0.2rem 0 0.5px #fb850d, 0 0.45rem 0.7rem -0.2rem rgb(120 80 60 / 0.36);
+  }
+  &:has(.cat-chip-mark) {
+    padding-left: 0;
+  }
+  /* The top edge of a leaning shape is a little to the right. */
+  .snow-cap {
+    transform: translateX(calc(var(--h) * 0.115));
   }
 }
 /* The coloured start of such a button with a sign or a very short word in it, red and orange by turns. */
@@ -282,7 +286,59 @@
     font-size: 1.35rem;
   }
   @media (width >= 48rem) {
-    display: none;
+    min-width: 3.1rem;
+    font-size: 1.12rem;
+    &[data-short] {
+      font-size: 1.55rem;
+    }
+  }
+}
+
+/*
+ * On a computer the buttons keep one size while the page is scrolled. All seven stand side by side from 64rem on: names
+ * of two words are on two lines until there is room for them on one (86rem, also in QuickLinks.tsx).
+ */
+@media (width >= 48rem) {
+  .cat-chip {
+    --h: 3.1rem;
+    --side: 1.15rem;
+    font-size: 0.92rem;
+  }
+  .cat-row {
+    gap: 0.95rem;
+    padding-inline: 1.1rem;
+  }
+}
+@media (64rem <= width < 80rem) {
+  .cat-chip {
+    --h: 2.9rem;
+    --side: 0.8rem;
+    gap: 0.5rem;
+    font-size: 0.86rem;
+  }
+  .cat-chip-mark {
+    min-width: 2.6rem;
+    padding-inline: 0.4rem;
+    font-size: 1rem;
+  }
+  .cat-row {
+    gap: 0.6rem;
+    padding-inline: 0.7rem;
+  }
+}
+@media (width >= 80rem) {
+  .cat-chip {
+    --h: 3.25rem;
+    font-size: 0.96rem;
+  }
+}
+@media (width >= 86rem) {
+  .cat-chip {
+    --side: 1rem;
+    gap: 0.6rem;
+  }
+  .cat-row {
+    gap: 0.8rem;
   }
 }
 
