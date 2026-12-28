@@ -414,6 +414,62 @@
   box-shadow: var(--shadow-raised);
 }
 
+/*
+ * The price for several pieces on a product's photo (DealTag in ProductCard.tsx), in the red and yellow of a big
+ * chain's price labels. `--letters` is how much is written: on a card (.deal-place) the letters grow until the label
+ * fills most of the photo's width.
+ */
+.deal-place {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  container-type: inline-size;
+}
+.deal-tag {
+  --lean: 0.34em;
+  display: inline-flex;
+  align-items: stretch;
+  font-size: 1.15rem;
+  line-height: 1;
+  white-space: nowrap;
+  filter: drop-shadow(0 2px 3px rgb(70 10 0 / 0.38));
+  .deal-place > & {
+    font-size: min(1.15rem, calc(120cqi / var(--letters)));
+  }
+}
+.deal-tag-qty,
+.deal-tag-price {
+  display: flex;
+  align-items: center;
+  clip-path: polygon(var(--lean) 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
+}
+.deal-tag-qty {
+  padding: 0.3em 0.62em 0.26em 0.6em;
+  background: linear-gradient(100deg, #e5281f, #c9150f);
+  color: #ffffff;
+  text-transform: uppercase;
+}
+.deal-tag-price {
+  /* The two leaning edges meet. */
+  margin-left: calc(var(--lean) * -1 + 1px);
+  padding: 0.22em 0.6em 0.18em 0.62em;
+  background: linear-gradient(100deg, #ffe14a, #ffc400);
+  color: #b80f0a;
+  --lean: 0.243em;
+  letter-spacing: -0.02em;
+  font-size: 1.4em;
+  > small {
+    align-self: flex-end;
+    margin-left: 0.1em;
+    padding-bottom: 0.14em;
+    font-size: 0.62em;
+    letter-spacing: 0;
+  }
+}
+
 /* ── The product cards ────────────────────────────────────────────────────────────────────────────
  * The bottom row of a card (see CardFoot.tsx): the delivery time and the red price with the "+". A card is 150 px
  * wide on a small phone and 300 on a computer, so every size here follows the card's own width (`cqi`).
