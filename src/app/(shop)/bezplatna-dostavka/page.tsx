@@ -24,7 +24,7 @@ async function Content({ searchParams }: Pick<PageProps<"/bezplatna-dostavka">, 
 export default function Page({ searchParams }: PageProps<"/bezplatna-dostavka">) {
   return (
     <div className="container-shop pt-6 sm:pt-8">
-      <ListingHeader crumbs={[{ label: title }]} title={title} description="Тези продукти пътуват безплатно с посочения на тях куриер, когато платиш с карта В САЙТА. Цялата поръчка пътува с тях." />
+      <ListingHeader crumbs={[{ label: title }]} title={title} description="Тези продукти пътуват безплатно с посочения на тях куриер, когато платиш с карта в сайта. Цялата поръчка пътува с тях." />
       <Suspense fallback={<ListingSkeleton />}>
         <Content searchParams={searchParams} />
       </Suspense>

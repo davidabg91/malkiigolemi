@@ -171,7 +171,7 @@ ${section("Още промоции", "Старата и новата цена с
 ${section(promo.length ? "Ново в магазина" : "Още нови продукти", "Добавени наскоро.", promo.length ? fresh : fresh.slice(1), { label: "Всички нови продукти", to: "novi" })}
 ${section("Най-търсени", "Каквото хората гледат най-много, на обичайните си цени.", popular, { label: "Виж още търсени", to: "tarseni" })}
 <tr><td style="padding:34px 0 0"><table ${TABLE}><tr><td bgcolor="${C.dark}" style="background:${C.dark};border-radius:28px;padding:26px 12px"><table ${TABLE}><tr>
-${benefit("truck", "Безплатна доставка", `над ${freeFrom} до офис или автомат, при плащане с карта В САЙТА`)}
+${benefit("truck", "Безплатна доставка", `над ${freeFrom} до офис или автомат, при плащане с карта в сайта`)}
 ${benefit("undo", `${WITHDRAWAL_DAYS} дни за връщане`, "от деня, в който получиш поръчката")}
 ${benefit("store", "Истински магазин", "в Плевен, можеш и да вземеш поръчката оттам")}
 </tr></table></td></tr></table></td></tr>
@@ -197,7 +197,7 @@ ${mailCompany()}</td></tr>`;
     ...list("Промоции", promo),
     ...list("Ново в магазина", fresh),
     ...list("Най-търсени", popular),
-    `Безплатна доставка над ${freeFrom} до офис или автомат, при плащане с карта В САЙТА. ${WITHDRAWAL_DAYS} дни за връщане.`,
+    `Безплатна доставка над ${freeFrom} до офис или автомат, при плащане с карта в сайта. ${WITHDRAWAL_DAYS} дни за връщане.`,
     `Въпроси: ${site.phone}, ${site.email}`,
     `${why}\nОтписване: ${leavePage}`,
   ].join("\n\n");

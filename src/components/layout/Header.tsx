@@ -49,7 +49,7 @@ export async function Header() {
             <p className="flex items-center gap-2">
               <Truck className="h-[1.2rem] w-[1.2rem]" strokeWidth={2.1} aria-hidden />
               <span className="whitespace-nowrap">
-                Безплатна доставка над <b className="font-extrabold text-tomato">{FREE_SHIPPING_FROM / 100} €</b> с карта В САЙТА
+                Безплатна доставка над <b className="font-extrabold text-tomato">{FREE_SHIPPING_FROM / 100} €</b> с карта в сайта
               </span>
             </p>
             {season.orderBy && season.orderByLabel && <OrderByLine orderBy={season.orderBy} label={season.orderByLabel} />}

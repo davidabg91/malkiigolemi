@@ -65,11 +65,11 @@ export function FreeShippingLine({ subtotal, offers }: { subtotal: number; offer
         <span className="min-w-0">
           {free ? (
             <>
-              <strong className="font-bold">Безплатна доставка</strong> {missing > 0 && `${freeDeliveryWithAll(offers)} `}с карта В САЙТА
+              <strong className="font-bold">Безплатна доставка</strong> {missing > 0 && `${freeDeliveryWithAll(offers)} `}с карта в сайта
             </>
           ) : (
             <>
-              Още <strong className="font-bold tabular-nums">{formatPrice(missing)}</strong> до безплатна доставка с карта В САЙТА
+              Още <strong className="font-bold tabular-nums">{formatPrice(missing)}</strong> до безплатна доставка с карта в сайта
             </>
           )}
         </span>

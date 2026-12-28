@@ -59,7 +59,7 @@ async function CashOption({ order }: { order: Order }) {
       {shipping !== order.shipping && (
         <p className="mt-2 text-sm text-ink-soft">
           {order.shipping === 0
-            ? `Безплатната доставка е само при плащане с карта В САЙТА. При плащане на куриера доставката е ${formatPrice(shipping)}.`
+            ? `Безплатната доставка е само при плащане с карта в сайта. При плащане на куриера доставката е ${formatPrice(shipping)}.`
             : `При плащане на куриера доставката е ${formatPrice(shipping)} вместо ${formatPrice(order.shipping)}.`}
         </p>
       )}
