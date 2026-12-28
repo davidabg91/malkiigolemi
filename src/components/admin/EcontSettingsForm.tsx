@@ -6,6 +6,7 @@ import { saveEcontSettingsAction, testEcontConnectionAction, type EcontConnectio
 import { btn } from "@/components/ui";
 import type { EcontProfile } from "@/lib/econt";
 import type { EcontSettings } from "@/lib/econt-settings";
+import { PACKING_KG } from "@/lib/product-weight";
 
 type Office = { code: string; name: string; address: string };
 
@@ -270,7 +271,7 @@ export function EcontSettingsForm({ initial, live }: { initial: EcontSettings; l
 
       <fieldset className="grid gap-4 sm:grid-cols-2">
         <legend className="mb-3 font-semibold">Пратки и наложен платеж</legend>
-        {field("defaultWeight", "Тегло на пакет по подразбиране (кг)", { inputMode: "decimal", required: true })}
+        {field("defaultWeight", "Тегло на продуктите, когато не пише (кг)", { inputMode: "decimal", required: true })}
         <div>
           <label htmlFor={`${uid}-codTemplate`} className="mb-1.5 block text-sm font-medium">
             Как Еконт ти изплаща наложения платеж
@@ -338,7 +339,7 @@ export function EcontSettingsForm({ initial, live }: { initial: EcontSettings; l
             <span className="block font-medium">Точна цена на доставката от Еконт в касата</span>
             <span className="text-sm text-ink-soft">
               Клиентът вижда и плаща цената, която Еконт изчислява за неговия офис или населено място (по твоя договор, за теглото, което пише в
-              продуктите, но поне {String(initial.defaultWeight).replace(".", ",")} кг, с таксата за наложен платеж). Изключено — важат твърдите цени на магазина.
+              продуктите, или {String(initial.defaultWeight).replace(".", ",")} кг, когато не пише, и {PACKING_KG} кг за опаковката, с таксата за наложен платеж). Изключено — важат твърдите цени на магазина.
             </span>
           </span>
         </label>
