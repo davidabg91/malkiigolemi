@@ -220,8 +220,12 @@
   .site-header-row {
     height: calc((var(--logo-full) - var(--p, 0) * var(--logo-less)) * var(--logo-shape) + 0.6rem);
   }
+  /* The free-delivery line has to stay on one line, whole, on the narrowest phone. */
   .site-topbar-row {
-    font-size: clamp(0.8rem, 3.6vw, 0.95rem);
+    font-size: clamp(0.64rem, 3.3vw, 0.95rem);
+  }
+  .site-topbar-row .glass-pill {
+    padding-inline: 0.75rem;
   }
   .cat-chip {
     --h: calc(2.75rem - var(--p, 0) * 0.3rem);
