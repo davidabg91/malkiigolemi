@@ -21,7 +21,7 @@ export type EcontSettings = {
   senderOfficeCode: string;
   senderCity: string;
   senderAddress: string;
-  /** Kilograms per parcel unless changed on the waybill. */
+  /** Kilograms the goods count as when no weight is written on them; the packing is added (lib/product-weight.ts). */
   defaultWeight: number;
   /** Who pays Econt: the shop (the customer already paid delivery with the order) or the customer at pickup. */
   payer: "sender" | "receiver";

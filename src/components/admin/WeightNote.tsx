@@ -1,21 +1,22 @@
 import { Scale } from "lucide-react";
-import type { OrderWeight } from "@/lib/product-weight";
+import { goodsWeight, PACKING_KG, parcelWeight, type OrderWeight } from "@/lib/product-weight";
 
 const kg = (n: number) => `${n.toLocaleString("bg-BG", { maximumFractionDigits: 3 })} кг`;
 
 /** Under the weight of a new waybill: where the number comes from, and which products it leaves out. */
 export function WeightNote({ weight, usual }: { weight: OrderWeight; usual: number }) {
+  const goods = goodsWeight(weight, usual);
   return (
     <div className="mt-2 flex gap-2 rounded-xl bg-paper px-3 py-2.5 text-sm">
       <Scale className="mt-0.5 h-4 w-4 shrink-0 text-ink-soft" aria-hidden />
       <div className="min-w-0 flex-1">
         {weight.lines.length === 0 ? (
-          <p>В продуктите не пише тегло, затова е сложено обичайното {kg(usual)}.</p>
+          <p>В продуктите не пише тегло, затова се смятат за {kg(usual)}.</p>
         ) : (
           <>
             <p>
               Тегло по продуктите: <strong>{kg(weight.known)}</strong>
-              {weight.known < usual && `, сложено е обичайното ${kg(usual)}`}
+              {goods > weight.known && `, смятат се за ${kg(goods)}`}
             </p>
             <ul className="mt-1 space-y-1 text-xs text-ink-soft">
               {weight.lines.map((l, i) => (
@@ -30,6 +31,9 @@ export function WeightNote({ weight, usual }: { weight: OrderWeight; usual: numb
             {weight.unknown.length > 0 && <p className="mt-1.5 text-xs font-medium text-tomato">Без записано тегло, добави го, ако тежи: {weight.unknown.join(", ")}</p>}
           </>
         )}
+        <p className="mt-1.5">
+          С {kg(PACKING_KG)} за кашона и опаковката: <strong>{kg(parcelWeight(weight, usual))}</strong>
+        </p>
       </div>
     </div>
   );

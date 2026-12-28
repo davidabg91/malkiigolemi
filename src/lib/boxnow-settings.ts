@@ -24,7 +24,7 @@ export type BoxNowSettings = {
   senderName: string;
   senderPhone: string;
   senderEmail: string;
-  /** Kilograms per parcel unless changed. */
+  /** Kilograms the goods count as when no weight is written on them; the packing is added (lib/product-weight.ts). */
   defaultWeight: number;
   /** Let the customer return the parcel through BOX NOW. */
   allowReturn: boolean;

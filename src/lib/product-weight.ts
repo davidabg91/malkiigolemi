@@ -101,5 +101,11 @@ export function orderWeight(items: WeighedLine[]): OrderWeight {
   return { known: Math.round(lines.reduce((a, l) => a + l.qty * l.grams, 0) / 10) / 100, lines, unknown };
 }
 
-/** Kilograms to start a waybill with: the goods' own weight, but not less than the shop's usual parcel. */
-export const parcelWeight = (weight: OrderWeight, usual: number) => Math.max(usual, weight.known);
+/** Kilograms added to the goods of every parcel for the box and what the goods are packed in (the shop's decision 2026-12-28). */
+export const PACKING_KG = 1;
+
+/** Kilograms the goods count as: what is written on them, but not less than the shop's usual weight when some have none written. */
+export const goodsWeight = (weight: OrderWeight, usual: number) => (weight.unknown.length > 0 ? Math.max(usual, weight.known) : weight.known);
+
+/** Kilograms to start a waybill with, and to ask the courier's price for: the goods and their packing, never under the usual weight. */
+export const parcelWeight = (weight: OrderWeight, usual: number) => Math.max(usual, Math.round((goodsWeight(weight, usual) + PACKING_KG) * 100) / 100);

@@ -150,7 +150,7 @@ export function BoxNowSettingsForm({
       <fieldset>
         <legend className="mb-3 font-semibold">Пратки по подразбиране</legend>
         <div className="grid gap-4 sm:grid-cols-3">
-          {field("defaultWeight", "Тегло (кг)", { inputMode: "decimal", required: true })}
+          {field("defaultWeight", "Тегло на продуктите, когато не пише (кг)", { inputMode: "decimal", required: true })}
         </div>
         <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-3.5 has-[:checked]:border-forest has-[:checked]:bg-lime/20">
           <input type="checkbox" name="allowReturn" defaultChecked={initial.allowReturn} className="mt-1 h-4 w-4 accent-[#2e2320]" />
