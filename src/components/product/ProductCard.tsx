@@ -1,6 +1,7 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { ViewCount } from "@/components/admin/ProductViews";
+import { heavy } from "@/components/BandHeading";
 import { LogoArt } from "@/components/ui";
 import { discountPercent, formatPrice } from "@/lib/format";
 import type { FreeDeliverySource } from "@/lib/free-delivery";
@@ -17,6 +18,26 @@ import { ProductVisual } from "./PackShot";
 import { ratingLabel, Stars } from "./Stars";
 import { productGrid } from "./product-grid";
 
+/**
+ * The lower price for several pieces, as a big chain's price label: from how many on red, the price of one on yellow.
+ * Leaning like the headings. It fills the width it is given up to a limit, so the letters are as large as the numbers
+ * let them be (`--letters`; see .deal-tag in globals.css). Draws nothing for a product without such a price.
+ */
+function DealTag({ product, className = "" }: { product: ProductCardData; className?: string }) {
+  if (!product.bulkMinQty || !product.bulkPrice) return null;
+  const qty = `от ${product.bulkMinQty} бр`;
+  const price = formatPrice(product.bulkPrice);
+  return (
+    <span className={`deal-tag ${heavy.className} ${className}`} style={{ "--letters": qty.length + price.length * 1.4 } as CSSProperties}>
+      <span className="deal-tag-qty">{qty}</span>
+      <span className="deal-tag-price">
+        {price}
+        <small>/бр</small>
+      </span>
+    </span>
+  );
+}
+
 export function Badges({ product }: { product: ProductCardData }) {
   const off = discountPercent(product.price, product.oldPrice);
   return (
@@ -24,19 +45,15 @@ export function Badges({ product }: { product: ProductCardData }) {
       {off > 0 && (
         <span className="rounded-full bg-tomato px-2.5 py-1 text-xs font-bold text-white">−{off}%</span>
       )}
-      {product.bulkMinQty && product.bulkPrice && (
-        <span className="rounded-full bg-lime px-2.5 py-1 text-xs font-semibold text-ink">
-          от {product.bulkMinQty} бр · {formatPrice(product.bulkPrice)}
-        </span>
-      )}
       {product.isNew && (
         <span className="rounded-full bg-ink px-2.5 py-1 text-xs font-semibold text-cream">Ново</span>
       )}
+      <DealTag product={product} />
     </div>
   );
 }
 
-/** The same badges on a card's photo: smaller, the short ones side by side, clear of the heart. */
+/** The short badges on a card's photo: smaller, side by side, clear of the heart. The price for several is at its foot. */
 function CardBadges({ product }: { product: ProductCardData }) {
   const off = discountPercent(product.price, product.oldPrice);
   const badge = "rounded-full px-2 py-[0.2rem] text-[0.68rem] font-semibold leading-tight whitespace-nowrap sm:px-2.5 sm:py-1 sm:text-xs";
@@ -44,11 +61,6 @@ function CardBadges({ product }: { product: ProductCardData }) {
     <div className="pointer-events-none absolute left-1.5 right-9 top-1.5 z-10 flex flex-wrap items-start gap-1 sm:left-2 sm:right-12 sm:top-2">
       {off > 0 && <span className={`${badge} bg-tomato text-white`}>−{off}%</span>}
       {product.isNew && <span className={`${badge} bg-ink/90 text-white`}>Ново</span>}
-      {product.bulkMinQty && product.bulkPrice && (
-        <span className={`${badge} bg-lime text-ink`}>
-          от {product.bulkMinQty} бр · {formatPrice(product.bulkPrice)}
-        </span>
-      )}
     </div>
   );
 }
@@ -117,8 +129,11 @@ export function ProductCard({ product }: { product: ProductCardData }) {
           />
         </Link>
         <PhotoFoot product={product} className="rounded-b-[0.85rem]">
-          {/* Admins only: how many times the product was opened. */}
-          <ViewCount id={product.id} className="absolute bottom-1.5 left-1.5" />
+          <div className="deal-place">
+            {/* Admins only: how many times the product was opened. */}
+            <ViewCount id={product.id} className="mb-1.5 ml-1.5" />
+            <DealTag product={product} className="mb-1.5 ml-1" />
+          </div>
         </PhotoFoot>
         <CardBadges product={product} />
         <WishlistButton product={product} className="card-heart absolute right-1 top-1 z-10 sm:right-2 sm:top-2" />
