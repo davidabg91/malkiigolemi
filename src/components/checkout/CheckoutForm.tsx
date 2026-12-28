@@ -346,7 +346,7 @@ export function CheckoutForm({ defaults, cardHere = false }: { defaults: Checkou
                 effectivePayment === "card" ? undefined : (
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
                     <span className="min-w-0 flex-1 basis-56">
-                      Поръчката е над 25 €: с <strong className="font-bold">плащане с карта В САЙТА</strong> доставката е безплатна. С наложен платеж се плаща.
+                      Поръчката е над 25 €: с <strong className="font-bold">плащане с карта в сайта</strong> доставката е безплатна. С наложен платеж се плаща.
                     </span>
                     <button type="button" onClick={() => setPayment("card")} className="rounded-full bg-[#15803d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#126c33]">
                       Плати с карта
@@ -361,7 +361,7 @@ export function CheckoutForm({ defaults, cardHere = false }: { defaults: Checkou
               <p role="status" className="mt-4 flex items-start gap-2.5 rounded-2xl bg-[#e4f6ea] px-4 py-3 text-sm font-medium text-[#14693a]">
                 <Truck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
                 <span>
-                  Доставката на тази поръчка е безплатна {freeDeliveryWith(offers.find((o) => o.courier === courier)!)} — в количката има продукт с безплатна доставка и плащаш с карта В САЙТА.
+                  Доставката на тази поръчка е безплатна {freeDeliveryWith(offers.find((o) => o.courier === courier)!)} — в количката има продукт с безплатна доставка и плащаш с карта в сайта.
                   {offers.length > 1 &&
                     ` Безплатна е и ${offers
                       .filter((o) => o.courier !== courier)
@@ -490,7 +490,7 @@ export function CheckoutForm({ defaults, cardHere = false }: { defaults: Checkou
                   : "Плащаш сигурно с дебитна или кредитна карта."
               }
             >
-              {(freeByCard || shipsFreeByTotal(delivery, subtotal, "card")) && <span className="mt-1 block text-sm font-semibold text-[#14693a]">С карта В САЙТА доставката е безплатна.</span>}
+              {(freeByCard || shipsFreeByTotal(delivery, subtotal, "card")) && <span className="mt-1 block text-sm font-semibold text-[#14693a]">С карта в сайта доставката е безплатна.</span>}
               <PaymentBrands className="mt-3" />
             </PaymentOption>
           </div>
@@ -547,12 +547,12 @@ export function CheckoutForm({ defaults, cardHere = false }: { defaults: Checkou
             <dd className="font-medium tabular-nums">{shipping === 0 ? "Безплатно" : formatPrice(shipping)}</dd>
             {freeNow && (
               <dd className="mt-0.5 w-full text-xs font-medium text-[#14693a]" role="status">
-                Безплатна {freeDeliveryWith(offers.find((o) => o.courier === courier)!)} заради продукт в количката и плащане с карта В САЙТА.
+                Безплатна {freeDeliveryWith(offers.find((o) => o.courier === courier)!)} заради продукт в количката и плащане с карта в сайта.
               </dd>
             )}
             {freeByCard && !freeNow && (
               <dd className="mt-0.5 w-full text-xs font-medium text-[#14693a]" role="status">
-                С плащане с карта В САЙТА доставката е безплатна.
+                С плащане с карта в сайта доставката е безплатна.
               </dd>
             )}
             {courier === "econt" && !pickup && !freeNow && !freeByTotal && (exactShipping != null || !quoteTarget) && (
@@ -566,7 +566,7 @@ export function CheckoutForm({ defaults, cardHere = false }: { defaults: Checkou
             )}
             {freeByTotal && (
               <dd className="mt-0.5 w-full text-xs font-medium text-[#14693a]" role="status">
-                Безплатна за поръчка над 25 € с плащане с карта В САЙТА.
+                Безплатна за поръчка над 25 € с плащане с карта в сайта.
               </dd>
             )}
           </div>

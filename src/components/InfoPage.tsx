@@ -82,7 +82,7 @@ export function DeliveryTable() {
                 {d.label}
               </th>
               <td className="px-5 py-3.5">{d.hint}</td>
-              <td className="px-5 py-3.5 text-right font-semibold text-ink tabular-nums">{d.id === "store" ? "Безплатно" : d.id === "address" ? formatPrice(d.price) : `${formatPrice(shippingFor(d.id, 0))} · 0 € над ${formatPrice(FREE_SHIPPING_FROM)} с карта В САЙТА`}</td>
+              <td className="px-5 py-3.5 text-right font-semibold text-ink tabular-nums">{d.id === "store" ? "Безплатно" : d.id === "address" ? formatPrice(d.price) : `${formatPrice(shippingFor(d.id, 0))} · 0 € над ${formatPrice(FREE_SHIPPING_FROM)} с карта в сайта`}</td>
             </tr>
           ))}
         </tbody>
@@ -91,11 +91,11 @@ export function DeliveryTable() {
         С Еконт цената се изчислява за всяка пратка по теглото и тарифата на куриера и може да се различава от посочената; точната сума виждаш в касата, преди да поръчаш.
       </p>
       <p className="border-t border-line px-5 py-3 text-sm text-ink-soft">
-        Доставката до офис или автомат на всеки куриер е <strong className="font-semibold text-ink">безплатна за поръчки над {formatPrice(FREE_SHIPPING_FROM)}</strong>, платени с карта В САЙТА при поръчката. С наложен платеж (в брой или с карта при куриера) и до адрес доставката се плаща.
+        Доставката до офис или автомат на всеки куриер е <strong className="font-semibold text-ink">безплатна за поръчки над {formatPrice(FREE_SHIPPING_FROM)}</strong>, платени с карта в сайта при поръчката. С наложен платеж (в брой или с карта при куриера) и до адрес доставката се плаща.
       </p>
       <p className="border-t border-line px-5 py-3 text-sm text-ink-soft">
         Продуктите с означение <strong className="font-semibold text-ink">„Безплатна доставка“</strong> се доставят безплатно с куриера, посочен на означението — до офис или автомат, а до адрес само когато
-        това е написано при продукта — когато поръчката се плаща с карта В САЙТА. Безплатна е доставката на цялата поръчка, в която има такъв продукт. С наложен платеж или
+        това е написано при продукта — когато поръчката се плаща с карта в сайта. Безплатна е доставката на цялата поръчка, в която има такъв продукт. С наложен платеж или
         с друг куриер важат цените от таблицата.
       </p>
     </div>

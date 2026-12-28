@@ -65,10 +65,10 @@ function covers(offer: FreeDelivery, delivery: string) {
 export type FreeDeliveryPayment = "cod" | "card" | (string & {});
 
 /**
- * The condition as the shop words it, after the courier: "Безплатна доставка с Еконт при плащане с карта В САЙТА".
- * "В САЙТА" is there because customers took it for paying by card to the courier too, which is cash on delivery.
+ * The condition as the shop words it, after the courier: "Безплатна доставка с Еконт при плащане с карта в сайта".
+ * "в сайта" is there because customers took it for paying by card to the courier too, which is cash on delivery.
  */
-export const FREE_DELIVERY_CARD = "при плащане с карта В САЙТА";
+export const FREE_DELIVERY_CARD = "при плащане с карта в сайта";
 
 /** Whether an order with these offers, paid this way, pays nothing for this delivery with this courier. */
 export function shipsFree(offers: FreeDelivery[] | null | undefined, delivery: string, courier: string | null | undefined, payment: FreeDeliveryPayment | null | undefined) {
@@ -117,5 +117,5 @@ export function freeDeliveryWithAll(list: FreeDelivery[]) {
   return `${first.slice(0, first.indexOf(" "))} ${freeDeliveryNames(list)}`;
 }
 
-/** "Безплатна доставка с Еконт до офис или автомат при плащане с карта В САЙТА": the whole promise in one line, for one courier. */
+/** "Безплатна доставка с Еконт до офис или автомат при плащане с карта в сайта": the whole promise in one line, for one courier. */
 export const freeDeliveryLine = (free: FreeDelivery) => `Безплатна доставка ${freeDeliveryWith(free)} ${freeDeliveryWhere(free)} ${FREE_DELIVERY_CARD}`;

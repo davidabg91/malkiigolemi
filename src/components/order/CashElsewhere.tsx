@@ -146,7 +146,7 @@ export function CashElsewhere({ number, fromBox, shippingNow, now }: { number: s
                   <span>{pickup ? "Плащаш в магазина" : "Плащаш на куриера"}</span>
                   <span>{formatPrice(total)}</span>
                 </p>
-                {shippingNow === 0 && shipping > 0 && <p className="mt-2 text-sm text-ink-soft">Безплатната доставка е само при плащане с карта В САЙТА.</p>}
+                {shippingNow === 0 && shipping > 0 && <p className="mt-2 text-sm text-ink-soft">Безплатната доставка е само при плащане с карта в сайта.</p>}
               </>
             ) : current ? (
               <button type="button" onClick={() => { setAnswer(null); setAttempt(attempt + 1); }} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold underline underline-offset-2">
