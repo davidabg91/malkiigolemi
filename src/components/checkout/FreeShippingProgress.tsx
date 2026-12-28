@@ -33,13 +33,13 @@ export function FreeShippingProgress({ subtotal, offers = [], note, className = 
           {reached ? (
             (note ?? (
               <>
-                <strong className="font-bold">Безплатна доставка</strong> до офис или автомат при плащане с карта.
+                <strong className="font-bold">Безплатна доставка</strong> до офис или автомат {FREE_DELIVERY_CARD}.
               </>
             ))
           ) : (
             <>
               Добави още <strong className="font-bold tabular-nums">{formatPrice(missing)}</strong> и доставката до офис или автомат е{" "}
-              <strong className="font-bold">безплатна</strong> при плащане с карта.
+              <strong className="font-bold">безплатна</strong> {FREE_DELIVERY_CARD}.
             </>
           )}
         </span>
@@ -65,11 +65,11 @@ export function FreeShippingLine({ subtotal, offers }: { subtotal: number; offer
         <span className="min-w-0">
           {free ? (
             <>
-              <strong className="font-bold">Безплатна доставка</strong> {missing > 0 && `${freeDeliveryWithAll(offers)} `}с карта
+              <strong className="font-bold">Безплатна доставка</strong> {missing > 0 && `${freeDeliveryWithAll(offers)} `}с карта В САЙТА
             </>
           ) : (
             <>
-              Още <strong className="font-bold tabular-nums">{formatPrice(missing)}</strong> до безплатна доставка с карта
+              Още <strong className="font-bold tabular-nums">{formatPrice(missing)}</strong> до безплатна доставка с карта В САЙТА
             </>
           )}
         </span>

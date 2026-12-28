@@ -62,14 +62,14 @@ export const DELIVERY_METHODS = [
   {
     id: "box",
     label: "До автомат",
-    hint: "Денонощни автомати · безплатно над 25 € с карта",
+    hint: "Денонощни автомати · безплатно над 25 € с карта В САЙТА",
     price: 0,
     addressLabel: "Автомат (име или адрес)",
   },
   {
     id: "office",
     label: "До офис на куриер",
-    hint: "1–2 работни дни · безплатно над 25 € с карта",
+    hint: "1–2 работни дни · безплатно над 25 € с карта В САЙТА",
     price: 350,
     addressLabel: "Офис на куриер",
   },
@@ -104,9 +104,9 @@ export type DeliveryId = (typeof DELIVERY_METHODS)[number]["id"];
 /** An order of goods worth at least this much, in euro cents, paid by card, ships free to an office or a locker. */
 export const FREE_SHIPPING_FROM = 2500;
 /** The promise as the shop words it: the top bar, the product page, the share picture. */
-export const FREE_SHIPPING_LINE = "Безплатна доставка до офис или автомат над 25 € при плащане с карта";
+export const FREE_SHIPPING_LINE = "Безплатна доставка до офис или автомат над 25 € при плащане с карта В САЙТА";
 /** The same promise, short, where there is little room (the top bar on a phone). */
-export const FREE_SHIPPING_SHORT = "Безплатна доставка над 25 € с карта";
+export const FREE_SHIPPING_SHORT = "Безплатна доставка над 25 € с карта В САЙТА";
 
 /** Whether the order's own size makes this delivery free: an office or a locker, any courier, paid by card, from FREE_SHIPPING_FROM up. */
 export function shipsFreeByTotal(delivery: string, subtotal: number, payment?: FreeDeliveryPayment | null) {
