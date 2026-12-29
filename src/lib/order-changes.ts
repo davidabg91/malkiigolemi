@@ -13,6 +13,7 @@ import { quoteShipping } from "./delivery-quote";
 import { EcontError } from "./econt";
 import { normalizePhone } from "./flags";
 import { formatPrice, formatTimestamp } from "./format";
+import { cardPaid, dueWhere, paidShipping, settle, shippingDue } from "./order-money";
 import { freeOffersOfProducts } from "./pricing";
 import { lineName } from "./product-colors";
 import type { WeighedLine } from "./product-weight";
@@ -27,8 +28,8 @@ import { awaitsCardPayment } from "./stripe";
  */
 
 const OPEN = ["new", "confirmed"] as const;
-const isOpen = (o: Pick<Order, "status">) => (OPEN as readonly string[]).includes(o.status);
-const addNote = (note: string | null, line: string) => (note ? `${note}\n${line}` : line);
+export const isOpen = (o: Pick<Order, "status">) => (OPEN as readonly string[]).includes(o.status);
+export const addNote = (note: string | null, line: string) => (note ? `${note}\n${line}` : line);
 /** Paid by card, and the money is still with the shop. */
 export const isPaid = (o: Pick<Order, "payment" | "paidAt" | "refundedAt">) => o.payment === "card" && o.paidAt != null && o.refundedAt == null;
 
@@ -36,8 +37,8 @@ export const isPaid = (o: Pick<Order, "payment" | "paidAt" | "refundedAt">) => o
 
 export type DeliveryChange = { delivery: DeliveryId; courier: string | null; officeCode: string | null; city: string; address: string };
 type Failure = { ok: false; error: string; field?: "courier" | "office" | "city" | "address" };
-/** What the order would come to; `due` is what the courier collects for an order already paid by card. */
-export type DeliverySums = { shipping: number; due: number; total: number };
+/** What the order would come to; for an order already paid by card, `due` is what is still to be collected and `refund` what is to be given back. */
+export type DeliverySums = { shipping: number; due: number; refund: number; total: number };
 /** The admin's answer when the new delivery has another price: the customer's stays as it is, or they pay the new one. */
 export type DeliveryFee = "keep" | "charge";
 
@@ -70,7 +71,7 @@ export function fullPlaceOf(o: Pick<Order, "delivery" | "courier" | "officeName"
   return `${o.delivery === "box" ? `Автомат на ${courier}` : o.delivery === "office" ? `Офис на ${courier}` : `До адрес ${"сз".includes(courier[0].toLowerCase()) ? "със" : "с"} ${courier}`}: ${where}`;
 }
 
-type Lines = (WeighedLine & { productId: number | null })[];
+export type Lines = (WeighedLine & { productId: number | null })[];
 
 /** Checks the choice against the real lists: the place as an order keeps it, or what is wrong with it. */
 function placeFor(c: DeliveryChange, payment: "card" | "cod") {
@@ -95,7 +96,8 @@ function placeFor(c: DeliveryChange, payment: "card" | "cod") {
   return { ok: true as const, to };
 }
 
-async function priceTo(to: Extract<ReturnType<typeof placeFor>, { ok: true }>["to"], payment: "card" | "cod", subtotal: number, lines: Lines) {
+/** What the delivery there costs the customer by the shop's rules. */
+export async function priceTo(to: Pick<Order, "delivery" | "courier" | "officeCode" | "city">, payment: "card" | "cod", subtotal: number, lines: Lines) {
   const free = await freeOffersOfProducts(lines.map((l) => l.productId));
   return (await quoteShipping({ ...to, payment, subtotal, items: lines, free })).shipping;
 }
@@ -109,7 +111,8 @@ export async function cashDelivery(order: Order, c: DeliveryChange) {
   if (!place.ok) return place;
   if (c.courier && c.delivery !== "store" && !(await getActiveCouriersConfig())[c.courier as CourierId]) return { ok: false as const, error: "Този куриер в момента не се предлага. Избери друг.", field: "courier" as const };
   const lines = await db.query.orderItems.findMany({ where: eq(orderItems.orderId, order.id), with: { product: { columns: { name: true, description: true } } } });
-  const shipping = await priceTo(place.to, "cod", order.subtotal, lines);
+  // The shop had taken the delivery on: the customer's choice of another place does not take that back.
+  const shipping = order.shopPaysShipping ? 0 : await priceTo(place.to, "cod", order.subtotal, lines);
   const paying = c.delivery === "store" ? "в магазина" : "при получаване";
   return {
     ok: true as const,
@@ -132,7 +135,11 @@ async function plan(order: Order, lines: Lines, c: DeliveryChange) {
   }
 
   const price = await priceTo(to, payment, order.subtotal, lines);
-  const sums = (shipping: number, due = 0): DeliverySums => ({ shipping, due, total: Math.max(0, order.subtotal + shipping - order.discount) });
+  // What changed goods left to settle stays, whatever the delivery is.
+  const sums = (shipping: number, due = 0): DeliverySums => {
+    const left = settle(due, order.goodsDue);
+    return { shipping, due: left.dueOnDelivery, refund: left.refundDue, total: Math.max(0, order.subtotal + shipping - order.discount) };
+  };
   if (order.payment === "card") {
     // What was paid by card stays paid, whatever the new delivery costs. Only a dearer one leaves something to
     // choose, and not to a locker: nothing can be collected there.
@@ -206,10 +213,7 @@ export async function mergeCandidates(main: Order): Promise<MergeCandidate[]> {
 }
 
 const HOLDS_OTHERS = "В нея вече има обединена поръчка. Отвори нея и добави тази там.";
-const JUST_CHANGED = "Една от поръчките току-що се промени. Обнови страницата и опитай отново.";
-
-/** The delivery a card order's customer has paid by card. */
-export const paidShipping = (o: Pick<Order, "shipping" | "dueOnDelivery">) => o.shipping - o.dueOnDelivery;
+export const JUST_CHANGED = "Една от поръчките току-що се промени. Обнови страницата и опитай отново.";
 
 type MergeResult = { ok: true; number: string } | { ok: false; error: string };
 
@@ -254,6 +258,10 @@ export type ChangeReview = {
     total: number;
     paid: number;
     collect: number;
+    /** To be given back of what was paid by card, because of goods changed earlier. */
+    refund: number;
+    /** The day it is to be sent on, when one is agreed (lib/ship-day.ts). */
+    shipOn: string | null;
   };
   /** The parcel already announced to the old courier, which is cancelled there. */
   parcel: { number: string; courier: string } | null;
@@ -269,8 +277,13 @@ function joinOrders(main: Order, others: Order[]): Order {
   const subtotal = sum((o) => o.subtotal);
   const discount = sum((o) => o.discount);
   const shipping = main.payment === "card" ? main.shipping + others.reduce((n, o) => n + paidShipping(o), 0) : main.shipping;
+  // The admins' own notes stand together; the parcel goes on the main order's day, or else on the earliest of the others'.
+  const adminNote = [main.adminNote?.trim(), ...others.map((o) => o.adminNote?.trim() && `${o.number}: ${o.adminNote.trim()}`)].filter(Boolean).join("\n");
   return {
     ...main,
+    ...settle(shippingDue(main), sum((o) => o.goodsDue)),
+    adminNote: adminNote || null,
+    shipOn: main.shipOn ?? others.map((o) => o.shipOn).filter((d) => d != null).sort()[0] ?? null,
     subtotal,
     discount,
     pointsUsed: sum((o) => o.pointsUsed),
@@ -284,7 +297,7 @@ function joinOrders(main: Order, others: Order[]): Order {
   };
 }
 
-const paidByCard = (o: Order) => (isPaid(o) ? o.total - o.dueOnDelivery : 0);
+const paidByCard = (o: Order) => (isPaid(o) ? cardPaid(o) : 0);
 const toCollect = (o: Order) => (o.payment === "card" ? o.dueOnDelivery : o.total);
 
 /** Checks the whole change against the orders as they are now and works out what comes of it. Saves nothing. */
@@ -317,13 +330,13 @@ async function workOut(mainId: number, change: OrderChange) {
   if (moved && !moved.ok) return moved;
   const to = moved?.to ?? null;
   const sums: DeliverySums = !moved
-    ? { shipping: joined.shipping, due: joined.dueOnDelivery, total: joined.total }
+    ? { shipping: joined.shipping, due: joined.dueOnDelivery, refund: joined.refundDue, total: joined.total }
     : moved.charge && change.fee === "charge"
       ? moved.charge
       : moved.keep;
 
   const card = main.payment === "card";
-  const paid = card ? sums.total - sums.due : 0;
+  const paid = card ? cardPaid({ total: sums.total, dueOnDelivery: sums.due, refundDue: sums.refund }) : 0;
   // The rule everything here stands on: every payment by card stays, to the cent. Never saved when it would not.
   if (card && paid !== [main, ...others].reduce((n, o) => n + paidByCard(o), 0)) return fail("Сметката на платеното не излиза, затова нищо не е сменено. Обади се на поддръжката.");
 
@@ -342,6 +355,8 @@ async function workOut(mainId: number, change: OrderChange) {
     total: sums.total,
     paid,
     collect: card ? sums.due : sums.total,
+    refund: sums.refund,
+    shipOn: joined.shipOn,
   };
   const before = [main, ...others].map((o) => ({ number: o.number, place: fullPlaceOf(o), shipping: o.shipping, total: o.total, paid: paidByCard(o), collect: toCollect(o) }));
   const parcel = to && main.trackingNumber ? { number: main.trackingNumber, courier: courierName(main.courier) ?? "куриера" } : null;
@@ -395,7 +410,7 @@ export async function saveOrderChange(mainId: number, change: OrderChange, seen:
     if (o.note?.trim()) note = addNote(note, `Бележка към ${o.number}: ${o.note.trim()}`);
   }
   const parcel = w.review.parcel ? ` Пратка ${w.review.parcel.number} е анулирана.` : "";
-  const owed = sums.due > 0 ? ` Доплаща се ${formatPrice(sums.due)} при получаване.` : "";
+  const owed = sums.due > 0 ? ` Доплаща се ${formatPrice(sums.due)} ${dueWhere((to ?? main).delivery)}.` : "";
   if (to) note = addNote(note, `Доставката е сменена на ${when}: ${placeOf(main)} → ${placeOf(to)}.${owed}${parcel}`);
 
   // Each order only while it is as it was read; otherwise everything here is undone.
@@ -406,10 +421,12 @@ export async function saveOrderChange(mainId: number, change: OrderChange, seen:
       if (left.length === 0) throw new ChangeError(JUST_CHANGED);
       await tx.update(orderItems).set({ orderId: main.id, mergedFromId: o.id }).where(eq(orderItems.orderId, o.id));
     }
-    const { subtotal, discount, pointsUsed, userId, email, phone, pushSubscriptionId } = joined;
+    const { subtotal, discount, pointsUsed, userId, email, phone, pushSubscriptionId, goodsDue, adminNote, shipOn } = joined;
+    // The customer agreed to pay the new delivery: it is not the shop's any more.
+    const shopPaysShipping = main.shopPaysShipping && !(w.review.ask && change.fee === "charge");
     const kept = await tx
       .update(orders)
-      .set({ ...to, subtotal, discount, pointsUsed, userId, email, phone, pushSubscriptionId, shipping: sums.shipping, dueOnDelivery: sums.due, total: sums.total, note })
+      .set({ ...to, subtotal, discount, pointsUsed, userId, email, phone, pushSubscriptionId, shipping: sums.shipping, shopPaysShipping, dueOnDelivery: sums.due, refundDue: sums.refund, goodsDue, total: sums.total, adminNote, shipOn, note })
       .where(asRead(main))
       .returning({ id: orders.id });
     if (kept.length === 0) throw new ChangeError(JUST_CHANGED);
@@ -450,6 +467,9 @@ export async function separateOrder(mainId: number, otherId: number): Promise<Me
     if (its.length === lines.length) throw new ChangeError("В тази поръчка няма да остане нищо.");
 
     const goods = its.reduce((sum, l) => sum + l.price * l.qty, 0);
+    // What was paid by card for it was paid for exactly these goods.
+    if (other.payment === "card" && goods !== other.subtotal) throw new ChangeError(`Продуктите от ${other.number} са променени, след като поръчките бяха събрани. Вече не могат да се разделят сами.`);
+    if (main.discount < other.discount) throw new ChangeError("Отстъпката с точки е променена, след като поръчките бяха събрани. Вече не могат да се разделят сами.");
     await tx.update(orderItems).set({ orderId: other.id, mergedFromId: null }).where(and(eq(orderItems.orderId, main.id), eq(orderItems.mergedFromId, other.id)));
     await tx
       .update(orders)
@@ -459,6 +479,7 @@ export async function separateOrder(mainId: number, otherId: number): Promise<Me
     const subtotal = main.subtotal - goods;
     const discount = main.discount - other.discount;
     const shipping = main.payment === "card" ? main.shipping - paidShipping(other) : main.shipping;
+    const left = settle(shippingDue(main), main.goodsDue - other.goodsDue);
     const updated = await tx
       .update(orders)
       .set({
@@ -466,6 +487,7 @@ export async function separateOrder(mainId: number, otherId: number): Promise<Me
         discount,
         pointsUsed: main.pointsUsed - other.pointsUsed,
         shipping,
+        ...left,
         total: Math.max(0, subtotal + shipping - discount),
         note: addNote(main.note, `Поръчка ${other.number} е отделена обратно на ${formatTimestamp(new Date())}.`),
       })

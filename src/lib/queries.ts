@@ -479,7 +479,7 @@ export async function getProduct(slug: string) {
   return { product: row, category: category ?? null, parent: parent ?? null, related };
 }
 
-export async function searchSuggestions(q: string) {
+export async function searchSuggestions(q: string, limit = 6) {
   "use cache";
   cacheLife("minutes");
   cacheTag(CATALOG_TAG);
@@ -488,7 +488,7 @@ export async function searchSuggestions(q: string) {
   return cards()
     .where(and(...where))
     .orderBy(...shopOrder)
-    .limit(6);
+    .limit(limit);
 }
 
 /** Current card data for specific products, read fresh (no cache) because it decides what can be re-ordered. */

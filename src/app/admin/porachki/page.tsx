@@ -11,7 +11,8 @@ import { BULK_FORM, BulkStatusBar, SelectAllOrders } from "@/components/admin/Bu
 import { OrderTurn } from "@/components/admin/CustomerOrders";
 import { FlagBadge } from "@/components/admin/Flag";
 import { LoadMore } from "@/components/admin/LoadMore";
-import { CourierMark, DueOnDelivery, FacebookTag, OrderCarrier, OrderThumb, PaymentBadge, ShipmentSign, type ThumbProduct } from "@/components/admin/OrderBits";
+import { ShipReminders } from "@/components/admin/ShipReminders";
+import { AdminNoteLine, CourierMark, DueOnDelivery, FacebookTag, OrderCarrier, OrderThumb, PaymentBadge, ShipDayTag, ShipmentSign, type ThumbProduct } from "@/components/admin/OrderBits";
 import { RefreshOnce } from "@/components/admin/RefreshOnce";
 import { StatusPill } from "@/components/StatusPill";
 import { btn } from "@/components/ui";
@@ -23,6 +24,7 @@ import { CANCELLED_KEEP_DAYS } from "@/lib/cancelled-orders";
 import { findFlag, getFlagIndex } from "@/lib/flags";
 import { formatDate, formatPrice } from "@/lib/format";
 import { type CourierId, COURIERS } from "@/lib/couriers";
+import { sofiaDay } from "@/lib/season";
 import { ordersOfCustomers } from "@/lib/customer-orders";
 import { callsAbout } from "@/lib/order-events";
 import { DELIVERY_METHODS } from "@/lib/site";
@@ -357,6 +359,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
 
   // Since when an order waits in the shop for its customer (as READY_FOR_PICKUP and READY_SINCE say), or null.
   const now = pageTime();
+  const today = sofiaDay(new Date(now));
   const readySince = (o: (typeof list)[number]) => {
     if (o.delivery !== "store" || !["new", "confirmed", "shipped"].includes(o.status) || o.trackingNumber) return null;
     const n = supplyOfOrder.get(o.id);
@@ -421,6 +424,8 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
     <>
       <PageTitle title="Поръчки" />
       {stale && <RefreshOnce seconds={6} />}
+      {/* What has to be sent today comes before everything else; a search is about other orders. */}
+      {!q && <ShipReminders />}
       {/* A search goes through all the orders, whatever is open below; the menu and the filters then narrow what it found. */}
       <form action="/admin/porachki" role="search" className="mb-3 flex max-w-2xl gap-2">
         <label htmlFor="orders-q" className="sr-only">
@@ -652,6 +657,10 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                             </span>
                           )}
                         </p>
+                        <div className="mt-1.5 space-y-1.5 empty:hidden">
+                          <ShipDayTag order={o} today={today} />
+                          <AdminNoteLine note={o.adminNote} />
+                        </div>
                         <div className="mt-2.5 text-sm">
                           <OrderProducts lines={linesOf.get(o.id) ?? []} fromGroup={o.source === "facebook"} visuals={visuals} />
                         </div>
@@ -727,6 +736,10 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                       )}
                     </td>
                     <td className={`${td} min-w-[14.5rem] max-w-[20rem] text-sm`}>
+                      <div className="mb-2 space-y-1.5 empty:hidden">
+                        <ShipDayTag order={o} today={today} />
+                        <AdminNoteLine note={o.adminNote} />
+                      </div>
                       <OrderProducts lines={lines} fromGroup={o.source === "facebook"} visuals={visuals} />
                     </td>
                     <td className={td}>
@@ -741,7 +754,7 @@ async function AdminOrders({ searchParams }: Pick<PageProps<"/admin/porachki">, 
                     </td>
                     <td className={td}>
                       <PaymentBadge order={o} />
-                      {o.dueOnDelivery > 0 && (
+                      {(o.dueOnDelivery > 0 || o.refundDue > 0) && (
                         <p className="mt-1.5">
                           <DueOnDelivery order={o} />
                         </p>

@@ -12,6 +12,7 @@ import type { MailPhotoShape } from "./images";
 import { sendMail } from "./mail";
 import { escapeHtml, mailCompany, mailContacts, mailFacts, mailHeading, mailLayout, mailLink, mailParcel, mailProducts, mailSmall, mailSteps, mailText, mailTotals } from "./mail-layout";
 import { noteOrderEvent } from "./order-events";
+import { cardPaid, dueWhere } from "./order-money";
 import { notifyAdminsNewOrder } from "./push";
 import { DELIVERY_METHODS, site, STORE, WITHDRAWAL_DAYS } from "./site";
 
@@ -25,8 +26,8 @@ type MailItem = Pick<OrderItem, "name" | "qty" | "price"> & {
 /** An order as the e-mails need it; real ones come from the database, samples are made up. */
 export type MailOrder = Pick<
   Order,
-  "id" | "number" | "name" | "phone" | "email" | "delivery" | "courier" | "officeName" | "city" | "address" | "note" | "payment" | "shipping" | "discount" | "pointsUsed" | "total" | "dueOnDelivery" | "trackingNumber"
-> & { source?: Order["source"]; items: MailItem[] };
+  "id" | "number" | "name" | "phone" | "email" | "delivery" | "courier" | "officeName" | "city" | "address" | "note" | "payment" | "shipping" | "discount" | "pointsUsed" | "total" | "dueOnDelivery" | "refundDue" | "goodsDue" | "trackingNumber"
+> & { source?: Order["source"]; paidAt?: Order["paidAt"]; items: MailItem[] };
 export type Mail = { subject: string; html: string };
 
 /**
@@ -82,7 +83,7 @@ function deliveryLine(o: MailOrder) {
 }
 
 function paymentLine(o: MailOrder) {
-  if (o.payment === "card") return `С карта онлайн${o.dueOnDelivery > 0 ? `, а ${formatPrice(o.dueOnDelivery)} за доставката при получаване` : ""}`;
+  if (o.payment === "card") return `С карта онлайн${o.dueOnDelivery > 0 ? `, а ${formatPrice(o.dueOnDelivery)}${o.goodsDue === 0 ? " за доставката" : ""} ${dueWhere(o.delivery)}` : ""}`;
   return o.delivery === "store" ? "При вземане от магазина" : "Наложен платеж (в брой или с карта при куриера)";
 }
 
@@ -110,10 +111,10 @@ const productsWithTotals = (o: MailOrder) =>
     ["Доставка", o.shipping === 0 ? "Безплатно" : formatPrice(o.shipping)],
     ...(o.discount > 0 ? [[`Отстъпка с ${o.pointsUsed} точки`, `−${formatPrice(o.discount)}`] as [string, string]] : []),
     ["Общо", formatPrice(o.total)],
-    ...(o.dueOnDelivery > 0
+    ...(o.dueOnDelivery > 0 || o.refundDue > 0
       ? ([
-          ["Платено с карта", formatPrice(o.total - o.dueOnDelivery)],
-          ["Остава при получаване", formatPrice(o.dueOnDelivery)],
+          ["Платено с карта", formatPrice(cardPaid(o))],
+          o.refundDue > 0 ? ["Връщаме ти", formatPrice(o.refundDue)] : [`Остава ${dueWhere(o.delivery)}`, formatPrice(o.dueOnDelivery)],
         ] as [string, string][])
       : []),
   ]);
@@ -166,7 +167,7 @@ export function orderReadyMail(o: MailOrder): Mail {
   const body = `${steps(o, 2)}${mailFacts([
     ["Адрес", `${escapeHtml(STORE.address)}<br>${mailLink(STORE.mapsUrl, "Виж на картата")}`, "store"],
     ["Работно време", escapeHtml(site.workHours.replace(/\s*\(.*\)$/, "")), "clock"],
-    ["При взимане плащаш", o.payment !== "card" && `<strong style="font-size:18px">${escapeHtml(formatPrice(o.total))}</strong>`, "card"],
+    ["При взимане плащаш", (o.payment !== "card" || o.dueOnDelivery > 0) && `<strong style="font-size:18px">${escapeHtml(formatPrice(o.payment === "card" ? o.dueOnDelivery : o.total))}</strong>`, "card"],
   ])}${productsWithTotals(o)}`;
   return {
     subject: `Поръчка ${o.number} те чака в магазина`,
@@ -199,7 +200,8 @@ export function orderShippedMail(o: MailOrder): Mail {
     deliveryFact(o),
     [
       "При получаване плащаш",
-      (o.payment !== "card" || o.dueOnDelivery > 0) && `<strong style="font-size:18px">${escapeHtml(formatPrice(o.payment === "card" ? o.dueOnDelivery : o.total))}</strong><br>Можеш да прегледаш пратката, преди да платиш.`,
+      // At a locker nobody takes money.
+      (o.payment !== "card" || (o.dueOnDelivery > 0 && o.delivery !== "box")) && `<strong style="font-size:18px">${escapeHtml(formatPrice(o.payment === "card" ? o.dueOnDelivery : o.total))}</strong><br>Можеш да прегледаш пратката, преди да платиш.`,
       "card",
     ],
   ])}${productsWithTotals(o)}`;
@@ -227,7 +229,7 @@ export function orderDeliveredMail(o: MailOrder): Mail {
  */
 export function orderCancelledMail(o: MailOrder, refund: "done" | "coming" | "none"): Mail {
   const text = "Поръчката ти е отказана и няма да бъде изпратена.";
-  const sum = `<strong>${escapeHtml(formatPrice(o.total - o.dueOnDelivery))}</strong>`;
+  const sum = `<strong>${escapeHtml(formatPrice(cardPaid(o)))}</strong>`;
   const body = `${mailFacts([
     [
       refund === "coming" ? "Връщаме ти парите" : "Парите са върнати",
@@ -292,19 +294,32 @@ export async function sendOrderAwaiting(orderId: number) {
 }
 
 /**
- * The shop changed an order that is not sent yet: it goes another way (`moved`), or other orders of the customer were
- * put into it (`merged`: their numbers). Says what they pay, as nothing about the money may be left to guess.
+ * What the shop changed in an order that is not sent yet: it goes another way (`moved`), other orders of the customer
+ * were put into it (`merged`: their numbers), or it has other goods or another price for the same delivery (`edited`).
  */
-export function orderChangedMail(o: MailOrder, { merged, moved }: { merged: string[]; moved: boolean }): Mail {
+export type OrderNews = { merged: string[]; moved: boolean; edited?: "goods" | "delivery" };
+
+/** Tells the customer about it, and what they pay, as nothing about the money may be left to guess. */
+export function orderChangedMail(o: MailOrder, { merged, moved, edited }: OrderNews): Mail {
   const all = [o.number, ...merged];
   const numbers = `${all.slice(0, -1).join(", ")} и ${all.at(-1)}`;
   const text = merged.length
     ? `Събрахме поръчки ${numbers} в една. Ще ги получиш заедно, под номер ${o.number}.${moved ? " Сменихме и доставката: по-долу виждаш къде ще ги получиш." : ""}`
-    : "Сменихме доставката на поръчката ти. По-долу виждаш къде ще я получиш.";
+    : edited === "goods"
+      ? "Променихме продуктите в поръчката ти. По-долу виждаш какво има в нея сега и колко струва."
+      : edited === "delivery"
+        ? o.shipping === 0
+          ? "Доставката на поръчката ти вече е за наша сметка."
+          : `Доставката на поръчката ти вече струва ${formatPrice(o.shipping)}.`
+        : "Сменихме доставката на поръчката ти. По-долу виждаш къде ще я получиш.";
   const paidFor = merged.length === 0 ? "" : merged.length === 1 ? "и за двете поръчки " : "за всички поръчки ";
   const money =
     o.payment === "card"
-      ? `Платеното с карта ${paidFor}остава${o.dueOnDelivery > 0 ? `. За новата доставка доплащаш ${formatPrice(o.dueOnDelivery)} при получаване.` : " и не дължиш нищо повече."}`
+      ? o.paidAt === null
+        ? `Поръчката още не е платена. От нейната страница плащаш с карта ${formatPrice(o.total)}.`
+        : o.refundDue > 0
+          ? `Платеното с карта е с ${formatPrice(o.refundDue)} повече. Ще ти върнем разликата.`
+          : `Платеното с карта ${paidFor}остава${o.dueOnDelivery > 0 ? `. ${o.goodsDue === 0 ? "За новата доставка доплащаш" : "Доплащаш"} ${formatPrice(o.dueOnDelivery)} ${dueWhere(o.delivery)}.` : " и не дължиш нищо повече."}`
       : `При ${o.delivery === "store" ? "взимане" : "получаване"} плащаш ${formatPrice(o.total)}.`;
   const body = `${mailFacts([
     deliveryFact(o),
@@ -312,8 +327,8 @@ export function orderChangedMail(o: MailOrder, { merged, moved }: { merged: stri
     askUs("Нещо не е както го искаш?"),
   ], true)}${productsWithTotals(o)}`;
   return {
-    subject: merged.length ? `Поръчки ${numbers} пътуват заедно` : `Нова доставка за поръчка ${o.number}`,
-    html: mailLayout(merged.length === 0 ? "Доставката е сменена" : merged.length === 1 ? "Две поръчки, една пратка" : "Поръчките ти пътуват заедно", body, {
+    subject: merged.length ? `Поръчки ${numbers} пътуват заедно` : edited ? `Поръчка ${o.number} е променена` : `Нова доставка за поръчка ${o.number}`,
+    html: mailLayout(merged.length === 0 ? (edited ? "Поръчката е променена" : "Доставката е сменена") : merged.length === 1 ? "Две поръчки, една пратка" : "Поръчките ти пътуват заедно", body, {
       stage: "confirmed",
       under: orderNumber(o),
       lead: `Здравей, ${firstName(o)}! ${escapeHtml(text)}`,
@@ -325,7 +340,7 @@ export function orderChangedMail(o: MailOrder, { merged, moved }: { merged: stri
 }
 
 /** Sends it to the customer. Never throws. */
-export async function sendOrderChanged(orderId: number, change: { merged: string[]; moved: boolean }) {
+export async function sendOrderChanged(orderId: number, change: OrderNews) {
   const o = await loadOrder(orderId).catch(() => undefined);
   if (!o?.email) return;
   const mail = orderChangedMail(o, change);

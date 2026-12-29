@@ -109,13 +109,15 @@ export async function createCheckout(orderId: number, opts: { last?: boolean; pa
         eq(orders.payment, "card"),
         isNull(orders.paidAt),
         ne(orders.status, "cancelled"),
+        // The shop may have changed the order meanwhile (lib/order-edit.ts): a page for the old sum must not stay open.
+        eq(orders.total, order.total),
         opts.last && before ? eq(orders.stripeSessionId, before) : undefined,
       ),
     )
     .returning({ id: orders.id });
   if (!saved.length) {
     await stripe().checkout.sessions.expire(session.id).catch(() => {});
-    throw new Error("Поръчката вече не чака плащане с карта.");
+    throw new Error("Поръчката вече не чака това плащане с карта.");
   }
   // Paying twice for one order must not be possible: close the page opened before this one. After the new one is
   // saved, so that Stripe's word about the closed page is not taken for the order running out of time.

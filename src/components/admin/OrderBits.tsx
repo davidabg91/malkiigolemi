@@ -1,4 +1,4 @@
-import { Banknote, CircleAlert, CircleCheck, CreditCard, MapPin, Package, Store, Tag, Truck, Undo2 } from "lucide-react";
+import { Banknote, CalendarClock, CircleAlert, CircleCheck, CreditCard, MapPin, Package, StickyNote, Store, Tag, Truck, Undo2 } from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
 import { CourierLogo } from "@/components/couriers/CourierLogos";
 import { ProductVisual } from "@/components/product/PackShot";
@@ -6,6 +6,7 @@ import type { Order } from "@/db/schema";
 import { type CourierId, isCourierId } from "@/lib/couriers";
 import { parseEvents } from "@/lib/econt";
 import { formatDate, formatPrice } from "@/lib/format";
+import { lateBy, shipDayName, type ShipDue, shipDue, waitsForShipDay } from "@/lib/ship-day";
 import { type ShipmentPhase, shipmentPhase, shipmentWords } from "@/lib/shipment-phase";
 import { stripePaymentUrl } from "@/lib/stripe";
 
@@ -69,10 +70,42 @@ export function PaymentBadge({ order, large = false }: { order: PaymentFields; l
   );
 }
 
-/** Beside "Платена": the part of the delivery the courier still has to collect for an order paid by card. */
-export function DueOnDelivery({ order }: { order: Pick<Order, "dueOnDelivery" | "status"> }) {
-  if (order.dueOnDelivery <= 0 || order.status === "cancelled") return null;
-  return <span className="inline-flex items-center whitespace-nowrap rounded-full bg-[#ffe3bd] px-2 py-0.5 text-xs font-bold text-[#6e2c00]">Доплаща {formatPrice(order.dueOnDelivery)}</span>;
+/** Beside "Платена": what is still to be settled of an order paid by card, collected from the customer or given back. */
+export function DueOnDelivery({ order }: { order: Pick<Order, "dueOnDelivery" | "refundDue" | "status"> }) {
+  if (order.status === "cancelled" || (order.dueOnDelivery <= 0 && order.refundDue <= 0)) return null;
+  return (
+    <span className="inline-flex items-center whitespace-nowrap rounded-full bg-[#ffe3bd] px-2 py-0.5 text-xs font-bold text-[#6e2c00]">
+      {order.refundDue > 0 ? `За връщане ${formatPrice(order.refundDue)}` : `Доплаща ${formatPrice(order.dueOnDelivery)}`}
+    </span>
+  );
+}
+
+const SHIP_TONE: Record<ShipDue, string> = { late: "bg-tomato text-white", today: "bg-[#ffd9a6] text-[#5a2c00]", later: "bg-[#cde5f6] text-[#0c3350]" };
+
+/** The day an order that is not sent yet is to be sent on: red when it has passed, orange on the day itself. */
+export function ShipDayTag({ order, today }: { order: Pick<Order, "shipOn" | "status" | "readyAt" | "delivery">; today: string }) {
+  if (!order.shipOn || !waitsForShipDay(order)) return null;
+  const due = shipDue(order.shipOn, today);
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-bold leading-tight ${SHIP_TONE[due]}`}>
+      <CalendarClock className="h-4 w-4 shrink-0" aria-hidden />
+      <span>
+        {order.delivery === "store" ? "Да е готова" : "Да се изпрати"} {shipDayName(order.shipOn, today)}
+        {due === "late" && `, закъснява ${lateBy(order.shipOn, today)}`}
+      </span>
+    </span>
+  );
+}
+
+/** The shop's own note, on the yellow of a paper one. Never for the customer. */
+export function AdminNoteLine({ note, className = "" }: { note: string | null; className?: string }) {
+  if (!note) return null;
+  return (
+    <p className={`flex items-start gap-1.5 rounded-lg bg-[#fff3b8] px-2 py-1.5 text-sm leading-snug text-[#443500] ${className}`} title={note}>
+      <StickyNote className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      <span className="line-clamp-3 min-w-0 whitespace-pre-line break-words">{note}</span>
+    </p>
+  );
 }
 
 const LINE = "inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold";

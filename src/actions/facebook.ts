@@ -22,7 +22,6 @@ import {
   postPrice,
   readyWhenComplete,
   refreshPostLines,
-  removeOrderItems,
   getFbOrderSettings,
   saveFbOrderSettings,
   splitArrivedPart,
@@ -381,22 +380,15 @@ export async function saveFbOrders(_prev: FbFormState, formData: FormData): Prom
 }
 
 /**
- * The order page's "Раздели поръчката": the ticked pieces go into a new order of the same customer ("split"),
- * or out of the order ("remove").
+ * The order page's "Раздели поръчката": the ticked pieces go into a new order of the same customer.
  */
-export async function editOrderItems(orderId: number, _prev: FbFormState, formData: FormData): Promise<FbFormState> {
+export async function splitOrderItems(orderId: number, _prev: FbFormState, formData: FormData): Promise<FbFormState> {
   await assertAdmin();
   const picks = formData
     .getAll("item")
     .map(Number)
     .filter((id) => Number.isInteger(id) && id > 0)
     .map((itemId) => ({ itemId, qty: Math.floor(Number(formData.get(`qty-${itemId}`) ?? 0)) }));
-  if (formData.get("do") === "remove") {
-    const result = await removeOrderItems(orderId, picks);
-    if (!result.ok) return { error: result.error };
-    refresh();
-    return { ok: true };
-  }
   const result = await splitOrder(orderId, picks);
   if (!result.ok) return { error: result.error };
   redirect(`/admin/porachki/${result.orderId}`);
