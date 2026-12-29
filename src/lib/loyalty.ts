@@ -82,7 +82,7 @@ export async function syncOrderPoints(tx: Tx, orderId: number) {
       orderId: order.id,
       points: shouldUse - used,
       kind: shouldUse > used ? "refund" : "redeem",
-      note: shouldUse > used ? `Отказана поръчка ${order.number}` : `Поръчка ${order.number}`,
+      note: shouldUse > used ? `${order.status === "cancelled" ? "Отказана" : "Променена"} поръчка ${order.number}` : `Поръчка ${order.number}`,
     });
   }
 }

@@ -1,18 +1,18 @@
 "use client";
 
-import { Loader2, Scissors, Trash2 } from "lucide-react";
+import { Loader2, Scissors } from "lucide-react";
 import { useActionState, useState } from "react";
-import { editOrderItems } from "@/actions/facebook";
+import { splitOrderItems } from "@/actions/facebook";
 import { btn } from "@/components/ui";
 
 type Line = { id: number; name: string; qty: number; color: string | null };
 
 /**
- * "Раздели поръчката" under an order's products: tick what to take out, then either move it into a new order
- * of the same customer (e.g. the goods that have arrived) or remove it.
+ * "Раздели поръчката" under an order's products: tick what goes into a new order of the same customer (e.g. the goods
+ * that have arrived). Taking products out altogether is in OrderEditor.
  */
 export function OrderSplitForm({ orderId, lines }: { orderId: number; lines: Line[] }) {
-  const [state, action, pending] = useActionState(editOrderItems.bind(null, orderId), undefined);
+  const [state, action, pending] = useActionState(splitOrderItems.bind(null, orderId), undefined);
   const [picked, setPicked] = useState<Record<number, boolean>>({});
   const any = lines.some((l) => picked[l.id]);
 
@@ -20,11 +20,11 @@ export function OrderSplitForm({ orderId, lines }: { orderId: number; lines: Lin
     <details className="border-t border-line">
       <summary className="flex cursor-pointer items-center gap-2 px-5 py-4 text-sm font-semibold text-ink-soft hover:text-ink">
         <Scissors className="h-4 w-4" aria-hidden />
-        Раздели поръчката или махни продукт
+        Раздели поръчката на две
       </summary>
       <form action={action} className="px-5 pb-5">
         <p className="text-sm text-ink-soft">
-          Отбележи продуктите (и колко броя от тях). „Отдели“ ги мести в нова поръчка на същия клиент, например стоката, която вече е дошла. „Махни“ ги изважда от поръчката.
+          Отбележи продуктите (и колко броя от тях). Те отиват в нова поръчка на същия клиент, например стоката, която вече е дошла.
         </p>
         <ul className="mt-3 divide-y divide-line rounded-2xl border border-line">
           {lines.map((l) => (
@@ -63,13 +63,9 @@ export function OrderSplitForm({ orderId, lines }: { orderId: number; lines: Lin
           </p>
         )}
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="submit" name="do" value="split" disabled={pending || !any} className={btn.primary}>
+          <button type="submit" disabled={pending || !any} className={btn.primary}>
             {pending ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Scissors className="h-5 w-5" aria-hidden />}
             Отдели в нова поръчка
-          </button>
-          <button type="submit" name="do" value="remove" disabled={pending || !any} className={btn.ghost}>
-            <Trash2 className="h-5 w-5" aria-hidden />
-            Махни от поръчката
           </button>
         </div>
       </form>

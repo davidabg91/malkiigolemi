@@ -351,6 +351,13 @@
       "when": 1798108038153,
       "tag": "0049_weekly_letter",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1798546458058,
+      "tag": "0050_order_plan_and_changes",
+      "breakpoints": true
     }
   ]
 }

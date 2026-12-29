@@ -235,7 +235,12 @@ export const orders = sqliteTable(
     officeName: text("office_name"),
     city: text("city").notNull(),
     address: text("address").notNull(),
+    /** The customer's own note, and after it what the shop did with the order. The e-mails to the customer show it. */
     note: text("note"),
+    /** What the admins write for themselves. Never shown to the customer: not on the order's page, in an e-mail or on a waybill. */
+    adminNote: text("admin_note"),
+    /** The day agreed with the customer for sending the order ("2026-12-31", a day in Bulgaria); null = as soon as it can (lib/ship-day.ts). */
+    shipOn: text("ship_on"),
     payment: text("payment").notNull().default("cod"),
     subtotal: integer("subtotal").notNull(),
     shipping: integer("shipping").notNull(),
@@ -247,6 +252,21 @@ export const orders = sqliteTable(
      * `shipping` (and so of `total`) not paid by card, which the courier collects. What was paid = total - this.
      */
     dueOnDelivery: integer("due_on_delivery").notNull().default(0),
+    /**
+     * Card orders whose goods were changed by the shop to a smaller sum than was paid: what the customer is to get back.
+     * Nothing goes back by itself. What was paid = total - `dueOnDelivery` + this; one of the two is always 0.
+     */
+    refundDue: integer("refund_due").notNull().default(0),
+    /**
+     * The part of those two that does not come from a dearer delivery: changed goods, or a delivery the shop took on after
+     * it was paid; above (+) or below (-) what was paid by card (lib/order-money.ts).
+     */
+    goodsDue: integer("goods_due").notNull().default(0),
+    /**
+     * The admin decided that the shop pays the delivery of this order: `shipping` stays 0 whatever changes later. Not set
+     * for an order whose delivery is free by the shop's own rules.
+     */
+    shopPaysShipping: integer("shop_pays_shipping", { mode: "boolean" }).notNull().default(false),
     pointsUsed: integer("points_used").notNull().default(0),
     /** One of ORDER_STATUSES, or "merged": the order became part of another one (`mergedIntoId`) and is shown nowhere by itself. */
     status: text("status", { enum: [...ORDER_STATUSES, "merged"] }).notNull().default("new"),
@@ -301,7 +321,7 @@ export const orders = sqliteTable(
     letterId: integer("letter_id"),
     createdAt: createdAt(),
   },
-  (t) => [index("orders_letter_idx").on(t.letterId), index("orders_user_idx").on(t.userId), index("orders_fb_name_idx").on(t.fbName), index("orders_intent_idx").on(t.stripePaymentIntent), index("orders_merged_idx").on(t.mergedIntoId)],
+  (t) => [index("orders_letter_idx").on(t.letterId), index("orders_user_idx").on(t.userId), index("orders_fb_name_idx").on(t.fbName), index("orders_intent_idx").on(t.stripePaymentIntent), index("orders_merged_idx").on(t.mergedIntoId), index("orders_ship_on_idx").on(t.shipOn)],
 );
 
 export const orderItems = sqliteTable(

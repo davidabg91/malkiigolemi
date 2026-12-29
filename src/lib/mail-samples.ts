@@ -38,6 +38,8 @@ const sampleOrder: MailOrder = {
   pointsUsed: 100,
   total: 3460,
   dueOnDelivery: 0,
+  refundDue: 0,
+  goodsDue: 0,
   trackingNumber: "1051234567890",
   items: [
     { name: "Кафе на зърна Lavazza Qualità Oro 1 кг", qty: 1, price: 2390 },

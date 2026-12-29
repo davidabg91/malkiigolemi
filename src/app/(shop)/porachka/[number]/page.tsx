@@ -27,6 +27,7 @@ import { quoteOnDelivery } from "@/lib/delivery-quote";
 import { savedOffice } from "@/lib/courier-offices";
 import { courierName, isCourierId } from "@/lib/couriers";
 import { canChooseDelivery } from "@/lib/fb-orders";
+import { cardPaid, dueWhere } from "@/lib/order-money";
 import { formatDate, formatPrice } from "@/lib/format";
 import { ordersMergedInto } from "@/lib/order-changes";
 import type { OrderStage } from "@/lib/order-look";
@@ -265,8 +266,8 @@ async function Confirmation({ params, searchParams }: Props) {
                 <span className="block font-bold">{order.refundedAt ? "Парите са върнати" : "Връщаме ти парите"}</span>
                 <span className="mt-0.5 block text-ink-soft">
                   {order.refundedAt
-                    ? `Сумата ${formatPrice(order.total - order.dueOnDelivery)} е върната по картата на ${formatDate(order.refundedAt)}. Банката я показва до няколко работни дни.`
-                    : `Платената сума ${formatPrice(order.total - order.dueOnDelivery)} се връща по картата. Обади ни се, ако не я получиш до няколко дни.`}
+                    ? `Сумата ${formatPrice(cardPaid(order))} е върната по картата на ${formatDate(order.refundedAt)}. Банката я показва до няколко работни дни.`
+                    : `Платената сума ${formatPrice(cardPaid(order))} се връща по картата. Обади ни се, ако не я получиш до няколко дни.`}
                 </span>
               </p>
             </section>
@@ -376,16 +377,16 @@ async function Confirmation({ params, searchParams }: Props) {
                 <dt>Общо</dt>
                 <dd className="tabular-nums">{formatPrice(order.total)}</dd>
               </div>
-              {order.dueOnDelivery > 0 && (
+              {(order.dueOnDelivery > 0 || order.refundDue > 0) && (
                 <>
                   <div className="flex justify-between gap-4">
                     <dt className="text-ink-soft">Платено с карта</dt>
-                    <dd className="font-medium tabular-nums">{formatPrice(order.total - order.dueOnDelivery)}</dd>
+                    <dd className="font-medium tabular-nums">{formatPrice(cardPaid(order))}</dd>
                   </div>
                   {!cancelled && (
                     <div className="flex justify-between gap-4 font-semibold">
-                      <dt>Остава при получаване</dt>
-                      <dd className="tabular-nums">{formatPrice(order.dueOnDelivery)}</dd>
+                      <dt>{order.refundDue > 0 ? "За връщане" : `Остава ${dueWhere(order.delivery)}`}</dt>
+                      <dd className="tabular-nums">{formatPrice(order.refundDue || order.dueOnDelivery)}</dd>
                     </div>
                   )}
                 </>

@@ -7,7 +7,7 @@ import { reviewChangeAction, saveChangeAction } from "@/actions/order-changes";
 import { CourierOfficePicker } from "@/components/checkout/CourierOfficePicker";
 import { btn } from "@/components/ui";
 import type { CourierId, CourierOffice } from "@/lib/couriers";
-import { formatPrice } from "@/lib/format";
+import { dayMonth, formatPrice } from "@/lib/format";
 import type { ChangeReview, DeliveryChange, DeliveryFee, OrderChange } from "@/lib/order-changes";
 import { DELIVERY_METHODS, type DeliveryId } from "@/lib/site";
 
@@ -337,6 +337,7 @@ function Questions({ start, main, others: othersNow, onClose }: Props & { start:
             <p className="mt-1 text-ink-soft">
               {review.after.lines.reduce((n, l) => n + l.qty, 0)} бр продукти, общо {formatPrice(review.after.total)}.
               {review.card && ` Платени с карта: ${formatPrice(review.after.paid)}.`}
+              {review.after.refund > 0 && ` За връщане на клиента: ${formatPrice(review.after.refund)}.`}
               {review.after.collect > 0 && ` ${review.after.pickup ? "Плаща в магазина" : "Плаща при получаване"}: ${formatPrice(review.after.collect)}.`}
             </p>
             {!review.after.pickup && <p className="mt-3 rounded-2xl bg-sand px-4 py-3">Остава да направиш товарителница от „Доставка & Товарителница“.</p>}
@@ -375,7 +376,7 @@ function Questions({ start, main, others: othersNow, onClose }: Props & { start:
 }
 
 /** One answer to a question: a whole card to press, with its mark on the left. */
-function Card(props: { children: ReactNode } & ({ fixed: true } | { fixed?: undefined; type: "radio" | "checkbox"; name?: string; checked: boolean; onChange: () => void })) {
+export function Card(props: { children: ReactNode } & ({ fixed: true } | { fixed?: undefined; type: "radio" | "checkbox"; name?: string; checked: boolean; onChange: () => void })) {
   if (props.fixed) return <div className="rounded-2xl border border-line bg-cream px-3.5 py-3">{props.children}</div>;
   const { type, name, checked, onChange, children } = props;
   return (
@@ -386,7 +387,7 @@ function Card(props: { children: ReactNode } & ({ fixed: true } | { fixed?: unde
   );
 }
 
-const Answer = ({ title, text }: { title: string; text: string }) => (
+export const Answer = ({ title, text }: { title: string; text: string }) => (
   <>
     <span className="block font-semibold">{title}</span>
     <span className="block text-sm text-ink-soft">{text}</span>
@@ -412,10 +413,10 @@ const OrderText = ({ order, label }: { order: WizardOrder; label?: string }) => 
 function FeeQuestion({ review, ask, fee, onChange }: { review: ChangeReview; ask: NonNullable<ChangeReview["ask"]>; fee: DeliveryFee | null; onChange: (fee: DeliveryFee) => void }) {
   const price = (n: number) => (n === 0 ? "безплатна" : formatPrice(n));
   const keep = review.card
-    ? { title: ask.now === 0 ? "Да, остава безплатна" : "Не, не доплаща нищо", text: `Клиентът не плаща нищо повече. ${formatPrice(ask.charge.due)} са за сметка на магазина.` }
+    ? { title: ask.now === 0 ? "Да, остава безплатна" : "Не, не доплаща нищо", text: `Клиентът не плаща нищо повече. ${formatPrice(ask.price - ask.now)} са за сметка на магазина.` }
     : { title: ask.now === 0 ? "Да, остава безплатна" : `Остава ${price(ask.now)}`, text: `Клиентът плаща общо ${formatPrice(ask.keep.total)}.` };
   const charge = review.card
-    ? { title: `${ask.now === 0 ? "Не, клиентът" : "Да,"} доплаща ${formatPrice(ask.charge.due)}`, text: "Куриерът ги взема при получаване. Платеното с карта не се пипа." }
+    ? { title: `${ask.now === 0 ? "Не, клиентът" : "Да,"} доплаща ${formatPrice(ask.price - ask.now)}`, text: "Куриерът ги взема при получаване. Платеното с карта не се пипа." }
     : { title: ask.now === 0 ? `Не, плаща ${price(ask.price)}` : `Става ${price(ask.price)}`, text: `Клиентът плаща общо ${formatPrice(ask.charge.total)}.` };
   return (
     <>
@@ -457,6 +458,12 @@ function Review({ review, mail }: { review: ChangeReview; mail: string }) {
         <Row label="Общо" was={list((o) => o.total)} now={formatPrice(after.total)} />
         <Row label={receiving} was={before.some((o) => o.collect > 0) ? list((o) => o.collect) : formatPrice(0)} now={formatPrice(after.collect)} strong />
       </dl>
+      {after.refund > 0 && (
+        <p className="mt-2 rounded-2xl bg-sun/30 px-4 py-3">
+          <strong>За връщане на клиента: {formatPrice(after.refund)}</strong>, заради сменени продукти. Сайтът не връща пари сам.
+        </p>
+      )}
+      {merged && after.shipOn && <p className="mt-2 rounded-2xl bg-sand px-4 py-3 text-sm">Датата за изпращане е {dayMonth(after.shipOn)}.</p>}
       {review.card && (
         <p className="mt-2 flex items-start gap-2.5 rounded-2xl bg-[#d3f5cf] px-4 py-3 text-[#0b3d10]">
           <CircleCheck className="mt-0.5 h-5 w-5 shrink-0 fill-[#0b7a12] text-white" aria-hidden />
@@ -507,7 +514,7 @@ function Review({ review, mail }: { review: ChangeReview; mail: string }) {
   );
 }
 
-function Row({ label, was: before, now, strong = false }: { label: string; was: string | string[]; now: string; strong?: boolean }) {
+export function Row({ label, was: before, now, strong = false }: { label: string; was: string | string[]; now: string; strong?: boolean }) {
   const was = typeof before === "string" ? [before] : before;
   const same = was.length === 1 && was[0] === now;
   return (
@@ -536,7 +543,7 @@ function Row({ label, was: before, now, strong = false }: { label: string; was: 
   );
 }
 
-const Sum = ({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) => (
+export const Sum = ({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) => (
   <div className={`flex justify-between gap-3 ${strong ? "text-base font-bold" : ""}`}>
     <dt className={strong ? "" : "text-ink-soft"}>{label}</dt>
     <dd className="tabular-nums">{value}</dd>

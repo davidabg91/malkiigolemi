@@ -1,5 +1,5 @@
 import { asc, desc, eq, inArray } from "drizzle-orm";
-import { AlertCircle, ArrowLeft, ArrowLeftRight, Check, Combine, CreditCard, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, PackageCheck, PackageX, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowLeftRight, Check, Combine, CreditCard, ExternalLink, Link as LinkIcon, Mail, MapPin, MessageCircle, PackageCheck, PackageX, Pencil, Printer, Scissors, Send, StickyNote, Store, Truck, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -11,6 +11,8 @@ import { CustomerOrdersPanel, OrderTurnLink } from "@/components/admin/CustomerO
 import { FbOutboxMarker } from "@/components/admin/FbOutboxMarker";
 import { SeparateButton } from "@/components/admin/OrderMerge";
 import { OpenWizard, OrderWizard, type WizardOrder } from "@/components/admin/OrderWizard";
+import { OpenEditor, OrderEditor } from "@/components/admin/OrderEditor";
+import { AdminNote, SettleButton, ShipDay } from "@/components/admin/OrderPlan";
 import { OrderSplitForm } from "@/components/admin/OrderSplitForm";
 import { UnpaidStory } from "@/components/admin/UnpaidStory";
 import { fbMessageError, getFbOrderSettings, isEditableOrder, pendingFbMessages, pickupMessage } from "@/lib/fb-orders";
@@ -32,7 +34,10 @@ import { getBoxNowSettings, missingBoxNowFields } from "@/lib/boxnow-settings";
 import { boxnowBlocker, defaultParcel } from "@/lib/boxnow-shipments";
 import { savedOffice } from "@/lib/courier-offices";
 import { courierName } from "@/lib/couriers";
-import { deliveryChangeBlocker, fullPlaceOf, isPaid, mergeCandidates, ordersMergedInto, paidShipping, separateBlocker } from "@/lib/order-changes";
+import { deliveryChangeBlocker, fullPlaceOf, isPaid, mergeCandidates, ordersMergedInto, separateBlocker } from "@/lib/order-changes";
+import { editBlocker } from "@/lib/order-edit";
+import { cardPaid, dueWhere, paidShipping } from "@/lib/order-money";
+import { sofiaDay } from "@/lib/season";
 import { econtMode, econtTrackingUrl, parseEvents } from "@/lib/econt";
 import { getEcontSettings, missingSenderFields } from "@/lib/econt-settings";
 import { shortLines } from "@/lib/stock";
@@ -110,6 +115,10 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
   const supply = fromGroup ? supplyCount(order.items) : null;
   const open = order.status === "new" || order.status === "confirmed";
   const deliveryBlocker = deliveryChangeBlocker(order);
+  const goodsBlocker = editBlocker(order);
+  // Paid by card, and then changed: what is to be given back or still to be got.
+  const unsettled = isPaid(order) && order.status !== "cancelled" && (order.refundDue > 0 || order.dueOnDelivery > 0);
+  const today = sofiaDay();
   const partlyHere = Boolean(supply && open && !order.trackingNumber && !order.readyAt && supply.arrived > 0 && supply.arrived < supply.total);
   // Products still on their way can be marked as come one by one („Пристигна“ on their line).
   const waitsForGoods = fromGroup && open && !order.trackingNumber && !order.readyAt;
@@ -268,6 +277,44 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
       </header>
       <FbOutboxMarker pending={waiting.length} stamp={goStamp} />
 
+      {unsettled && (
+        <div className="mb-6 rounded-2xl border border-line bg-[#ffe3bd] p-4 text-sm text-[#4a1f00]">
+          <p className="text-lg font-bold">
+            {order.refundDue > 0 ? `За връщане на клиента: ${formatPrice(order.refundDue)}` : `Клиентът доплаща ${formatPrice(order.dueOnDelivery)} ${dueWhere(order.delivery)}`}
+          </p>
+          <p className="mt-1">
+            Платени са с карта {formatPrice(cardPaid(order))}, а поръчката вече е {formatPrice(order.total)}.{" "}
+            {order.refundDue > 0
+              ? "Сайтът не връща пари сам. Върни ги от Stripe и после го отбележи тук."
+              : order.delivery === "box"
+                ? "На автомат не може да се плаща. Клиентът може да ги плати с карта на malkiigolemi.com/plati, преди да изпратиш поръчката."
+                : order.delivery === "store"
+                  ? "Вземи ги, когато клиентът дойде."
+                  : "Включи ги като наложен платеж в товарителницата. Ако ги получиш по друг начин, отбележи го, преди да я направиш."}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {order.refundDue > 0 && order.stripePaymentIntent && (
+              <a href={stripePaymentUrl(order.stripePaymentIntent)} target="_blank" rel="noopener noreferrer" className={btn.sm}>
+                <ExternalLink className="h-4 w-4" aria-hidden />
+                Отвори плащането в Stripe
+              </a>
+            )}
+            {order.refundDue > 0 ? (
+              <SettleButton key={`r${order.refundDue}`} orderId={order.id} side="refund" amount={order.refundDue} label="Върнах ги" question={`Върна ли на клиента ${formatPrice(order.refundDue)}?`} />
+            ) : (
+              (!order.trackingNumber || order.delivery === "box") && (
+                <SettleButton key={`d${order.dueOnDelivery}`} orderId={order.id} side="due" amount={order.dueOnDelivery} label="Доплатено е" question={`Получи ли от клиента ${formatPrice(order.dueOnDelivery)}?`} />
+              )
+            )}
+          </div>
+        </div>
+      )}
+
+      <Panel className={`mb-6 grid gap-6 p-5 ${open ? "md:grid-cols-2" : ""}`}>
+        {open && <ShipDay key={order.shipOn ?? ""} orderId={order.id} day={order.shipOn} today={today} pickup={order.delivery === "store"} done={order.readyAt != null} />}
+        <AdminNote key={order.adminNote ?? ""} orderId={order.id} note={order.adminNote ?? ""} />
+      </Panel>
+
       {partlyHere && supply && (
         <div className="mb-6 flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-line bg-sun/25 p-4 text-sm">
           <div className="flex min-w-0 items-start gap-3">
@@ -332,6 +379,16 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
         </section>
       )}
       {open && <OrderWizard main={{ ...wizardOrder(order), office: savedOffice(order.delivery, order.courier, order.officeCode), card: order.payment === "card", fixed: deliveryBlocker }} others={others.map((o) => ({ ...wizardOrder(o), blocker: o.blocker }))} />}
+
+      {!goodsBlocker && (
+        <OrderEditor
+          orderId={order.id}
+          number={order.number}
+          email={order.email.trim()}
+          fromGroup={fromGroup}
+          lines={order.items.map((i) => ({ id: i.id, name: i.name, color: i.color, qty: i.qty, price: i.price, picture: (i.productId != null && visualOf.get(i.productId)) || null }))}
+        />
+      )}
 
       {/* The customer's other orders come last on a phone and under the goods on a wide screen. */}
       <div className="grid items-start gap-6 xl:grid-cols-[1.6fr_1fr] xl:grid-rows-[auto_1fr]">
@@ -421,6 +478,18 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
               </tbody>
             </table>
           </div>
+          {open && (
+            <div className="border-t border-line px-5 py-4">
+              {goodsBlocker ? (
+                <p className="text-sm text-ink-soft">{goodsBlocker}</p>
+              ) : (
+                <OpenEditor orderId={order.id} start="goods" className={`${btn.primary} w-full sm:w-auto`}>
+                  <Pencil className="h-5 w-5" aria-hidden />
+                  Промени продуктите
+                </OpenEditor>
+              )}
+            </div>
+          )}
           <div className="border-t border-line px-5 py-4">
             <dl className="space-y-1 text-[0.95rem]">
               <div className="flex justify-between gap-3">
@@ -429,7 +498,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
               </div>
               <div className="flex justify-between gap-3">
                 <dt className="text-ink-soft">Доставка</dt>
-                <dd className="tabular-nums">{order.shipping === 0 ? "Безплатно" : formatPrice(order.shipping)}</dd>
+                <dd className="tabular-nums">{order.shopPaysShipping ? "Поета от магазина" : order.shipping === 0 ? "Безплатно" : formatPrice(order.shipping)}</dd>
               </div>
               {order.discount > 0 && (
                 <div className="flex justify-between gap-3 text-forest">
@@ -438,18 +507,18 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                 </div>
               )}
               <div className="flex justify-between gap-3 text-lg font-bold">
-                <dt>{order.dueOnDelivery > 0 ? "Общо" : order.payment === "card" ? "Общо (с карта)" : order.delivery === "store" ? "Общо (в магазина)" : "Общо (наложен платеж)"}</dt>
+                <dt>{order.dueOnDelivery > 0 || order.refundDue > 0 ? "Общо" : order.payment === "card" ? "Общо (с карта)" : order.delivery === "store" ? "Общо (в магазина)" : "Общо (наложен платеж)"}</dt>
                 <dd className="whitespace-nowrap tabular-nums">{formatPrice(order.total)}</dd>
               </div>
-              {order.dueOnDelivery > 0 && (
+              {(order.dueOnDelivery > 0 || order.refundDue > 0) && (
                 <>
                   <div className="flex justify-between gap-3">
                     <dt className="text-ink-soft">Платено с карта</dt>
-                    <dd className="tabular-nums">{formatPrice(order.total - order.dueOnDelivery)}</dd>
+                    <dd className="tabular-nums">{formatPrice(cardPaid(order))}</dd>
                   </div>
                   <div className="flex justify-between gap-3 font-bold text-[#6e2c00]">
-                    <dt>Доплаща при получаване</dt>
-                    <dd className="tabular-nums">{formatPrice(order.dueOnDelivery)}</dd>
+                    <dt>{order.refundDue > 0 ? "За връщане" : `Доплаща ${dueWhere(order.delivery)}`}</dt>
+                    <dd className="tabular-nums">{formatPrice(order.refundDue || order.dueOnDelivery)}</dd>
                   </div>
                 </>
               )}
@@ -485,7 +554,7 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                         otherId={m.id}
                         becomes={[
                           `${m.number} пак става отделна поръчка за ${formatPrice(m.total)}. ${fullPlaceOf(m)}.`,
-                          `${order.number} остава за ${formatPrice(order.total - (order.payment === "card" ? m.total - m.dueOnDelivery : m.subtotal - m.discount))}. ${fullPlaceOf(order)}.`,
+                          `${order.number} остава за ${formatPrice(order.total - (order.payment === "card" ? m.subtotal - m.discount + paidShipping(m) : m.subtotal - m.discount))}. ${fullPlaceOf(order)}.`,
                         ]}
                       />
                     )}
@@ -675,6 +744,35 @@ async function AdminOrder({ params }: Pick<PageProps<"/admin/porachki/[id]">, "p
                     Смени куриера или мястото
                   </OpenWizard>
                 ))}
+
+              {!goodsBlocker && !pickup && (
+                <div className="mt-4 rounded-2xl border border-line p-3.5">
+                  <p className="font-semibold">Кой плаща доставката?</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {(["customer", "shop"] as const).map((who) => {
+                      const active = (order.shipping === 0) === (who === "shop");
+                      const face = (
+                        <>
+                          <span className="block font-bold">{who === "shop" ? "Магазинът" : "Клиентът"}</span>
+                          {active && <span className="block text-xs">{who === "shop" ? "безплатна за клиента" : formatPrice(order.shipping)}</span>}
+                        </>
+                      );
+                      return active ? (
+                        <p key={who} aria-current="true" className="flex min-h-14 flex-col items-center justify-center rounded-xl bg-ink px-2 py-1.5 text-center text-white">
+                          {face}
+                        </p>
+                      ) : (
+                        <OpenEditor key={who} orderId={order.id} start={who} className="min-h-14 rounded-xl border-2 border-line px-2 py-1.5 text-center transition hover:border-ink">
+                          {face}
+                        </OpenEditor>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-2 text-xs text-ink-soft">
+                    {order.shopPaysShipping ? "Поета е за тази поръчка: остава така и ако смениш продуктите или куриера." : order.shipping === 0 ? "Безплатна е за клиента." : "Натисни „Магазинът“, ако поемаш доставката вместо клиента."} Преди да се запише, виждаш новата сума.
+                  </p>
+                </div>
+              )}
 
               {isEcont && econtSettings ? (
                 <EcontWaybill

@@ -106,6 +106,8 @@ export async function quoteShipping(q: QuoteInput): Promise<ShippingQuote> {
 
 /** What the delivery of an order already placed costs when it is paid on delivery instead of by card. */
 export async function quoteOnDelivery(order: Order): Promise<ShippingQuote> {
+  // The admin decided that the shop pays it, however the customer pays the goods.
+  if (order.shopPaysShipping) return { shipping: 0, exact: false };
   const items = await db.query.orderItems.findMany({ where: eq(orderItems.orderId, order.id), with: { product: { columns: { name: true, description: true } } } });
   return quoteShipping({ ...order, payment: "cod", items });
 }
