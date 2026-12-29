@@ -11,7 +11,7 @@ export function WeightNote({ weight, usual }: { weight: OrderWeight; usual: numb
       <Scale className="mt-0.5 h-4 w-4 shrink-0 text-ink-soft" aria-hidden />
       <div className="min-w-0 flex-1">
         {weight.lines.length === 0 ? (
-          <p>В продуктите не пише тегло, затова се смятат за {kg(usual)}.</p>
+          <p>В продуктите не пише тегло или литри, затова се смятат за {kg(usual)}.</p>
         ) : (
           <>
             <p>
